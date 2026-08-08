@@ -1,0 +1,28 @@
+-- One row per play. Deliberately an append-only event log rather than a running
+-- count-per-song: counts can be derived from events, but events cannot be recovered from a
+-- count, and every stats view here (per-period totals, the bar chart buckets, trend deltas
+-- against the previous period) needs to slice by time.
+CREATE TABLE playEvent (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    songId          TEXT    NOT NULL,
+    playedAtEpochMs INTEGER NOT NULL
+);
+
+-- Every read and the retention delete are both time-ranged.
+CREATE INDEX playEvent_playedAt ON playEvent(playedAtEpochMs);
+
+insert:
+INSERT INTO playEvent(songId, playedAtEpochMs)
+VALUES (?, ?);
+
+selectSince:
+SELECT songId, playedAtEpochMs
+FROM playEvent
+WHERE playedAtEpochMs >= ?
+ORDER BY playedAtEpochMs;
+
+-- Retention pruning. Keeps the table permanently bounded instead of growing for the life of
+-- the install.
+deleteOlderThan:
+DELETE FROM playEvent
+WHERE playedAtEpochMs < ?;

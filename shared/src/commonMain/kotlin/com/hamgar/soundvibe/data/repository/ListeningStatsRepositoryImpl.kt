@@ -1,0 +1,169 @@
+package com.hamgar.soundvibe.data.repository
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import com.hamgar.soundvibe.core.common.currentTimeMillis
+import com.hamgar.soundvibe.core.common.currentUtcOffsetMillis
+import com.hamgar.soundvibe.data.local.database.PlayEventQueries
+import com.hamgar.soundvibe.domain.model.ListeningStatsSummary
+import com.hamgar.soundvibe.domain.model.PlayBucket
+import com.hamgar.soundvibe.domain.model.SongPlayStats
+import com.hamgar.soundvibe.domain.model.StatsPeriod
+import com.hamgar.soundvibe.domain.repository.ListeningStatsRepository
+import com.hamgar.soundvibe.domain.repository.MusicLibraryRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+
+private data class PlayEvent(val songId: String, val playedAtEpochMs: Long)
+
+private const val HOUR_MS = 60L * 60 * 1000
+private const val DAY_MS = 24 * HOUR_MS
+
+/**
+ * How much history is kept. The longest view is 30 days and trend deltas need the period
+ * before that, so 90 days covers every question the app can ask with room to spare — and
+ * pins the table at a few thousand rows instead of letting it grow for the life of the
+ * install.
+ */
+private const val RETENTION_MS = 90 * DAY_MS
+
+/** A chart column, in *local* millis. */
+private data class BucketWindow(val startMs: Long, val endMs: Long, val label: String)
+
+/**
+ * Play history, persisted in SQLite.
+ *
+ * Reads pull the whole retained window into memory and slice it there rather than pushing
+ * the bucketing into SQL: the window is a few thousand rows at most, and the local-day
+ * arithmetic the buckets need (see [bucketWindows]) has no clean SQLite equivalent without
+ * baking a timezone offset into the query.
+ *
+ * Trend deltas are still always 0 — the data to compute them now survives restarts, but the
+ * previous-period comparison is not implemented yet.
+ */
+class ListeningStatsRepositoryImpl(
+    private val musicLibraryRepository: MusicLibraryRepository,
+    private val queries: PlayEventQueries,
+) : ListeningStatsRepository {
+
+    // `get()` rather than a stored value so the retention cutoff is evaluated when a collector
+    // subscribes, not once when the singleton is built — otherwise a long-running process
+    // would keep querying against the boundary as it stood at app start.
+    private val events: Flow<List<PlayEvent>>
+        get() = queries.selectSince(currentTimeMillis() - RETENTION_MS)
+            .asFlow()
+            .mapToList(Dispatchers.Default)
+            .map { rows -> rows.map { PlayEvent(it.songId, it.playedAtEpochMs) } }
+
+    override fun observeStats(period: StatsPeriod): Flow<ListeningStatsSummary> =
+        combine(events, musicLibraryRepository.songs) { log, songs ->
+            val offset = currentUtcOffsetMillis()
+            val buckets = period.bucketWindows(nowLocalMs = currentTimeMillis() + offset)
+
+            // The window is exactly what the chart spans, so the headline totals and the
+            // ranked list can never disagree with the bars above them.
+            val windowStart = buckets.first().startMs
+            val windowEnd = buckets.last().endMs
+            val inWindow = log.filter { (it.playedAtEpochMs + offset) in windowStart until windowEnd }
+
+            val totalPlays = inWindow.size
+            val countsBySong = inWindow.groupingBy { it.songId }.eachCount()
+
+            val ranked = countsBySong.entries
+                .sortedByDescending { it.value }
+                .mapNotNull { (songId, count) ->
+                    val song = songs.find { it.id == songId } ?: return@mapNotNull null
+                    SongPlayStats(
+                        song = song,
+                        playCount = count,
+                        shareOfTotal = if (totalPlays == 0) 0f else count.toFloat() / totalPlays,
+                        trendDelta = 0,
+                    )
+                }
+
+            ListeningStatsSummary(
+                period = period,
+                totalPlays = totalPlays,
+                totalListeningMs = inWindow.sumOf { event ->
+                    songs.find { it.id == event.songId }?.durationMs ?: 0L
+                },
+                ranked = ranked,
+                buckets = buckets.map { bucket ->
+                    PlayBucket(
+                        label = bucket.label,
+                        playCount = inWindow.count {
+                            (it.playedAtEpochMs + offset) in bucket.startMs until bucket.endMs
+                        },
+                    )
+                },
+            )
+        }
+
+    override suspend fun recordPlay(songId: String, playedAtEpochMs: Long) {
+        withContext(Dispatchers.Default) {
+            queries.transaction {
+                queries.insert(songId = songId, playedAtEpochMs = playedAtEpochMs)
+                // Pruning here rather than on a timer means retention is enforced by the only
+                // operation that grows the table. One indexed DELETE per play is negligible.
+                queries.deleteOlderThan(playedAtEpochMs - RETENTION_MS)
+            }
+        }
+    }
+}
+
+/**
+ * Chart columns for the period, oldest first, in local millis.
+ *
+ * All of it is integer arithmetic on local millis: dividing by [DAY_MS] floors to local
+ * midnight, which is the only calendar operation needed. Timestamps are shifted into local
+ * time by the caller before comparison.
+ */
+private fun StatsPeriod.bucketWindows(nowLocalMs: Long): List<BucketWindow> {
+    val todayStart = (nowLocalMs / DAY_MS) * DAY_MS
+
+    return when (this) {
+        // Today so far, in 4-hour blocks labelled by hour of day.
+        StatsPeriod.DAILY -> List(6) { index ->
+            val start = todayStart + index * 4 * HOUR_MS
+            BucketWindow(
+                startMs = start,
+                endMs = start + 4 * HOUR_MS,
+                label = (index * 4).toString().padStart(2, '0'),
+            )
+        }
+
+        // The last 7 days ending today, one column per day.
+        StatsPeriod.WEEKLY -> List(7) { index ->
+            val start = todayStart - (6 - index) * DAY_MS
+            BucketWindow(
+                startMs = start,
+                endMs = start + DAY_MS,
+                label = weekdayInitial(start / DAY_MS),
+            )
+        }
+
+        // The last 30 days in 5-day blocks, labelled by how many days back the block starts.
+        StatsPeriod.MONTHLY -> List(6) { index ->
+            val daysAgo = 25 - index * 5
+            val start = todayStart - daysAgo * DAY_MS
+            BucketWindow(
+                startMs = start,
+                endMs = start + 5 * DAY_MS,
+                label = daysAgo.toString(),
+            )
+        }
+    }
+}
+
+/**
+ * Weekday letter for a local epoch-day number.
+ *
+ * Epoch day 0 (1970-01-01) was a Thursday, so shifting by 3 puts Monday at index 0.
+ */
+private fun weekdayInitial(epochDay: Long): String {
+    val index = ((epochDay + 3) % 7 + 7) % 7
+    return listOf("M", "T", "W", "T", "F", "S", "S")[index.toInt()]
+}

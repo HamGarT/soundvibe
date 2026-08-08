@@ -1,0 +1,35 @@
+package com.hamgar.soundvibe
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.hamgar.soundvibe.core.permissions.PermissionController
+import com.hamgar.soundvibe.domain.usecase.library.ScanLibraryUseCase
+import kotlinx.coroutines.launch
+
+/**
+ * Loads the device library once per process, at app start.
+ *
+ * The library is app-wide state — Home's recently-played, the album grid, and the Top songs
+ * ranking all read it — but scanning used to be owned solely by
+ * [com.hamgar.soundvibe.feature.songs.SongsViewModel], which is not constructed until the
+ * Songs screen is opened. So on a cold start every one of those screens saw an empty song
+ * list until the user happened to visit Songs. Top songs was the worst affected: its ranking
+ * joins persisted play events against the library, so with no library it dropped every row
+ * and looked as though the history had been lost.
+ *
+ * Only scans when access has *already* been granted. Asking for the permission is still the
+ * Songs screen's job, so a first launch does not open with a system dialog over an empty app.
+ */
+class AppViewModel(
+    private val scanLibrary: ScanLibraryUseCase,
+    private val permissionController: PermissionController,
+) : ViewModel() {
+
+    init {
+        viewModelScope.launch {
+            if (permissionController.hasAudioLibraryAccess()) {
+                scanLibrary()
+            }
+        }
+    }
+}
