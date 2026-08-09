@@ -9,4 +9,12 @@ interface MusicLibraryRepository {
 
     /** Re-reads the device's audio files and replaces [songs]. */
     suspend fun scan()
+
+    /**
+     * Removes [song]'s file from the device and drops it from [songs].
+     *
+     * Returns false if it is still there — on Android the user is asked first and can decline.
+     * The library is only updated on success, so a refusal leaves everything as it was.
+     */
+    suspend fun delete(song: Song): Boolean
 }

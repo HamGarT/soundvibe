@@ -1,0 +1,164 @@
+package com.hamgar.soundvibe.core.designsystem.theme
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.hamgar.soundvibe.domain.model.AccentChoice
+
+/** The lightness and chroma every accent shares — `oklch(0.76 0.13 H)` in the design. */
+private const val AccentLightness = 0.76f
+private const val AccentChroma = 0.13f
+
+/**
+ * Computed once per process rather than on demand: [oklch] runs a gamut-mapping search, and
+ * the six results never change.
+ */
+private val accentColors: Map<AccentChoice, Color> =
+    AccentChoice.entries.associateWith { oklch(AccentLightness, AccentChroma, it.hue.toFloat()) }
+
+/**
+ * The colour behind each [AccentChoice].
+ *
+ * Derived from the choice's hue rather than stored as hex, so the palette and the ambient
+ * glow are generated from the same OKLCH values the design is written in. One lightness, one
+ * chroma, six hues — which is what keeps them reading as one set rather than six unrelated
+ * colours.
+ *
+ * [AccentChoice.VIOLET] (hue 265) is outside the sRGB gamut at this chroma; [oklch] backs its
+ * chroma off rather than clipping the blue channel, which would drift the hue toward cyan.
+ */
+fun accentColor(choice: AccentChoice): Color = accentColors.getValue(choice)
+
+/* ── The light-scheme accent ──────────────────────────────────────────────── */
+
+/**
+ * A chroma no hue can reach, so [oklch]'s gamut mapping hands back the most saturated colour
+ * sRGB actually holds at that lightness.
+ */
+private const val UnreachableChroma = 0.40f
+
+/**
+ * How much contrast the accent must keep against a white page.
+ *
+ * 3.5 rather than 4.5: this colour is used for letterspaced mono labels, borders, chips and
+ * highlights — WCAG's non-text and large-text bar is 3:1, and the body copy on these screens
+ * is [SoundvibeColorScheme.textPrimary], not the accent. The extra half point is headroom.
+ */
+private const val LightAccentMinContrast = 3.5f
+
+private fun mostSaturatedAt(lightness: Float, hue: Float): Color =
+    oklch(lightness, UnreachableChroma, hue)
+
+private fun contrastOnWhite(color: Color): Float = 1.05f / (color.luminance() + 0.05f)
+
+/**
+ * The accent as drawn on a light page — the *largest* lightness that still clears
+ * [LightAccentMinContrast], at whatever chroma sRGB allows there.
+ *
+ * Solved per hue rather than fixed, because sRGB's chroma ceiling is violently uneven around
+ * the hue circle. At lightness 0.54 a magenta reaches chroma 0.25 while an amber tops out at
+ * 0.11 and a cyan at 0.11 — so a single lightness that flatters one hue starves another, and
+ * the starved ones come out muddy. Worse, the darker a warm hue gets the browner it reads: a
+ * dark yellow *is* brown, no matter how much chroma is thrown at it.
+ *
+ * Taking the largest lightness that still meets the floor inverts that. Each hue sits as
+ * light — and therefore as vivid — as legibility permits, and the search is monotonic because
+ * contrast falls as lightness rises.
+ */
+private fun lightAccent(hue: Float): Color {
+    var low = 0.30f
+    var high = 0.88f
+    repeat(20) {
+        val mid = (low + high) / 2f
+        if (contrastOnWhite(mostSaturatedAt(mid, hue)) >= LightAccentMinContrast) {
+            low = mid
+        } else {
+            high = mid
+        }
+    }
+    return mostSaturatedAt(low, hue)
+}
+
+/**
+ * Hand-picked light-scheme accents, overriding [lightAccent] for the two hues where the
+ * solver's answer was not the one wanted.
+ *
+ * Neither is reachable by retuning the search, which is why they are values rather than
+ * parameters:
+ *
+ * - **ACID** is `oklch(0.67 0.222 37)` — hue 37, a full 48° from the palette's 85. OKLCH 85 is
+ *   an amber, and a legible amber on white is unavoidably gold-brown; this is a deliberate
+ *   swing to orange for the light scheme only. It is the one place a hue differs between the
+ *   two schemes, so the glow — generated from [AccentChoice.hue] — stays amber here while the
+ *   text reads orange.
+ * - **ROSE** is `oklch(0.734 0.236 337)`, holding the palette hue but sitting lighter than
+ *   [LightAccentMinContrast] allows.
+ *
+ * Both land near 3.1:1 against white — WCAG's floor for non-text and large text, and under
+ * the headroom the solver keeps. Acceptable for labels and borders; not for body copy, which
+ * uses [SoundvibeColorScheme.textPrimary] anyway.
+ */
+private val LightAccentOverrides: Map<AccentChoice, LightAccentOverride> = mapOf(
+    // Chroma scaled up as well as the hue moved: at the wash's default chroma every warm hue
+    // sits so close to white that it reads as cream regardless of where it actually is on the
+    // circle, so hue alone could not get this out of yellow.
+    AccentChoice.ACID to LightAccentOverride(Color(0xFFFF4F00), hue = 37.4f, glowChromaScale = 1.8f),
+    AccentChoice.ROSE to LightAccentOverride(Color(0xFFFF5FDE), hue = 336.8f),
+)
+
+/**
+ * An override, the hue it sits at, and how much the wash's chroma should be scaled for it.
+ *
+ * The hue is carried rather than measured back out of the colour: recovering it would mean
+ * inverting the whole sRGB → OKLCH conversion for a number already known when the value was
+ * chosen.
+ */
+private data class LightAccentOverride(
+    val color: Color,
+    val hue: Float,
+    val glowChromaScale: Float = 1f,
+)
+
+/**
+ * How far the light-scheme glow leans from the palette hue toward the override's.
+ *
+ * Full lean: an override exists precisely because the palette hue was wrong for a light page,
+ * so the wash has no reason to sit anywhere between the two. Kept as a constant rather than
+ * inlined because a partial lean is the obvious thing to reach for if a future override is a
+ * smaller correction than ACID's.
+ */
+private const val LightGlowHueLean = 1.0f
+
+/** Computed once: [lightAccent] runs a search whose inner step is itself a search. */
+private val lightAccentColors: Map<AccentChoice, Color> =
+    AccentChoice.entries.associateWith { choice ->
+        LightAccentOverrides[choice]?.color ?: lightAccent(choice.hue.toFloat())
+    }
+
+/**
+ * The hue the light scheme's ambient wash is generated at.
+ *
+ * Identical to [AccentChoice.hue] for every accent whose light value keeps the palette hue;
+ * only an override with a genuinely different hue moves it, and then only partway. The dark
+ * scheme always uses the palette hue.
+ */
+fun lightGlowHue(choice: AccentChoice): Float {
+    val override = LightAccentOverrides[choice] ?: return choice.hue.toFloat()
+    return lerpHue(choice.hue.toFloat(), override.hue, LightGlowHueLean)
+}
+
+/**
+ * How much to scale the light wash's chroma for this accent.
+ *
+ * 1 for everything without an override, so the five accents whose wash already reads correctly
+ * are untouched.
+ */
+fun lightGlowChromaScale(choice: AccentChoice): Float =
+    LightAccentOverrides[choice]?.glowChromaScale ?: 1f
+
+/** Interpolates the short way round the circle, so a lean across 0° does not travel 340°. */
+private fun lerpHue(from: Float, to: Float, fraction: Float): Float {
+    val delta = ((to - from + 540f) % 360f) - 180f
+    return (from + delta * fraction + 360f) % 360f
+}
+
+fun lightAccentColor(choice: AccentChoice): Color = lightAccentColors.getValue(choice)

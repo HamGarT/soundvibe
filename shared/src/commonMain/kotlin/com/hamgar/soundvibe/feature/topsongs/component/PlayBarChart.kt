@@ -66,7 +66,11 @@ fun PlayBarChart(
                             .fillMaxWidth()
                             .fillMaxHeight(fraction.coerceAtLeast(0.03f))
                             .background(
-                                color = if (isPeak) SoundvibeColors.Accent else Color.White.copy(alpha = 0.14f),
+                                color = if (isPeak) {
+                                    SoundvibeColors.Accent
+                                } else {
+                                    SoundvibeColors.Overlay.copy(alpha = 0.14f)
+                                },
                                 shape = RoundedCornerShape(4.dp),
                             ),
                     )

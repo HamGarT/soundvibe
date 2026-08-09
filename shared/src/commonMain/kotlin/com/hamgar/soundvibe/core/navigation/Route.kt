@@ -15,6 +15,11 @@ sealed interface Route {
     data object Playlists : Route
     data object TopSongs : Route
     data object Friends : Route
+    data object Settings : Route
+
+    /** Reached from the Lyrics tab. Owns the transport while open, so it is a route rather
+     *  than a sheet over the player — see LyricsEditorScreen. */
+    data object LyricsEditor : Route
 }
 
 /** The three tabs inside [Route.NowPlaying]. */

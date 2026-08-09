@@ -3,11 +3,14 @@ package com.hamgar.soundvibe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hamgar.soundvibe.core.permissions.PermissionController
+import com.hamgar.soundvibe.data.player.PlaybackSessionRecorder
 import com.hamgar.soundvibe.domain.usecase.library.ScanLibraryUseCase
+import com.hamgar.soundvibe.domain.usecase.playback.RestorePlaybackSessionUseCase
 import kotlinx.coroutines.launch
 
 /**
- * Loads the device library once per process, at app start.
+ * Loads the device library once per process, at app start, and puts the last playback session
+ * back where it was.
  *
  * The library is app-wide state — Home's recently-played, the album grid, and the Top songs
  * ranking all read it — but scanning used to be owned solely by
@@ -19,10 +22,16 @@ import kotlinx.coroutines.launch
  *
  * Only scans when access has *already* been granted. Asking for the permission is still the
  * Songs screen's job, so a first launch does not open with a system dialog over an empty app.
+ *
+ * @param recorder taken purely for its constructor side effect — resolving it starts the
+ *   collector that keeps the stored session current. Koin builds singletons lazily, so
+ *   something has to ask for it, and app start is when it needs to begin.
  */
 class AppViewModel(
     private val scanLibrary: ScanLibraryUseCase,
     private val permissionController: PermissionController,
+    private val restorePlaybackSession: RestorePlaybackSessionUseCase,
+    @Suppress("unused") private val recorder: PlaybackSessionRecorder,
 ) : ViewModel() {
 
     init {
@@ -30,6 +39,9 @@ class AppViewModel(
             if (permissionController.hasAudioLibraryAccess()) {
                 scanLibrary()
             }
+            // After the scan: the session stores song ids, which are meaningless until the
+            // library has been read.
+            restorePlaybackSession()
         }
     }
 }

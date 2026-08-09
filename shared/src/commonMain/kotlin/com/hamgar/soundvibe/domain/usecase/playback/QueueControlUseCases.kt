@@ -28,3 +28,8 @@ class SetShuffleUseCase(private val repository: PlaybackRepository) {
 class SetRepeatModeUseCase(private val repository: PlaybackRepository) {
     operator fun invoke(mode: RepeatMode) = repository.setRepeatMode(mode)
 }
+
+/** Ends playback and clears the current track — used when the file behind it is going away. */
+class StopPlaybackUseCase(private val repository: PlaybackRepository) {
+    operator fun invoke() = repository.stop()
+}

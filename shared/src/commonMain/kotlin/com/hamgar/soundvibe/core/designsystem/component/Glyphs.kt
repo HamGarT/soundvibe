@@ -4,9 +4,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
@@ -174,6 +176,508 @@ fun PlayPauseGlyph(
                 close()
             }
             drawPath(path, color)
+        }
+    }
+}
+
+/**
+ * The settings gear on Home.
+ *
+ * The design's SVG is a single cog outline with eight lobes. Tracing that path exactly buys
+ * nothing at 19dp — the lobes resolve to a few pixels each — so this draws the same silhouette
+ * as a hub and eight radial teeth, which reads identically at this size and stays legible if
+ * it is ever scaled up.
+ */
+@Composable
+fun SettingsGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 19.dp,
+    color: Color = Color(0xFFC3C3CD),
+    toothCount: Int = 8,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val radius = this.size.minDimension / 2f
+        val center = Offset(this.size.width / 2f, this.size.height / 2f)
+        val stroke = radius * 0.155f
+
+        drawCircle(
+            color = color,
+            radius = radius * 0.30f,
+            center = center,
+            style = Stroke(width = stroke),
+        )
+        repeat(toothCount) { index ->
+            val angle = (index * 360f / toothCount) * (kotlin.math.PI / 180f).toFloat()
+            val inner = radius * 0.52f
+            val outer = radius * 0.92f
+            drawLine(
+                color = color,
+                start = Offset(center.x + cos(angle) * inner, center.y + sin(angle) * inner),
+                end = Offset(center.x + cos(angle) * outer, center.y + sin(angle) * outer),
+                strokeWidth = stroke * 1.5f,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+/** A head and shoulders with a plus beside it — "invite someone". */
+@Composable
+fun PersonAddGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 21.dp,
+    color: Color = Color(0xFFC3C3CD),
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.067f
+        drawCircle(color, radius = w * 0.142f, center = Offset(w * 0.417f, w * 0.333f), style = Stroke(stroke))
+        val shoulders = Path().apply {
+            moveTo(w * 0.167f, w * 0.792f)
+            lineTo(w * 0.167f, w * 0.729f)
+            // A shallow arc would be indistinguishable from a straight line at this size.
+            cubicTo(w * 0.167f, w * 0.583f, w * 0.271f, w * 0.583f, w * 0.417f, w * 0.583f)
+            cubicTo(w * 0.563f, w * 0.583f, w * 0.667f, w * 0.583f, w * 0.667f, w * 0.729f)
+            lineTo(w * 0.667f, w * 0.792f)
+        }
+        drawPath(shoulders, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
+        drawLine(color, Offset(w * 0.792f, w * 0.333f), Offset(w * 0.792f, w * 0.583f), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.667f, w * 0.458f), Offset(w * 0.917f, w * 0.458f), stroke, StrokeCap.Round)
+    }
+}
+
+/** Three list rules with a plus — "add to playlist". */
+@Composable
+fun PlaylistAddGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 21.dp,
+    color: Color = Color(0xFFC3C3CD),
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.067f
+        // The rules shorten down the stack, which is what makes it read as a list.
+        listOf(0.292f to 0.625f, 0.5f to 0.625f, 0.708f to 0.375f).forEach { (y, len) ->
+            drawLine(
+                color,
+                Offset(w * 0.167f, w * y),
+                Offset(w * (0.167f + len), w * y),
+                stroke,
+                StrokeCap.Round,
+            )
+        }
+        drawLine(color, Offset(w * 0.75f, w * 0.417f), Offset(w * 0.75f, w * 0.75f), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.583f, w * 0.583f), Offset(w * 0.917f, w * 0.583f), stroke, StrokeCap.Round)
+    }
+}
+
+/** A waste bin. */
+@Composable
+fun TrashGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 21.dp,
+    color: Color = Color(0xFFD9556A),
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.067f
+        drawLine(color, Offset(w * 0.188f, w * 0.292f), Offset(w * 0.813f, w * 0.292f), stroke, StrokeCap.Round)
+        val lid = Path().apply {
+            moveTo(w * 0.396f, w * 0.292f)
+            lineTo(w * 0.396f, w * 0.2f)
+            lineTo(w * 0.604f, w * 0.2f)
+            lineTo(w * 0.604f, w * 0.292f)
+        }
+        drawPath(lid, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
+        val body = Path().apply {
+            moveTo(w * 0.271f, w * 0.292f)
+            lineTo(w * 0.313f, w * 0.842f)
+            lineTo(w * 0.688f, w * 0.842f)
+            lineTo(w * 0.729f, w * 0.292f)
+        }
+        drawPath(body, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
+        listOf(0.438f, 0.563f).forEach { x ->
+            drawLine(color, Offset(w * x, w * 0.438f), Offset(w * x, w * 0.667f), stroke, StrokeCap.Round)
+        }
+    }
+}
+
+/** A circled "i". */
+@Composable
+fun InfoGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 21.dp,
+    color: Color = Color(0xFFC3C3CD),
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.067f
+        drawCircle(color, radius = w * 0.354f, center = Offset(w / 2f, w / 2f), style = Stroke(stroke))
+        drawLine(color, Offset(w / 2f, w * 0.458f), Offset(w / 2f, w * 0.667f), stroke, StrokeCap.Round)
+        // The dot, drawn as a zero-length round-capped line so it matches the stroke exactly.
+        drawLine(color, Offset(w / 2f, w * 0.333f), Offset(w / 2f, w * 0.333f), stroke, StrokeCap.Round)
+    }
+}
+
+/** A cross, for dismiss and delete. */
+@Composable
+fun CloseGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 17.dp,
+    color: Color = Color(0xFFC3C3CD),
+    strokeWidth: Float = 0.112f,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * strokeWidth
+        drawLine(color, Offset(w * 0.25f, w * 0.25f), Offset(w * 0.75f, w * 0.75f), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.75f, w * 0.25f), Offset(w * 0.25f, w * 0.75f), stroke, StrokeCap.Round)
+    }
+}
+
+/** A tick, for confirm and save. */
+@Composable
+fun CheckGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 17.dp,
+    color: Color = Color(0xFF0F0F13),
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.14f
+        val path = Path().apply {
+            moveTo(w * 0.21f, w * 0.52f)
+            lineTo(w * 0.40f, w * 0.71f)
+            lineTo(w * 0.79f, w * 0.29f)
+        }
+        drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
+    }
+}
+
+/** A stopwatch — the per-line "stamp this at the current position" button. */
+@Composable
+fun ClockGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 15.dp,
+    color: Color = SoundvibeColors.TextSecondary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.071f
+        val center = Offset(w * 0.5f, w * 0.542f)
+        drawCircle(color, radius = w * 0.292f, center = center, style = Stroke(width = stroke))
+        // Hands, at roughly ten past.
+        drawLine(color, center, Offset(center.x, center.y - w * 0.146f), stroke, StrokeCap.Round)
+        drawLine(color, center, Offset(center.x + w * 0.083f, center.y + w * 0.062f), stroke, StrokeCap.Round)
+        // The crown across the top, which is what separates a stopwatch from a clock face.
+        drawLine(
+            color,
+            Offset(w * 0.417f, w * 0.125f),
+            Offset(w * 0.583f, w * 0.125f),
+            stroke,
+            StrokeCap.Round,
+        )
+    }
+}
+
+/** Collapse affordance in the Now Playing header — a wide, shallow "v". */
+@Composable
+fun ChevronDown(
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp,
+    color: Color = Color(0xFFC3C3CD),
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = w * 0.071f
+        drawLine(
+            color = color,
+            start = Offset(w * 0.25f, h * 0.417f),
+            end = Offset(w * 0.5f, h * 0.625f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = color,
+            start = Offset(w * 0.5f, h * 0.625f),
+            end = Offset(w * 0.75f, h * 0.417f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+/** Share / open-out — a box with a corner missing and an arrow escaping through it. */
+@Composable
+fun ShareGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 22.dp,
+    color: Color = Color(0xFFC3C3CD),
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.077f
+        // The open box: down the left, along the bottom, part-way up the right.
+        val box = Path().apply {
+            moveTo(w * 0.333f, w * 0.208f)
+            lineTo(w * 0.208f, w * 0.208f)
+            lineTo(w * 0.208f, w * 0.792f)
+            lineTo(w * 0.792f, w * 0.792f)
+            lineTo(w * 0.792f, w * 0.667f)
+        }
+        drawPath(box, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
+
+        // Arrowhead in the top-right corner, plus the diagonal shooting out of the box.
+        val head = Path().apply {
+            moveTo(w * 0.583f, w * 0.167f)
+            lineTo(w * 0.833f, w * 0.167f)
+            lineTo(w * 0.833f, w * 0.417f)
+        }
+        drawPath(head, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
+        drawLine(
+            color = color,
+            start = Offset(w * 0.833f, w * 0.167f),
+            end = Offset(w * 0.5f, w * 0.5f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+/**
+ * The like affordance. [filled] paints the heart solid as well as stroking it, which is what
+ * separates the liked state from the unliked one at this size — a colour change alone reads
+ * as ambiguous against the dark plinth.
+ */
+@Composable
+fun HeartGlyph(
+    filled: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 28.dp,
+    color: Color = SoundvibeColors.TextSecondary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        // Two lobes meeting at a point, traced as cubics — the same silhouette as the
+        // design's `M12 20s-7-4.5-7-9.2A4 4 0 0 1 12 8a4 4 0 0 1 7 2.8C19 15.5 12 20 12 20z`.
+        val heart = Path().apply {
+            moveTo(w * 0.5f, h * 0.833f)
+            cubicTo(w * 0.21f, h * 0.65f, w * 0.208f, h * 0.52f, w * 0.208f, h * 0.45f)
+            cubicTo(w * 0.208f, h * 0.24f, w * 0.42f, h * 0.24f, w * 0.5f, h * 0.375f)
+            cubicTo(w * 0.58f, h * 0.24f, w * 0.792f, h * 0.24f, w * 0.792f, h * 0.45f)
+            cubicTo(w * 0.792f, h * 0.52f, w * 0.79f, h * 0.65f, w * 0.5f, h * 0.833f)
+            close()
+        }
+        if (filled) drawPath(heart, color)
+        drawPath(heart, color, style = Stroke(width = w * 0.057f))
+    }
+}
+
+/** Spatial-audio mark: a dot inside two pairs of widening arcs. */
+@Composable
+fun SpatialAudioGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 23.dp,
+    color: Color = SoundvibeColors.TextSecondary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val d = this.size.minDimension
+        val stroke = d * 0.067f
+        val center = Offset(d / 2f, d / 2f)
+
+        drawCircle(color = color, radius = d * 0.1f, center = center)
+
+        // Each pair is one arc mirrored about the vertical axis, so only the sweep differs.
+        listOf(d * 0.146f to 100f, d * 0.258f to 120f).forEach { (inset, sweep) ->
+            val box = Size(inset * 2f, inset * 2f)
+            val topLeft = Offset(center.x - inset, center.y - inset)
+            drawArc(
+                color = color,
+                startAngle = 180f - sweep / 2f,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = topLeft,
+                size = box,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+            drawArc(
+                color = color,
+                startAngle = -sweep / 2f,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = topLeft,
+                size = box,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+        }
+    }
+}
+
+/**
+ * The equaliser mark — five bars of uneven height, bottom-aligned. Distinct from
+ * [BarChartGlyph], which ascends monotonically and carries an accent bar; this one is
+ * deliberately jagged so it reads as levels rather than a ranking.
+ */
+@Composable
+fun EqualizerGlyph(
+    modifier: Modifier = Modifier,
+    width: Dp = 18.dp,
+    height: Dp = 19.dp,
+    color: Color = SoundvibeColors.TextSecondary,
+    barFractions: List<Float> = listOf(0.474f, 0.895f, 0.632f, 1.0f, 0.421f),
+) {
+    Canvas(modifier = modifier.size(width = width, height = height)) {
+        val count = barFractions.size
+        val gap = this.size.width * 0.1f / (count - 1).coerceAtLeast(1)
+        val barWidth = (this.size.width - gap * (count - 1)) / count
+        val radius = CornerRadius(barWidth / 2f)
+        barFractions.forEachIndexed { index, fraction ->
+            val barHeight = this.size.height * fraction
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(index * (barWidth + gap), this.size.height - barHeight),
+                size = Size(barWidth, barHeight),
+                cornerRadius = radius,
+            )
+        }
+    }
+}
+
+/** Playback-rate mark: a speedometer dial with a needle pointing up-right. */
+@Composable
+fun SpeedGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 21.dp,
+    color: Color = SoundvibeColors.TextSecondary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val d = this.size.minDimension
+        val stroke = d * 0.076f
+        val inset = d * 0.146f
+        drawArc(
+            color = color,
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = Size(d - inset * 2f, d - inset * 2f),
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+        drawLine(
+            color = color,
+            start = Offset(d * 0.5f, d * 0.563f),
+            end = Offset(d * 0.667f, d * 0.375f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+/** Overflow affordance — three dots stacked vertically. */
+@Composable
+fun MoreGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    color: Color = SoundvibeColors.TextSecondary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val d = this.size.minDimension
+        val radius = d * 0.085f
+        listOf(0.25f, 0.5f, 0.75f).forEach { fraction ->
+            drawCircle(color = color, radius = radius, center = Offset(d / 2f, d * fraction))
+        }
+    }
+}
+
+/** Repeat: two opposed arrows, drawn as the design's flat zig-zag rather than a loop. */
+@Composable
+fun RepeatGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 26.dp,
+    color: Color = SoundvibeColors.TextPrimary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val d = this.size.minDimension
+        val stroke = d * 0.071f
+        val top = Path().apply {
+            moveTo(d * 0.167f, d * 0.375f)
+            lineTo(d * 0.708f, d * 0.375f)
+            lineTo(d * 0.583f, d * 0.25f)
+        }
+        val bottom = Path().apply {
+            moveTo(d * 0.833f, d * 0.625f)
+            lineTo(d * 0.292f, d * 0.625f)
+            lineTo(d * 0.417f, d * 0.75f)
+        }
+        listOf(top, bottom).forEach {
+            drawPath(it, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
+        }
+    }
+}
+
+/**
+ * Skip-track: a filled triangle against a bar. [forward] points the triangle right and puts
+ * the bar on the trailing edge; false mirrors both.
+ */
+@Composable
+fun SkipGlyph(
+    forward: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 21.dp,
+    color: Color = SoundvibeColors.TextPrimary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val barWidth = w * 0.15f
+        val gap = w * 0.1f
+        val triWidth = w - barWidth - gap
+        val barHeight = h * 0.9f
+        val top = (h - barHeight) / 2f
+
+        // Skip-forward puts the triangle first and the bar against the trailing edge;
+        // skip-back is the same shapes with their x-extents swapped.
+        val barX = if (forward) w - barWidth else 0f
+        val triStart = if (forward) 0f else w
+        val triTip = if (forward) triWidth else w - triWidth
+
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(barX, top),
+            size = Size(barWidth, barHeight),
+            cornerRadius = CornerRadius(barWidth / 2f),
+        )
+        val triangle = Path().apply {
+            moveTo(triStart, top)
+            lineTo(triTip, h / 2f)
+            lineTo(triStart, top + barHeight)
+            close()
+        }
+        drawPath(triangle, color)
+    }
+}
+
+/** Queue: three left-aligned bars, the last one short. */
+@Composable
+fun QueueGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 22.dp,
+    color: Color = SoundvibeColors.TextPrimary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val bar = h * 0.109f
+        val gap = (h - bar * 3f) / 2f
+        listOf(1f, 1f, 0.591f).forEachIndexed { index, fraction ->
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(0f, index * (bar + gap)),
+                size = Size(w * fraction, bar),
+                cornerRadius = CornerRadius(bar / 2f),
+            )
         }
     }
 }

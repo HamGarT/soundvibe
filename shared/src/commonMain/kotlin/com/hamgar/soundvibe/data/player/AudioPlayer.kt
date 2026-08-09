@@ -12,7 +12,26 @@ import kotlinx.coroutines.flow.StateFlow
 expect class AudioPlayer {
     val state: StateFlow<PlaybackState>
 
+    /**
+     * Called when the current track reaches its end.
+     *
+     * A settable hook rather than a flow because there is exactly one consumer —
+     * [com.hamgar.soundvibe.data.repository.PlaybackRepositoryImpl], which turns it into the
+     * queue's next track. Without it nothing advances on its own and `RepeatMode` never
+     * actually repeats.
+     */
+    var onTrackEnded: (() -> Unit)?
+
     fun play(song: Song)
+
+    /**
+     * Loads [song] seeked to [positionMs] but **paused**, for restoring a session on launch.
+     *
+     * Distinct from [play] followed by [seekTo] and a pause: that sequence starts the engine
+     * and audibly leaks a fraction of a second of the track before the pause lands.
+     */
+    fun prepare(song: Song, positionMs: Long)
+
     fun togglePlayPause()
     fun seekTo(positionMs: Long)
     fun stop()

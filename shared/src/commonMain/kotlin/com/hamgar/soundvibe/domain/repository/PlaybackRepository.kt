@@ -16,6 +16,19 @@ interface PlaybackRepository {
     /** Replaces the queue with [songs] and starts playback at [startIndex]. */
     fun playQueue(songs: List<Song>, startIndex: Int = 0)
 
+    /**
+     * Restores a queue **paused** at [positionMs], for picking up where the last session left
+     * off. Unlike [playQueue] nothing starts playing — a cold start that began blaring audio
+     * on its own would be a surprise, so the user presses play.
+     */
+    fun restore(
+        songs: List<Song>,
+        startIndex: Int,
+        positionMs: Long,
+        shuffle: Boolean,
+        repeatMode: RepeatMode,
+    )
+
     fun togglePlayPause()
     fun seekTo(positionMs: Long)
     fun skipNext()

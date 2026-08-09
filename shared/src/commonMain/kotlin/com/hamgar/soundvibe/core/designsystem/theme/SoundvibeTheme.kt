@@ -1,55 +1,380 @@
 package com.hamgar.soundvibe.core.designsystem.theme
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
+import com.hamgar.soundvibe.domain.model.AccentChoice
+import com.hamgar.soundvibe.domain.model.GlowLevel
+import com.hamgar.soundvibe.domain.model.GlowStyle
+import com.hamgar.soundvibe.domain.model.ThemeMode
+import kotlin.math.sqrt
 
 /**
- * Dark-only for now. The design spec mentions a light counterpart
- * ("Turntable Player v3.dc.html"); when it lands, this is where the scheme swaps — every
- * component reads from `MaterialTheme.colorScheme` or [SoundvibeColors] rather than
- * hard-coding hex values, so no component should need to change.
+ * The app theme.
+ *
+ * Takes the user's appearance preferences as parameters rather than reading them from a
+ * repository, so the design system stays independent of the domain and of Koin — `App`
+ * resolves the settings and passes them down.
  */
-private val SoundvibeDarkScheme = darkColorScheme(
-    primary = SoundvibeColors.Accent,
-    onPrimary = SoundvibeColors.Ink,
-    primaryContainer = SoundvibeColors.AccentContainer,
-    onPrimaryContainer = SoundvibeColors.TextPrimary,
-    background = SoundvibeColors.Ink,
-    onBackground = SoundvibeColors.TextPrimary,
-    surface = SoundvibeColors.Surface,
-    onSurface = SoundvibeColors.TextPrimary,
-    surfaceVariant = SoundvibeColors.SurfaceElevated,
-    onSurfaceVariant = SoundvibeColors.TextSecondary,
-    secondaryContainer = SoundvibeColors.SurfaceElevated,
-    onSecondaryContainer = SoundvibeColors.TextPrimary,
-    outline = SoundvibeColors.Hairline,
-    outlineVariant = SoundvibeColors.Hairline,
-)
-
 @Composable
-fun SoundvibeTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = SoundvibeDarkScheme,
-        typography = soundvibeTypography(),
-        content = content,
+fun SoundvibeTheme(
+    accent: AccentChoice = AccentChoice.VIOLET,
+    themeMode: ThemeMode = ThemeMode.DARK,
+    content: @Composable () -> Unit,
+) {
+    val dark = when (themeMode) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
+    val colors = remember(dark, accent) {
+        if (dark) soundvibeDarkColors(accent) else soundvibeLightColors(accent)
+    }
+
+    CompositionLocalProvider(LocalSoundvibeColors provides colors) {
+        MaterialTheme(
+            colorScheme = colors.toMaterialScheme(),
+            typography = soundvibeTypography(),
+            content = content,
+        )
+    }
+}
+
+/** Most components read [SoundvibeColors]; this keeps the Material slots in step for the
+ *  ones that use `MaterialTheme.colorScheme` directly. */
+private fun SoundvibeColorScheme.toMaterialScheme() = if (isDark) {
+    darkColorScheme(
+        primary = accent,
+        onPrimary = ink,
+        primaryContainer = accentContainer,
+        onPrimaryContainer = textPrimary,
+        background = ink,
+        onBackground = textPrimary,
+        surface = surface,
+        onSurface = textPrimary,
+        surfaceVariant = surfaceElevated,
+        onSurfaceVariant = textSecondary,
+        secondaryContainer = surfaceElevated,
+        onSecondaryContainer = textPrimary,
+        outline = hairline,
+        outlineVariant = hairline,
+    )
+} else {
+    lightColorScheme(
+        primary = accent,
+        onPrimary = Color.White,
+        primaryContainer = accentContainer,
+        onPrimaryContainer = textPrimary,
+        background = ink,
+        onBackground = textPrimary,
+        surface = surface,
+        onSurface = textPrimary,
+        surfaceVariant = surfaceElevated,
+        onSurfaceVariant = textSecondary,
+        secondaryContainer = surfaceElevated,
+        onSecondaryContainer = textPrimary,
+        outline = hairline,
+        outlineVariant = hairline,
+    )
+}
+
+/* ── Ambient glow ─────────────────────────────────────────────────────────── */
+
+/**
+ * How hard each [GlowLevel] paints — the `glowScale` lookup in the design.
+ *
+ * [GlowLevel.OFF] short-circuits rather than being passed through as 0. A zero multiplier is
+ * *achromatic*, not absent: it would still paint a grey wash across the top of the page.
+ */
+private fun GlowLevel.intensity(): Float = when (this) {
+    GlowLevel.OFF -> 0f
+    GlowLevel.SOFT -> 1f
+    // 1.6, measured off the design: on the three hues that stay inside the sRGB gamut the
+    // sampled chroma goes 0.0824 → 0.132, and all three agree to three decimals.
+    GlowLevel.VIVID -> 1.6f
+}
+
+/**
+ * The wash's stops at a given [strength], generated at the accent's hue.
+ *
+ * Intensity multiplies **chroma only** — lightness is identical at every level, so turning
+ * the glow up deepens it rather than brightening it. Scaling lightness too washes the top of
+ * the screen out.
+ *
+ * The stops are built without gamut mapping, so chroma driven past what sRGB can hold clamps
+ * its channels instead of being reduced. That clamping is the effect, not a defect: at high
+ * chroma a yellow loses its blue and swings to burnt orange, a green loses its red and turns
+ * a deep bottle green — the hues that stay inside the gamut keep their hue exactly, the ones
+ * that do not visibly bend. Reducing chroma to stay in gamut would keep every hue politely in
+ * place and leave the levels looking like one colour at different opacities.
+ *
+ * The ray is **sampled** into [GlowStopCount] stops rather than handed over as three. CSS
+ * interpolates a gradient whose stops are written in `oklch()` through Oklab, where lightness
+ * and chroma move linearly; Compose hands its stops to Skia, which interpolates in sRGB and
+ * bows away from that path. Walking the Oklab line ourselves and emitting the samples
+ * reproduces it — consecutive samples are close enough that sRGB interpolation between them
+ * is indistinguishable, and it leaves room for the alpha curve below.
+ *
+ * **Opacity falls from the very centre**, which is what stops this reading as a shape. Held
+ * flat for the first half of the ray — the literal reading of the design's stop list — the
+ * wash paints a fully opaque elliptical cap that only *then* begins to dissolve, and the eye
+ * finds its rim immediately: a semicircle sitting on the page rather than light diffusing into
+ * it. CSS gets away with the flat top because its mid colour is within a whisker of the page
+ * behind it; here it is several times lighter than the ink, so the cap is plainly visible.
+ * `(1-t)²` decays immediately and lands on zero with zero slope, giving a bright core, a long
+ * soft shoulder, and no discernible edge anywhere.
+ */
+private fun SoundvibeColorScheme.glowStops(
+    strength: Float,
+    aurora: Float,
+    hueOffset: Float,
+): Array<Pair<Float, Color>> {
+    val crestL = if (isDark) GlowCrestLightness else LightGlowCrestLightness
+    val crestC = if (isDark) GlowCrestChroma else LightGlowCrestChroma
+    val midL = if (isDark) GlowMidLightness else LightGlowMidLightness
+    val midC = if (isDark) GlowMidChroma else LightGlowMidChroma
+
+    return Array(GlowStopCount) { index ->
+        val t = index / (GlowStopCount - 1f)
+
+        // Colour still travels crest → mid over the design's first 48%, then holds; only the
+        // opacity keeps moving after that.
+        val shift = (t / GlowMidPosition).coerceAtMost(1f)
+        val lightness = crestL + (midL - crestL) * shift
+
+        // Aurora rotates the hue outward from the core and lifts chroma so the drift is
+        // visible at all. The rotation is proportional to t, so the bright centre stays on the
+        // accent and only the spread fans into neighbouring colours — a wash that changed hue
+        // at the core would read as the wrong accent rather than as an effect.
+        val chroma = (crestC + (midC - crestC) * shift) *
+            strength * glowChromaScale * (1f + AuroraChromaLift * aurora)
+        // hueOffset turns the whole wash over time under DRIFT; the sweep term fans it across
+        // the ray. Both are plain additions in degrees, and oklch() takes hue modulo the
+        // circle, so neither needs wrapping here.
+        val hue = accentHue + hueOffset + AuroraHueSweep * aurora * t
+
+        val fade = (1f - t) * (1f - t)
+
+        t to oklch(lightness, chroma, hue, alpha = fade, gamutMap = false)
+    }
+}
+
+/** Where the design's second stop sits along the ray — where the colour stops travelling. */
+private const val GlowMidPosition = 0.48f
+
+/** Samples along the ray. Enough that a slow falloff over a large area never bands. */
+private const val GlowStopCount = 20
+
+/**
+ * Degrees of hue the wash rotates through at full [GlowStyle.AURORA].
+ *
+ * Large, because the outer stops are nearly transparent and contribute almost nothing — only
+ * the inner half of the sweep is ever really seen, so a modest number reads as no change at
+ * all.
+ */
+private const val AuroraHueSweep = 160f
+
+/** Extra chroma under aurora. Without it the fanned hues stay too pale to tell apart. */
+private const val AuroraChromaLift = 0.5f
+
+/** How long a change of glow level or style takes to settle. */
+private const val GlowTransitionMillis = 650
+
+/**
+ * One full trip around the hue circle under [GlowStyle.DRIFT].
+ *
+ * Half a minute, because the brief is lights that *change* rather than lights that blink. At
+ * this rate the hue moves about twelve degrees a second — never a visible step, but glance
+ * away and back and the room is a different colour.
+ */
+private const val GlowDriftCycleMillis = 30_000
+
+/**
+ * The continuously turning hue offset behind [GlowStyle.DRIFT].
+ *
+ * Called only while the drift is actually on screen. An infinite transition recomposes its
+ * reader every frame for as long as it exists, so creating one unconditionally would keep the
+ * whole app redrawing its background forever even with the effect switched off.
+ */
+@Composable
+private fun glowDriftRotation(): Float {
+    val transition = rememberInfiniteTransition(label = "glow-drift")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(GlowDriftCycleMillis, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "glow-drift-hue",
+    )
+    return rotation
+}
+
+/**
+ * Where the light hangs, as a fraction of the page: just past the edge, so the source itself
+ * is off-screen and only its falloff is on the page.
+ */
+private const val GlowCenterY = -0.04f
+
+/**
+ * How far the diffusion reaches, as fractions of the page. Wider than the screen horizontally
+ * so the wash spans the full width and dims toward the corners rather than stopping in mid-air.
+ *
+ * Generous next to the design's literal `110% 70%`, and deliberately so: those figures
+ * describe a gradient that stays opaque for its first half, whereas this one starts fading at
+ * the centre, so the same *visible* extent needs more geometry to fall away across. In
+ * practice the wash is spent around 40% down the page, with everything past roughly 30%
+ * already a faint shoulder.
+ */
+private const val GlowRadiusX = 1.40f
+private const val GlowRadiusY = 0.55f
+
+/**
+ * Which edge the wash hangs off.
+ *
+ * The two are mirror images — same ellipse, same stops, same off-screen centre — so the light
+ * reads as coming from beyond that edge rather than as a shape drawn on the page.
+ */
+enum class GlowAnchor { TOP, BOTTOM }
+
+/**
+ * The ambient wash behind the top of the page. Applied once at the app root rather than per
+ * screen so it stays put while content scrolls under it.
+ *
+ * A broad ellipse centred just *above* the top edge, so the page catches the lower half of a
+ * light source that is itself off-screen — and one whose brightness falls away from that
+ * centre continuously, so it diffuses into the page instead of terminating in an edge.
+ * Intensity scales the vertical radius as well as the colour: scaling only the colour leaves
+ * the levels looking like one glow at different opacities rather than a larger light.
+ */
+@Composable
+fun Modifier.ambientGlow(
+    level: GlowLevel = GlowLevel.SOFT,
+    anchor: GlowAnchor = GlowAnchor.TOP,
+    style: GlowStyle = GlowStyle.SOLID,
+): Modifier = this
+    .background(LocalSoundvibeColors.current.ink)
+    .ambientGlowOverlay(level, anchor, style)
+
+/**
+ * [ambientGlow] without the page fill underneath it.
+ *
+ * For screens that paint their own background and would otherwise hide the app-root glow —
+ * Settings has a lighter base than the rest of the app, so it lays the same wash back over
+ * its own gradient rather than reinventing one that would drift from this.
+ */
+@Composable
+fun Modifier.ambientGlowOverlay(
+    level: GlowLevel = GlowLevel.SOFT,
+    anchor: GlowAnchor = GlowAnchor.TOP,
+    style: GlowStyle = GlowStyle.SOLID,
+): Modifier {
+    val colors = LocalSoundvibeColors.current
+
+    // Animated, so changing either setting eases the light instead of cutting to it. Both
+    // calls are unconditional — the early return below happens after them, since a composable
+    // may not be called from inside a branch that changes between compositions.
+    val spec = tween<Float>(GlowTransitionMillis, easing = FastOutSlowInEasing)
+    val strength by animateFloatAsState(
+        targetValue = level.intensity(),
+        animationSpec = spec,
+        label = "glow-strength",
+    )
+    // DRIFT fans as well as turns, so anything but SOLID gets the outward sweep.
+    val aurora by animateFloatAsState(
+        targetValue = if (style == GlowStyle.SOLID) 0f else 1f,
+        animationSpec = spec,
+        label = "glow-aurora",
+    )
+    val drift by animateFloatAsState(
+        targetValue = if (style == GlowStyle.DRIFT) 1f else 0f,
+        animationSpec = spec,
+        label = "glow-drift-amount",
+    )
+
+    // Conditional so the infinite animation exists only while it is wanted — the check is on
+    // the *animated* amount, not the setting, so switching drift off eases the rotation out
+    // instead of snapping the hue back to the accent.
+    val hueOffset = if (drift > 0.001f) glowDriftRotation() * drift else 0f
+
+    // Not `== 0f`: only a settled OFF should skip the gradient. Mid-animation the strength is
+    // a small non-zero number and the wash still has to be drawn, or turning the glow off
+    // would snap rather than fade.
+    if (strength <= 0.001f) return this
+
+    // Deliberately not remembered: both inputs change every frame while the transition runs,
+    // and building the stops is arithmetic on 20 samples with no gamut search behind it.
+    val stops = colors.glowStops(strength, aurora, hueOffset)
+    val radiusY = (GlowRadiusY * sqrt(strength)).coerceAtMost(0.8f)
+    val centerY = GlowCenterY
+    return this.ellipticalRadialGradient(
+        stops = stops,
+        centerXFraction = 0.50f,
+        // Mirroring the centre through the page is the whole difference between the two
+        // anchors — a negative fraction sits above the top edge, `1 - it` the same distance
+        // below the bottom one.
+        centerYFraction = if (anchor == GlowAnchor.TOP) centerY else 1f - centerY,
+        radiusXFraction = GlowRadiusX,
+        radiusYFraction = radiusY,
     )
 }
 
 /**
- * The ambient purple wash behind the top of the page. Applied once at the app root rather
- * than per screen so it stays put while content scrolls under it.
+ * A CSS `radial-gradient(<rx> <ry> at <x> <y>, …)`, with every measurement a fraction of the
+ * node.
+ *
+ * `Brush.radialGradient` is strictly circular, so the ellipse is drawn as a circle of the
+ * horizontal radius and then scaled vertically about its own centre. The rectangle it fills
+ * is the node's bounds mapped back through that same scale, so it still covers the node once
+ * the transform stretches it.
  */
-fun Modifier.ambientGlow(): Modifier = this.background(
-    Brush.verticalGradient(
-        // The glow is spent by ~45% down the page; the remaining stop keeps the rest flat ink.
-        colorStops = arrayOf(
-            0.0f to SoundvibeColors.InkGlow,
-            0.45f to SoundvibeColors.Ink,
-            1.0f to SoundvibeColors.Ink,
-        ),
-    ),
-)
+private fun Modifier.ellipticalRadialGradient(
+    stops: Array<Pair<Float, Color>>,
+    centerXFraction: Float,
+    centerYFraction: Float,
+    radiusXFraction: Float,
+    radiusYFraction: Float,
+): Modifier = drawWithCache {
+    val radiusX = size.width * radiusXFraction
+    val radiusY = size.height * radiusYFraction
+    if (radiusX <= 0f || radiusY <= 0f) return@drawWithCache onDrawBehind {}
+
+    val center = Offset(size.width * centerXFraction, size.height * centerYFraction)
+    val yScale = radiusY / radiusX
+    val brush = Brush.radialGradient(colorStops = stops, center = center, radius = radiusX)
+
+    val top = center.y + (0f - center.y) / yScale
+    val bottom = center.y + (size.height - center.y) / yScale
+    val fill = Size(size.width, bottom - top)
+
+    onDrawBehind {
+        scale(scaleX = 1f, scaleY = yScale, pivot = center) {
+            drawRect(brush = brush, topLeft = Offset(0f, top), size = fill)
+        }
+    }
+}
+
+/* ── Ambient pool ─────────────────────────────────────────────────────────── */
+

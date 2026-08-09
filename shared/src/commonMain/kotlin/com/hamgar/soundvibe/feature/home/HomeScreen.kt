@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,9 +38,8 @@ fun HomeScreen(
     onOpenNowPlaying: () -> Unit,
     onOpenFriends: () -> Unit,
     modifier: Modifier = Modifier, // Modifier lets me customize the appearance, layout, and behavior of a composable, similar to how CSS styles HTML elements.
-    // Not wired to anything yet: there is no theme state to flip (the light design exists only
-    // as a mockup) and no signed-in user to show. Present so the layout is final.
-    onToggleTheme: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    // No signed-in user to show yet; the avatar is present so the layout is final.
     onOpenProfile: () -> Unit = {},
     viewModel: HomeViewModel = koinViewModel(), // koinViewModel is used for dependency injection
 ) {
@@ -55,21 +54,9 @@ fun HomeScreen(
                 onOpenSongs = onOpenSongs,
                 onOpenPlaylists = onOpenPlaylists,
                 onOpenTopSongs = onOpenTopSongs,
-                onToggleTheme = onToggleTheme,
+                onOpenSettings = onOpenSettings,
                 onOpenProfile = onOpenProfile,
                 modifier = Modifier.padding(horizontal = PageMargin),
-            )
-        }
-
-        item {
-            Text(
-                text = "Put something\non the platter",
-                style = MaterialTheme.typography.displaySmall,
-                color = SoundvibeColors.TextPrimary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = PageMargin)
-                    .padding(top = 24.dp, bottom = 28.dp),
             )
         }
 
@@ -83,13 +70,13 @@ fun HomeScreen(
                     modifier = Modifier.padding(horizontal = PageMargin),
                 )
             }
-            item { Spacer(modifier = Modifier.height(14.dp)) }
+
         }
 
         item {
             TopSongsCard(
                 onClick = onOpenTopSongs,
-                modifier = Modifier.padding(horizontal = PageMargin),
+                modifier = Modifier.padding(horizontal = PageMargin).padding(top = 12.dp),
             )
         }
 
@@ -101,7 +88,7 @@ fun HomeScreen(
                     onActionClick = onOpenFriends,
                     modifier = Modifier
                         .padding(horizontal = PageMargin)
-                        .padding(top = 36.dp, bottom = 18.dp),
+                        .padding(top = 30.dp, bottom = 14.dp),
                 )
             }
             item {
@@ -121,7 +108,7 @@ fun HomeScreen(
                     onActionClick = onOpenPlaylists,
                     modifier = Modifier
                         .padding(horizontal = PageMargin)
-                        .padding(top = 36.dp, bottom = 18.dp),
+                        .padding(top = 30.dp, bottom = 14.dp),
                 )
             }
             item {
@@ -133,22 +120,29 @@ fun HomeScreen(
             }
         }
 
-        item {
-            SectionHeader(
-                title = "Recently played",
-                actionLabel = "All songs",
-                onActionClick = onOpenSongs,
-                modifier = Modifier
-                    .padding(horizontal = PageMargin)
-                    .padding(top = 36.dp, bottom = 8.dp),
-            )
+        // Hidden until something has actually been played, like the two sections above —
+        // "Recently played" with nothing under it reads as broken rather than as empty.
+        if (uiState.recentlyPlayed.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Recently played",
+                    actionLabel = "All songs",
+                    onActionClick = onOpenSongs,
+                    modifier = Modifier
+                        .padding(horizontal = PageMargin)
+                        .padding(top = 28.dp, bottom = 6.dp),
+                )
+            }
         }
-        items(uiState.recentlyPlayed, key = Song::id) { song ->
+        itemsIndexed(uiState.recentlyPlayed, key = { _, song -> song.id }) { index, song ->
             SongRow(
                 song = song,
                 isPlaying = song.id == uiState.nowSpinning.currentSong?.id && uiState.nowSpinning.isPlaying,
                 onClick = { viewModel.onSongClick(song) },
-                modifier = Modifier.padding(horizontal = PageMargin - 16.dp),
+                // The last row drops its rule so the list does not end on a line with nothing
+                // under it.
+                showDivider = index < uiState.recentlyPlayed.lastIndex,
+                modifier = Modifier.padding(horizontal = PageMargin),
             )
         }
     }

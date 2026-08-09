@@ -1,0 +1,11 @@
+-- Version 3 → 4: adds the lyricLine table.
+--
+-- Same reason as 1.sqm and 2.sqm: a table added to a .sq file only changes what a freshly
+-- created database gets, so an existing install would never gain it.
+CREATE TABLE lyricLine (
+    songId      TEXT    NOT NULL,
+    lineIndex   INTEGER NOT NULL,
+    timestampMs INTEGER NOT NULL,
+    text        TEXT    NOT NULL,
+    PRIMARY KEY (songId, lineIndex)
+);

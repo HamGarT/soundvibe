@@ -121,6 +121,9 @@ fun Modifier.drawCssShadow(
  * @param armRestAngle grados del brazo en reposo, sobre el descanso.
  * @param armPlayAngle grados del brazo apoyado en el disco. Más negativo = más
  *        cerca del centro del vinilo.
+ * @param spinPlatter si el plato gira durante la reproducción. Sólo afecta al disco: el
+ *        brazo sigue bajando y subiendo con [isPlaying], porque eso indica el estado del
+ *        transporte y no es decoración.
  * @param coverArt slot para la carátula; se recorta en círculo dentro de la etiqueta.
  */
 @Composable
@@ -130,6 +133,7 @@ fun Turntable(
     size: Dp = 334.dp,
     armRestAngle: Float = 6f,
     armPlayAngle: Float = -22f,
+    spinPlatter: Boolean = true,
     coverArt: (@Composable () -> Unit)? = null,
 ) {
     val scale = size.value / 334f
@@ -173,7 +177,9 @@ fun Turntable(
                     cornerRadius = u(126f)
                 )
                 .graphicsLayer {
-                    if (isPlaying) frozen.floatValue = spin.value
+                    // Freezing rather than resetting: the record stops where it was instead
+                    // of snapping back to zero.
+                    if (isPlaying && spinPlatter) frozen.floatValue = spin.value
                     rotationZ = frozen.floatValue
                 }
                 .clip(CircleShape),

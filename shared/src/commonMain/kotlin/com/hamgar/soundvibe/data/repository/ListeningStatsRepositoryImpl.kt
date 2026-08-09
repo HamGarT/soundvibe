@@ -7,6 +7,7 @@ import com.hamgar.soundvibe.core.common.currentUtcOffsetMillis
 import com.hamgar.soundvibe.data.local.database.PlayEventQueries
 import com.hamgar.soundvibe.domain.model.ListeningStatsSummary
 import com.hamgar.soundvibe.domain.model.PlayBucket
+import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.model.SongPlayStats
 import com.hamgar.soundvibe.domain.model.StatsPeriod
 import com.hamgar.soundvibe.domain.repository.ListeningStatsRepository
@@ -100,6 +101,24 @@ class ListeningStatsRepositoryImpl(
                     )
                 },
             )
+        }
+
+    /**
+     * Derived from the same event log the rankings use rather than a dedicated query — the
+     * log is already loaded, already retention-bounded, and a few thousand rows is nothing to
+     * walk in memory.
+     */
+    override fun observeRecentlyPlayed(limit: Int): Flow<List<Song>> =
+        combine(events, musicLibraryRepository.songs) { log, songs ->
+            val byId = songs.associateBy(Song::id)
+            log.asReversed()
+                // The log arrives oldest-first, so reversing puts the newest play of each
+                // track ahead of its older ones and distinctBy keeps that one.
+                .distinctBy { it.songId }
+                // Resolve *before* taking, so tracks deleted from the device since they were
+                // played do not eat into the count and leave the section short.
+                .mapNotNull { byId[it.songId] }
+                .take(limit)
         }
 
     override suspend fun recordPlay(songId: String, playedAtEpochMs: Long) {

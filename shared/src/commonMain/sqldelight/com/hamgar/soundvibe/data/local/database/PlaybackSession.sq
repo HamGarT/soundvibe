@@ -1,0 +1,28 @@
+-- Where playback was when the app was last seen, so a cold start can pick it up again.
+--
+-- A single row, pinned to id 0: this is "the" session, not a history of them. The queue is
+-- stored as song *ids* rather than a copy of the tracks — the library is rescanned on every
+-- launch, so the ids are re-resolved against whatever is actually on the device and a track
+-- deleted in the meantime simply drops out of the restored queue.
+CREATE TABLE playbackSession (
+    id           INTEGER PRIMARY KEY NOT NULL,
+    -- Queue order, ids joined by U+001F (unit separator). A delimiter no id can contain
+    -- beats a row per queue entry for something that is always read and written whole.
+    songIds      TEXT    NOT NULL,
+    currentIndex INTEGER NOT NULL,
+    positionMs   INTEGER NOT NULL,
+    shuffle      INTEGER NOT NULL,
+    repeatMode   TEXT    NOT NULL
+);
+
+select:
+SELECT songIds, currentIndex, positionMs, shuffle, repeatMode
+FROM playbackSession
+WHERE id = 0;
+
+upsert:
+INSERT OR REPLACE INTO playbackSession(id, songIds, currentIndex, positionMs, shuffle, repeatMode)
+VALUES (0, ?, ?, ?, ?, ?);
+
+clear:
+DELETE FROM playbackSession;

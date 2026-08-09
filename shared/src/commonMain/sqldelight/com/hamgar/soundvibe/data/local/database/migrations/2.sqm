@@ -1,0 +1,13 @@
+-- Version 2 → 3: adds the playbackSession table.
+--
+-- As with 1.sqm, this is required rather than optional: a table added to a .sq file only
+-- changes what a freshly created database gets, so without a migration an existing install
+-- would never gain the table and would fail the first time a session was written.
+CREATE TABLE playbackSession (
+    id           INTEGER PRIMARY KEY NOT NULL,
+    songIds      TEXT    NOT NULL,
+    currentIndex INTEGER NOT NULL,
+    positionMs   INTEGER NOT NULL,
+    shuffle      INTEGER NOT NULL,
+    repeatMode   TEXT    NOT NULL
+);

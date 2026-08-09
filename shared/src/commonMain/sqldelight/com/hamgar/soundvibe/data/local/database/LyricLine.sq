@@ -1,0 +1,31 @@
+-- User-entered lyrics, one row per line.
+--
+-- Rows rather than one blob of text per song because a line is the unit everything else works
+-- in: the player highlights a line, the editor stamps a line, and a timestamp belongs to a
+-- line. Storing the whole thing as text would mean re-parsing it on every read.
+--
+-- lineIndex is part of the key and carries the running order. Timestamps cannot do that job:
+-- they are -1 until a line is stamped, and in Simple mode they never are.
+CREATE TABLE lyricLine (
+    songId      TEXT    NOT NULL,
+    lineIndex   INTEGER NOT NULL,
+    timestampMs INTEGER NOT NULL,
+    text        TEXT    NOT NULL,
+    PRIMARY KEY (songId, lineIndex)
+);
+
+selectForSong:
+SELECT lineIndex, timestampMs, text
+FROM lyricLine
+WHERE songId = ?
+ORDER BY lineIndex;
+
+insertLine:
+INSERT INTO lyricLine(songId, lineIndex, timestampMs, text)
+VALUES (?, ?, ?, ?);
+
+-- A save replaces the song's lyrics wholesale, so the old rows go first. Editing renumbers
+-- lines whenever one is inserted or removed, which makes a diff more work than a rewrite.
+deleteForSong:
+DELETE FROM lyricLine
+WHERE songId = ?;

@@ -1,69 +1,184 @@
 package com.hamgar.soundvibe.feature.nowplaying
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hamgar.soundvibe.core.designsystem.component.ChevronDown
+import com.hamgar.soundvibe.core.designsystem.component.ShareGlyph
+import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.navigation.NowPlayingTab
+import com.hamgar.soundvibe.feature.nowplaying.component.MoreSheet
+import com.hamgar.soundvibe.feature.nowplaying.component.NowPlayingControls
 import com.hamgar.soundvibe.feature.nowplaying.library.NowPlayingLibraryTab
 import com.hamgar.soundvibe.feature.nowplaying.lyrics.LyricsTab
 import com.hamgar.soundvibe.feature.nowplaying.song.SongTab
 import com.hamgar.soundvibe.feature.queue.QueueSheet
 import org.koin.compose.viewmodel.koinViewModel
 
+private val TabSeparator: Color
+    @Composable @ReadOnlyComposable get() = SoundvibeColors.Overlay.copy(alpha = 0.18f)
+
 /** The turntable screen. Hosts the Library · Song · Lyrics tabs described in the design
  *  spec and, on top of everything, the queue sheet — a modal overlay rather than a
- *  route (see [com.hamgar.soundvibe.core.navigation.Route]). */
+ *  route (see [com.hamgar.soundvibe.core.navigation.Route]).
+ *
+ *  This screen draws its own header, so it is listed in `routesWithOwnHeader` in `App.kt`
+ *  and gets no `TopAppBar` stacked above it. */
 @Composable
 fun NowPlayingScreen(
     modifier: Modifier = Modifier,
+    onCollapse: () -> Unit = {},
+    onShare: () -> Unit = {},
+    onOpenLyricsEditor: () -> Unit = {},
+    /**
+     * Applied to the screen's own content, not to this composable.
+     *
+     * The sheets below are siblings of that content and must reach the physical bottom edge —
+     * inset them and they stop short of the navigation bar, leaving a strip of page underneath
+     * so they read as floating panels rather than as something pulled up from the edge.
+     */
+    contentPadding: PaddingValues = PaddingValues(),
     viewModel: NowPlayingViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     Box(modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            TabRow(selectedTabIndex = NowPlayingTab.entries.indexOf(uiState.selectedTab)) {
-                NowPlayingTab.entries.forEach { tab ->
-                    Tab(
-                        selected = tab == uiState.selectedTab,
-                        onClick = { viewModel.onTabSelected(tab) },
-                        text = { Text(tab.name.lowercase().replaceFirstChar(Char::uppercase)) },
+        Column(modifier = Modifier.fillMaxSize().padding(contentPadding)) {
+            NowPlayingHeader(
+                selectedTab = uiState.selectedTab,
+                onTabSelected = viewModel::onTabSelected,
+                onCollapse = onCollapse,
+                onShare = onShare,
+            )
+
+            // Only this pane swaps. Weighted so it absorbs whatever height is left over,
+            // which keeps the controls below pinned to the same place on every tab — the
+            // point of hoisting them out of SongTab in the first place.
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                when (uiState.selectedTab) {
+                    NowPlayingTab.LIBRARY -> NowPlayingLibraryTab(modifier = Modifier.fillMaxSize())
+                    NowPlayingTab.SONG -> SongTab(
+                        playback = uiState.playback,
+                        spinRecord = uiState.spinRecord,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    NowPlayingTab.LYRICS -> LyricsTab(
+                        onEditLyrics = onOpenLyricsEditor,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
 
-            when (uiState.selectedTab) {
-                NowPlayingTab.LIBRARY -> NowPlayingLibraryTab(modifier = Modifier.fillMaxSize())
-                NowPlayingTab.SONG -> SongTab(
-                    playback = uiState.playback,
-                    isHiRes = uiState.isHiRes,
-                    queue = uiState.queue,
-                    onTogglePlayPause = viewModel::onTogglePlayPause,
-                    onSeekTo = viewModel::onSeekTo,
-                    onSkipNext = viewModel::onSkipNext,
-                    onSkipPrevious = viewModel::onSkipPrevious,
-                    onShuffleToggled = viewModel::onShuffleToggled,
-                    onRepeatModeCycled = viewModel::onRepeatModeCycled,
-                    onQueueClick = viewModel::onQueueClick,
-                    modifier = Modifier.fillMaxSize(),
+            NowPlayingControls(
+                playback = uiState.playback,
+                isHiRes = uiState.isHiRes,
+                queue = uiState.queue,
+                onTogglePlayPause = viewModel::onTogglePlayPause,
+                onSeekTo = viewModel::onSeekTo,
+                onSkipNext = viewModel::onSkipNext,
+                onSkipPrevious = viewModel::onSkipPrevious,
+                onRepeatModeCycled = viewModel::onRepeatModeCycled,
+                onQueueClick = viewModel::onQueueClick,
+                onMoreClick = viewModel::onMoreClick,
+                showUtilityRow = uiState.showUtilityRow,
+            )
+        }
+
+        // Called unconditionally, with visibility passed in: wrapped in an `if`, dismissing
+        // one would drop it from the composition instantly and there would be nothing left to
+        // animate out.
+        QueueSheet(
+            visible = uiState.isQueueSheetVisible,
+            queue = uiState.queue,
+            onItemClick = viewModel::onQueueItemSelected,
+            onDismiss = viewModel::onQueueDismiss,
+        )
+
+        MoreSheet(
+            visible = uiState.isMoreSheetVisible,
+            song = uiState.playback.currentSong,
+            sleepTimer = uiState.sleepTimer,
+            onCycleSleepTimer = viewModel::onSleepTimerCycled,
+            onDeleteTrack = viewModel::onDeleteTrack,
+            onDismiss = viewModel::onMoreDismiss,
+        )
+    }
+}
+
+/**
+ * Collapse chevron, the three tab labels, and a share action.
+ *
+ * Deliberately not a Material `TabRow`: the design's tabs are an inline, centred group
+ * separated by hairlines and marked only by text colour. A `TabRow` spreads its tabs across
+ * the full width and draws a sliding underline indicator, neither of which can be turned off
+ * without replacing the indicator and measuring policy anyway.
+ */
+@Composable
+private fun NowPlayingHeader(
+    selectedTab: NowPlayingTab,
+    onTabSelected: (NowPlayingTab) -> Unit,
+    onCollapse: () -> Unit,
+    onShare: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 22.dp, end = 22.dp, top = 14.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        ChevronDown(modifier = Modifier.clickable(onClick = onCollapse))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+        ) {
+            NowPlayingTab.entries.forEachIndexed { index, tab ->
+                if (index > 0) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(11.dp)
+                            .background(TabSeparator),
+                    )
+                }
+                Text(
+                    text = tab.name.lowercase().replaceFirstChar(Char::uppercase),
+
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 13.sp,
+                    ),
+                    color = if (tab == selectedTab) {
+                        SoundvibeColors.TextPrimary
+                    } else {
+                        SoundvibeColors.TextSecondary
+                    },
+                    modifier = Modifier.clickable { onTabSelected(tab) },
                 )
-                NowPlayingTab.LYRICS -> LyricsTab(modifier = Modifier.fillMaxSize())
             }
         }
 
-        if (uiState.isQueueSheetVisible) {
-            QueueSheet(
-                queue = uiState.queue,
-                onItemClick = viewModel::onQueueItemSelected,
-                onDismiss = viewModel::onQueueDismiss,
-            )
-        }
+        ShareGlyph(modifier = Modifier.clickable(onClick = onShare))
     }
 }

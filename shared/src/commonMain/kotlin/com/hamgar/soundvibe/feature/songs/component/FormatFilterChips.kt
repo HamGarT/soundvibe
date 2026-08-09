@@ -67,7 +67,7 @@ private fun FilterPill(
                 color = if (isSelected) {
                     SoundvibeColors.Accent.copy(alpha = 0.14f)
                 } else {
-                    Color.White.copy(alpha = 0.04f)
+                    SoundvibeColors.Overlay.copy(alpha = 0.04f)
                 },
                 shape = shape,
             )
@@ -76,7 +76,10 @@ private fun FilterPill(
                 color = if (isSelected) {
                     SoundvibeColors.Accent.copy(alpha = 0.5f)
                 } else {
-                    Color.White.copy(alpha = 0.10f)
+                    // Lifted from .10 to .16: a tenth of black on white is far fainter than a
+                    // tenth of white on near-black, so the unselected outline all but vanished
+                    // on the light scheme.
+                    SoundvibeColors.Overlay.copy(alpha = 0.16f)
                 },
                 shape = shape,
             )

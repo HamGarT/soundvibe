@@ -43,6 +43,8 @@ actual class AudioPlayer {
     private val _state = MutableStateFlow(PlaybackState.Idle)
     actual val state: StateFlow<PlaybackState> = _state.asStateFlow()
 
+    actual var onTrackEnded: (() -> Unit)? = null
+
     private var endOfTrackObserver: NSObjectProtocol? = null
 
     init {
@@ -52,6 +54,7 @@ actual class AudioPlayer {
             NSOperationQueue.mainQueue,
         ) { _ ->
             _state.update { it.copy(isPlaying = false) }
+            onTrackEnded?.invoke()
         }
         scope.launch {
             while (true) {
@@ -70,6 +73,21 @@ actual class AudioPlayer {
         player.replaceCurrentItemWithPlayerItem(item)
         player.play()
         _state.value = PlaybackState(currentSong = song, isPlaying = true, durationMs = song.durationMs)
+    }
+
+    actual fun prepare(song: Song, positionMs: Long) {
+        val url = NSURL.fileURLWithPath(song.uri)
+        val item = AVPlayerItem(url)
+        // replaceCurrentItemWithPlayerItem leaves an AVPlayer paused unless rate is set, so
+        // the item simply loads and waits at the seeked position.
+        player.replaceCurrentItemWithPlayerItem(item)
+        player.seekToTime(CMTimeMakeWithSeconds(positionMs / 1000.0, 1000))
+        _state.value = PlaybackState(
+            currentSong = song,
+            isPlaying = false,
+            positionMs = positionMs,
+            durationMs = song.durationMs,
+        )
     }
 
     actual fun togglePlayPause() {

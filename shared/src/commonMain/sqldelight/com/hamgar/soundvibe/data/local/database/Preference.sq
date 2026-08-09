@@ -1,0 +1,18 @@
+-- User preferences, one row per setting.
+--
+-- Key/value rather than a single wide row with a column per setting: adding a preference
+-- then costs no schema migration, and a key written by a newer build is simply ignored by an
+-- older one instead of failing to parse. Values are stored as text and re-parsed on read,
+-- with anything unrecognised falling back to its default (see SettingsRepositoryImpl).
+CREATE TABLE preference (
+    key   TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+);
+
+selectAll:
+SELECT key, value
+FROM preference;
+
+upsert:
+INSERT OR REPLACE INTO preference(key, value)
+VALUES (?, ?);

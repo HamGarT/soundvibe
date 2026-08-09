@@ -1,0 +1,111 @@
+package com.hamgar.soundvibe.data.repository
+
+import com.hamgar.soundvibe.data.local.database.PreferenceQueries
+import com.hamgar.soundvibe.domain.model.AccentChoice
+import com.hamgar.soundvibe.domain.model.AppSettings
+import com.hamgar.soundvibe.domain.model.GlowLevel
+import com.hamgar.soundvibe.domain.model.GlowStyle
+import com.hamgar.soundvibe.domain.model.SleepTimer
+import com.hamgar.soundvibe.domain.model.ThemeMode
+import com.hamgar.soundvibe.domain.repository.SettingsRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/* Storage keys. Never rename one without a migration — an unrecognised key is dropped, so a
+ * rename silently resets that preference to its default. */
+private const val KEY_THEME_MODE = "theme_mode"
+private const val KEY_ACCENT = "accent"
+private const val KEY_GLOW = "glow"
+private const val KEY_GLOW_STYLE = "glow_style"
+private const val KEY_CROSSFADE = "crossfade_seconds"
+private const val KEY_GAPLESS = "gapless_playback"
+private const val KEY_SPIN_RECORD = "spin_record"
+private const val KEY_UTILITY_ROW = "show_utility_row"
+private const val KEY_SLEEP_TIMER = "sleep_timer"
+
+/**
+ * Preferences, persisted in the app's existing SQLite database.
+ *
+ * SQLDelight rather than a key-value library because the database, driver and DI wiring are
+ * already here — a settings store on Kotlin Multiplatform would otherwise mean a new
+ * dependency and an `expect`/`actual` pair for something this table already does.
+ *
+ * Reads happen once, synchronously, in [init]. That is deliberate: [settings] drives the
+ * theme, so loading it asynchronously would paint the default palette for a frame and then
+ * snap to the stored one. It is a handful of rows from a local file.
+ *
+ * Writes go the other way — [update] returns as soon as the in-memory value changes, and the
+ * row is written by a collector on [settings]. Collection is sequential, so writes reach the
+ * database in the order they were made without needing a lock.
+ */
+class SettingsRepositoryImpl(
+    private val queries: PreferenceQueries,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+) : SettingsRepository {
+
+    private val _settings = MutableStateFlow(load())
+    override val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    init {
+        scope.launch {
+            // drop(1) skips the value just loaded — persisting it would be a no-op write on
+            // every cold start.
+            _settings.drop(1).collect { persist(it) }
+        }
+    }
+
+    override fun update(transform: (AppSettings) -> AppSettings) {
+        _settings.update(transform)
+    }
+
+    private fun load(): AppSettings {
+        val stored = queries.selectAll().executeAsList().associate { it.key to it.value_ }
+        val defaults = AppSettings()
+        return AppSettings(
+            themeMode = stored.enum(KEY_THEME_MODE, defaults.themeMode, ThemeMode.entries),
+            accent = stored.enum(KEY_ACCENT, defaults.accent, AccentChoice.entries),
+            glow = stored.enum(KEY_GLOW, defaults.glow, GlowLevel.entries),
+            glowStyle = stored.enum(KEY_GLOW_STYLE, defaults.glowStyle, GlowStyle.entries),
+            crossfadeSeconds = stored[KEY_CROSSFADE]?.toIntOrNull()
+                ?.coerceIn(AppSettings.CROSSFADE_RANGE.first, AppSettings.CROSSFADE_RANGE.last)
+                ?: defaults.crossfadeSeconds,
+            gaplessPlayback = stored[KEY_GAPLESS]?.toBooleanStrictOrNull() ?: defaults.gaplessPlayback,
+            spinRecord = stored[KEY_SPIN_RECORD]?.toBooleanStrictOrNull() ?: defaults.spinRecord,
+            showUtilityRow = stored[KEY_UTILITY_ROW]?.toBooleanStrictOrNull() ?: defaults.showUtilityRow,
+            sleepTimer = stored.enum(KEY_SLEEP_TIMER, defaults.sleepTimer, SleepTimer.entries),
+        )
+    }
+
+    private suspend fun persist(settings: AppSettings) = withContext(Dispatchers.Default) {
+        // The whole snapshot rather than the single changed field: an upsert of eight rows is
+        // trivial, and it keeps this from having to work out what moved.
+        queries.transaction {
+            queries.upsert(KEY_THEME_MODE, settings.themeMode.name)
+            queries.upsert(KEY_ACCENT, settings.accent.name)
+            queries.upsert(KEY_GLOW, settings.glow.name)
+            queries.upsert(KEY_GLOW_STYLE, settings.glowStyle.name)
+            queries.upsert(KEY_CROSSFADE, settings.crossfadeSeconds.toString())
+            queries.upsert(KEY_GAPLESS, settings.gaplessPlayback.toString())
+            queries.upsert(KEY_SPIN_RECORD, settings.spinRecord.toString())
+            queries.upsert(KEY_UTILITY_ROW, settings.showUtilityRow.toString())
+            queries.upsert(KEY_SLEEP_TIMER, settings.sleepTimer.name)
+        }
+    }
+}
+
+/**
+ * Reads an enum by name, falling back to [default] when the key is absent or holds something
+ * no longer in [entries] — a value written by a newer build, or a constant since removed.
+ */
+private fun <T : Enum<T>> Map<String, String>.enum(key: String, default: T, entries: List<T>): T {
+    val stored = this[key] ?: return default
+    return entries.firstOrNull { it.name == stored } ?: default
+}

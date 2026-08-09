@@ -1,0 +1,382 @@
+package com.hamgar.soundvibe.feature.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hamgar.soundvibe.core.designsystem.component.ChevronLeft
+import com.hamgar.soundvibe.core.designsystem.component.ChevronRight
+import com.hamgar.soundvibe.core.designsystem.component.SectionLabel
+import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
+import com.hamgar.soundvibe.core.designsystem.theme.ambientGlowOverlay
+import androidx.compose.ui.graphics.lerp
+import com.hamgar.soundvibe.domain.model.AccentChoice
+import com.hamgar.soundvibe.domain.model.GlowLevel
+import com.hamgar.soundvibe.domain.model.GlowStyle
+import com.hamgar.soundvibe.domain.model.SleepTimer
+import com.hamgar.soundvibe.domain.model.ThemeMode
+import com.hamgar.soundvibe.feature.settings.component.FlatCard
+import com.hamgar.soundvibe.feature.settings.component.PlayTimeCard
+import com.hamgar.soundvibe.feature.settings.component.RaisedCard
+import com.hamgar.soundvibe.feature.settings.component.SegmentedControl
+import com.hamgar.soundvibe.feature.settings.component.SettingsMuted
+import com.hamgar.soundvibe.feature.settings.component.SettingsRow
+import com.hamgar.soundvibe.feature.settings.component.SettingsSwitch
+import com.hamgar.soundvibe.feature.settings.component.SettingsText
+import com.hamgar.soundvibe.feature.settings.component.SettingsValue
+import com.hamgar.soundvibe.feature.settings.component.Stepper
+import com.hamgar.soundvibe.feature.settings.component.SwatchRow
+import com.hamgar.soundvibe.core.designsystem.theme.accentColor
+import org.koin.compose.viewmodel.koinViewModel
+
+private val PageMargin = 22.dp
+
+private const val AppVersion = "SOUNDVIBE · 3.0.1"
+
+/**
+ * Settings.
+ *
+ * Paints its own background rather than inheriting the app-root glow: the design gives this
+ * screen a lighter base than [com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors.Ink]
+ * and its own wash over the top 40%. It is therefore listed in `routesWithOwnHeader` in
+ * `App.kt` and gets no `TopAppBar`.
+ *
+ * The accent chosen here tints everything *on this screen* immediately. It does not repaint
+ * the rest of the app: `SoundvibeColors` is a plain object that every component reads
+ * directly, so a live accent needs it converted to a `CompositionLocal` first. Theme mode is
+ * stored and shown selected for the same reason, and because `SoundvibeTheme` currently
+ * defines no light scheme.
+ */
+@Composable
+fun SettingsScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    /**
+     * Applied to the content, not to this screen's background.
+     *
+     * The background and its wash have to reach the physical edges of the display — inset
+     * them instead and the status-bar strip shows the app-root glow through a visible seam
+     * where this page's own gradient stops.
+     */
+    contentPadding: PaddingValues = PaddingValues(),
+    onOpenSongs: () -> Unit = {},
+    viewModel: SettingsViewModel = koinViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val settings = uiState.settings
+    // The scheme's accent, not the raw swatch. The swatch is the palette value tuned for a
+    // dark page; drawn as text or a border on the light scheme it is a pastel with almost no
+    // contrast. The swatch circles below still show the raw colours — that picker is the one
+    // place the palette itself is the subject.
+    val accent = SoundvibeColors.Accent
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                // `linear-gradient(180deg,#121216,#0d0d11 60%,#08080b)` — the page lifts
+                // slightly at the top and settles to the app background at the bottom.
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to SoundvibeColors.InkElevated,
+                        0.6f to lerp(SoundvibeColors.InkElevated, SoundvibeColors.Ink, 0.7f),
+                        1.0f to SoundvibeColors.Ink,
+                    ),
+                ),
+            )
+            // This screen paints its own background, which hides the app-root glow, so the
+            // same wash is laid back over it. Reusing the modifier rather than approximating
+            // it here is what keeps Settings from drifting away from every other screen —
+            // and means turning the glow off actually turns it off here too.
+            .ambientGlowOverlay(settings.glow, style = settings.glowStyle),
+    ) {
+        Column(modifier = Modifier.fillMaxSize().padding(contentPadding)) {
+            SettingsHeader(onBack = onBack)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = PageMargin, end = PageMargin, top = 14.dp, bottom = 40.dp),
+            ) {
+                SectionLabel("Appearance", modifier = Modifier.padding(bottom = 12.dp))
+
+                SegmentedControl(
+                    options = ThemeMode.entries,
+                    selected = settings.themeMode,
+                    label = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+                    onSelect = viewModel::onThemeModeSelected,
+                    fill = true,
+                    accent = accent,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                AppearanceCard(
+                    accentChoice = settings.accent,
+                    accent = accent,
+                    glow = settings.glow,
+                    glowStyle = settings.glowStyle,
+                    onAccentSelected = viewModel::onAccentSelected,
+                    onGlowSelected = viewModel::onGlowSelected,
+                    onGlowStyleSelected = viewModel::onGlowStyleSelected,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+
+                SectionLabel("Playback", modifier = Modifier.padding(top = 28.dp, bottom = 12.dp))
+
+                FlatCard {
+                    SettingsRow(
+                        title = "Crossfade",
+                        subtitle = "Blend the tail into the next track",
+                    ) {
+                        Stepper(
+                            value = "${settings.crossfadeSeconds}s",
+                            onDecrement = { viewModel.onCrossfadeStepped(-1) },
+                            onIncrement = { viewModel.onCrossfadeStepped(1) },
+                            accent = accent,
+                        )
+                    }
+                    SettingsRow(
+                        title = "Gapless playback",
+                        subtitle = "No silence between tracks",
+                    ) {
+                        SettingsSwitch(
+                            checked = settings.gaplessPlayback,
+                            onToggle = viewModel::onGaplessToggled,
+                            accent = accent,
+                        )
+                    }
+                    SettingsRow(
+                        title = "Spin the record",
+                        subtitle = "Animate the platter while playing",
+                    ) {
+                        SettingsSwitch(
+                            checked = settings.spinRecord,
+                            onToggle = viewModel::onSpinRecordToggled,
+                            accent = accent,
+                        )
+                    }
+                    SettingsRow(
+                        title = "Utility row",
+                        subtitle = "Key, EQ, download and more on the player",
+                        showDivider = false,
+                    ) {
+                        SettingsSwitch(
+                            checked = settings.showUtilityRow,
+                            onToggle = viewModel::onUtilityRowToggled,
+                            accent = accent,
+                        )
+                    }
+                }
+
+                SectionLabel("Play time", modifier = Modifier.padding(top = 28.dp, bottom = 12.dp))
+
+                PlayTimeCard(playTime = uiState.playTime, accent = accent)
+
+                SleepTimerRow(
+                    selected = settings.sleepTimer,
+                    accent = accent,
+                    onSelect = viewModel::onSleepTimerSelected,
+                    modifier = Modifier.padding(top = 14.dp),
+                )
+
+                SectionLabel("Library", modifier = Modifier.padding(top = 28.dp, bottom = 12.dp))
+
+                FlatCard {
+                    SettingsRow(title = "Storage used") {
+                        Text(
+                            text = uiState.storageUsed,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, letterSpacing = 0.sp),
+                            color = SettingsValue,
+                        )
+                    }
+                    SettingsRow(title = "Rescan device", onClick = viewModel::onRescanClick) {
+                        Text(
+                            text = uiState.scanLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent,
+                        )
+                    }
+                    SettingsRow(
+                        title = "Local files",
+                        showDivider = false,
+                        onClick = onOpenSongs,
+                    ) {
+                        ChevronRight(size = 20.dp, color = SettingsMuted)
+                    }
+                }
+
+                Text(
+                    text = AppVersion,
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+                    color = Color(0xFF54545E),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 26.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Back chevron, centred title, and a spacer balancing the chevron.
+ *
+ * Not [com.hamgar.soundvibe.core.designsystem.component.ScreenHeader] only because that one
+ * centres its title against the screen using a [Box]; here the three-part row is simple
+ * enough that the spacer does the same job without the extra layer.
+ */
+@Composable
+private fun SettingsHeader(onBack: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = PageMargin, end = PageMargin, top = 18.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        ChevronLeft(modifier = Modifier.clickable(onClick = onBack))
+        Text(
+            text = "Settings",
+            style = MaterialTheme.typography.titleMedium,
+            color = SettingsText,
+        )
+        Box(Modifier.size(24.dp))
+    }
+}
+
+@Composable
+private fun AppearanceCard(
+    accentChoice: AccentChoice,
+    accent: Color,
+    glow: GlowLevel,
+    glowStyle: GlowStyle,
+    onAccentSelected: (AccentChoice) -> Unit,
+    onGlowSelected: (GlowLevel) -> Unit,
+    onGlowStyleSelected: (GlowStyle) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    RaisedCard(modifier = modifier) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Text(
+                    text = "Accent colour",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = SettingsText,
+                )
+                Text(
+                    // Uppercased here rather than in the enum so the stored/display value
+                    // stays ordinary text — the caps are this label's mono styling.
+                    text = accentChoice.displayName.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.sp),
+                    color = accent,
+                )
+            }
+
+            SwatchRow(
+                colors = AccentChoice.entries.map { accentColor(it) },
+                selectedIndex = AccentChoice.entries.indexOf(accentChoice),
+                onSelect = { onAccentSelected(AccentChoice.entries[it]) },
+                modifier = Modifier.padding(top = 16.dp),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 22.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Ambient glow",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = SettingsText,
+                )
+                SegmentedControl(
+                    options = GlowLevel.entries,
+                    selected = glow,
+                    label = { it.name },
+                    onSelect = onGlowSelected,
+                    accent = accent,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Glow colour",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = SettingsText,
+                    )
+                    Text(
+                        text = when (glowStyle) {
+                            GlowStyle.SOLID -> "Stays on the accent"
+                            GlowStyle.AURORA -> "Fans through nearby colours"
+                            GlowStyle.DRIFT -> "Cycles slowly, like stage lights"
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        color = SettingsMuted,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                SegmentedControl(
+                    options = GlowStyle.entries,
+                    selected = glowStyle,
+                    label = { it.name },
+                    onSelect = onGlowStyleSelected,
+                    accent = accent,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SleepTimerRow(
+    selected: SleepTimer,
+    accent: Color,
+    onSelect: (SleepTimer) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FlatCard(modifier = modifier) {
+        SettingsRow(
+            title = "Sleep timer",
+            subtitle = "Fade out and stop",
+            showDivider = false,
+        ) {
+            SegmentedControl(
+                options = SleepTimer.entries,
+                selected = selected,
+                label = { it.label },
+                onSelect = onSelect,
+                accent = accent,
+            )
+        }
+    }
+}

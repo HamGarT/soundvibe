@@ -12,8 +12,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hamgar.soundvibe.core.designsystem.component.BarChartGlyph
+import com.hamgar.soundvibe.core.designsystem.component.GlassCard
 import com.hamgar.soundvibe.core.designsystem.component.SectionLabel
-import com.hamgar.soundvibe.core.designsystem.component.SoundvibeCard
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 
 /** Shortcut into the Top songs screen. Deliberately shows no track names — it is a door, and
@@ -23,10 +23,13 @@ fun TopSongsCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    SoundvibeCard(
+    GlassCard(
         modifier = modifier,
         onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+        // The design's 16px radius, against SoundvibeCard's 20 — this card is smaller and a
+        // softer corner made it read as the same weight as the deck card above it.
+        cornerRadius = 16.dp,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {

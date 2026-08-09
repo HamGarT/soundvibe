@@ -1,0 +1,14 @@
+-- Version 4 → 5: adds the lyricDocument table.
+--
+-- Lyrics saved before this migration have no row here, so they cannot be recovered by
+-- fingerprint if their song id ever changes. They keep working by id as before, and gain a
+-- fingerprint the next time they are saved — backfilling is not possible because the title,
+-- artist and duration were never stored.
+CREATE TABLE lyricDocument (
+    songId     TEXT PRIMARY KEY NOT NULL,
+    title      TEXT    NOT NULL,
+    artist     TEXT    NOT NULL,
+    durationMs INTEGER NOT NULL
+);
+
+CREATE INDEX lyricDocument_fingerprint ON lyricDocument(title, artist);

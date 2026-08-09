@@ -6,6 +6,15 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
+    <!-- Keeps audio running once the app leaves the screen. The MEDIA_PLAYBACK type is
+         mandatory from Android 14: a foreground service must declare what it is for. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Android 13+ gates *all* notifications behind this, including the media controls a
+         foreground service posts. Without it playback continues but nothing appears in the
+         shade, which is the visible half of the feature. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:name=".SoundvibeApplication"
         android:allowBackup="true"
@@ -16,13 +25,26 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:exported="true"
-            android:name=".MainActivity">
+            android:name=".MainActivity"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The intent-filter is how the system and other media apps (Assistant, Wear, Auto,
+             the shade's own controls) discover the session. Without it the service runs but
+             is invisible to everything outside this app. -->
+        <service
+            android:name=".service.PlaybackService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

@@ -27,7 +27,7 @@ fun PeriodToggle(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
+            .background(SoundvibeColors.Overlay.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -41,7 +41,11 @@ fun PeriodToggle(
                 modifier = Modifier
                     .weight(1f)
                     .background(
-                        color = if (isSelected) Color.White.copy(alpha = 0.10f) else Color.Transparent,
+                        color = if (isSelected) {
+                            SoundvibeColors.Overlay.copy(alpha = 0.10f)
+                        } else {
+                            Color.Transparent
+                        },
                         shape = RoundedCornerShape(11.dp),
                     )
                     .clickable { onSelected(period) }

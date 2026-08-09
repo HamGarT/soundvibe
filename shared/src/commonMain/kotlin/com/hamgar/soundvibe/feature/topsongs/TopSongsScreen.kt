@@ -112,7 +112,7 @@ fun TopSongsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(1.dp)
-                                .background(Color.White.copy(alpha = 0.07f)),
+                                .background(SoundvibeColors.Overlay.copy(alpha = 0.07f)),
                         )
                     }
                 }

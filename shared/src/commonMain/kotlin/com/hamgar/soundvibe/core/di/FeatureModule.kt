@@ -3,25 +3,34 @@ package com.hamgar.soundvibe.core.di
 import com.hamgar.soundvibe.AppViewModel
 import com.hamgar.soundvibe.feature.friends.FriendsViewModel
 import com.hamgar.soundvibe.feature.home.HomeViewModel
+import com.hamgar.soundvibe.feature.lyricseditor.LyricsEditorViewModel
 import com.hamgar.soundvibe.feature.nowplaying.NowPlayingViewModel
 import com.hamgar.soundvibe.feature.nowplaying.library.NowPlayingLibraryViewModel
 import com.hamgar.soundvibe.feature.nowplaying.lyrics.LyricsViewModel
 import com.hamgar.soundvibe.feature.player.PlayerViewModel
 import com.hamgar.soundvibe.feature.playlists.PlaylistsViewModel
+import com.hamgar.soundvibe.feature.settings.SettingsViewModel
 import com.hamgar.soundvibe.feature.songs.SongsViewModel
 import com.hamgar.soundvibe.feature.topsongs.TopSongsViewModel
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val featureModule = module {
-    viewModel { AppViewModel(get(), get()) }
+    viewModel { AppViewModel(get(), get(), get(), get()) }
     viewModel { PlayerViewModel(get(), get(), get()) }
-    viewModel { HomeViewModel(get(), get(), get(), get(), get(), get(), get()) }
-    viewModel { SongsViewModel(get(), get(), get(), get(), get()) }
+    viewModel { HomeViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { SongsViewModel(get(), get(), get(), get()) }
     viewModel { PlaylistsViewModel(get(), get()) }
-    viewModel { TopSongsViewModel(get(), get(), get()) }
+    viewModel { TopSongsViewModel(get(), get()) }
     viewModel { FriendsViewModel(get(), get(), get(), get()) }
-    viewModel { NowPlayingViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
-    viewModel { NowPlayingLibraryViewModel(get(), get(), get()) }
-    viewModel { LyricsViewModel(get(), get()) }
+    viewModel {
+        NowPlayingViewModel(
+            get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
+            get(), get(),
+        )
+    }
+    viewModel { NowPlayingLibraryViewModel(get(), get()) }
+    viewModel { LyricsViewModel(get(), get(), get(), get()) }
+    viewModel { LyricsEditorViewModel(get(), get(), get(), get()) }
+    viewModel { SettingsViewModel(get(), get(), get(), get(), get()) }
 }

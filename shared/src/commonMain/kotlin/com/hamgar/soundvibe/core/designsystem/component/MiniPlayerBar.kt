@@ -6,9 +6,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -42,9 +47,19 @@ fun MiniPlayerBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            // Consumed here rather than by the Scaffold: a Scaffold insets its *content*, not
+            // the bars, so a bar composable has to keep itself clear of the gesture pill or
+            // navigation buttons. Horizontal too, for the cutout in landscape.
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+            )
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .clip(shape)
-            .background(Color.White.copy(alpha = 0.07f))
+            .background(SoundvibeColors.Overlay.copy(alpha = 0.07f))
+            // The bar floats over the page rather than sitting on a card, and a 7% wash alone
+            // gives it no edge to speak of on a white background. The hairline is what keeps
+            // it reading as a distinct surface in both schemes.
+            .border(1.dp, SoundvibeColors.Hairline, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -75,7 +90,7 @@ fun MiniPlayerBar(
         Box(
             modifier = Modifier
                 .size(34.dp)
-                .border(1.6.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+                .border(1.6.dp, SoundvibeColors.Overlay.copy(alpha = 0.55f), CircleShape)
                 .clickable(onClick = onTogglePlayPause),
             contentAlignment = Alignment.Center,
         ) {

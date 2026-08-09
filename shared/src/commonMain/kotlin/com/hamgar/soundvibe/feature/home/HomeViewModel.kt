@@ -2,12 +2,11 @@ package com.hamgar.soundvibe.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.hamgar.soundvibe.core.common.currentTimeMillis
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.model.StatsPeriod
-import com.hamgar.soundvibe.domain.usecase.library.ObserveSongsUseCase
+import com.hamgar.soundvibe.domain.usecase.stats.ObserveRecentlyPlayedUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.ObservePlaybackStateUseCase
-import com.hamgar.soundvibe.domain.usecase.playback.PlaySongUseCase
+import com.hamgar.soundvibe.domain.usecase.playback.PlayQueueUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.ObservePlaylistsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveListeningStatsUseCase
@@ -16,7 +15,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 /** Composes the five Home shortcuts from data other screens already own — Home has no
  *  state of its own beyond what it borrows.
@@ -26,14 +24,16 @@ import kotlinx.coroutines.launch
  *  exposes ordered play history rather than just per-period aggregates. */
 
 //A ViewModel is an object whose job is to hold and manage the UI's data.
+/** Rows the design's "Recently played" section shows. */
+private const val RecentlyPlayedLimit = 4
+
 class HomeViewModel(
     observePlaybackState: ObservePlaybackStateUseCase,
     observeListeningStats: ObserveListeningStatsUseCase,
     observeFriends: ObserveFriendsUseCase,
     observePlaylists: ObservePlaylistsUseCase,
-    observeSongs: ObserveSongsUseCase,
-    private val playSong: PlaySongUseCase,
-    private val recordPlay: RecordPlayUseCase,
+    observeRecentlyPlayed: ObserveRecentlyPlayedUseCase,
+    private val playQueue: PlayQueueUseCase,
 ) : ViewModel() {
 
 
@@ -59,20 +59,25 @@ class HomeViewModel(
         observeListeningStats(StatsPeriod.DAILY), // combine() says: "Whenever any of these streams changes, build a new HomeUiState."
         observeFriends(),
         observePlaylists(),
-        observeSongs(),
-    ) { playback, stats, friends, playlists, songs -> //{ playback, stats, friends, playlists, songs -> is just receiving the latest value from each stream.
+        observeRecentlyPlayed(RecentlyPlayedLimit),
+    ) { playback, stats, friends, playlists, recentlyPlayed -> //{ playback, stats, friends, playlists, recentlyPlayed -> is just receiving the latest value from each stream.
         HomeUiState(
             nowSpinning = playback,
             topSongs = stats.ranked.take(5),
             listeningNow = friends.filter { it.isOnline },
             crates = playlists,
-            recentlyPlayed = songs.take(10),
+            recentlyPlayed = recentlyPlayed,
         )
         //stateIn converts that raw combined stream into a StateFlow—a special container that always holds the absolute latest state so the screen can read it instantly on startup.
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
+    /**
+     * Plays the recently-played row from the tapped track onward, so next and previous have
+     * somewhere to go — a queue of one leaves both buttons dead.
+     */
     fun onSongClick(song: Song) {
-        playSong(song)
-        viewModelScope.launch { recordPlay(song.id, currentTimeMillis()) }
+        val songs = uiState.value.recentlyPlayed
+        val index = songs.indexOfFirst { it.id == song.id }
+        if (index >= 0) playQueue(songs, index) else playQueue(listOf(song), 0)
     }
 }

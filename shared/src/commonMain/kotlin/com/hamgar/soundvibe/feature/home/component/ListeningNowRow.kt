@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hamgar.soundvibe.core.designsystem.component.placeholderAvatarColor
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.domain.model.Friend
@@ -36,7 +38,7 @@ fun ListeningNowRow(
     LazyRow(
         modifier = modifier.fillMaxWidth(),
         contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         items(friends, key = Friend::id) { friend ->
             FriendAvatar(friend = friend, onClick = { onFriendClick(friend) })
@@ -51,29 +53,31 @@ private fun FriendAvatar(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.clickable(onClick = onClick),
+        // Fixed width so the names below stay on one line and the avatars keep an even
+        // rhythm regardless of how long any one name is.
+        modifier = modifier.width(62.dp).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box {
             Box(
                 modifier = Modifier
-                    .size(76.dp)
+                    .size(56.dp)
                     .background(placeholderAvatarColor(friend.id), CircleShape),
             )
             if (friend.isOnline) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .size(18.dp)
+                        .size(15.dp)
                         .background(SoundvibeColors.Accent, CircleShape)
-                        .border(3.dp, SoundvibeColors.Ink, CircleShape),
+                        .border(2.5.dp, SoundvibeColors.Ink, CircleShape),
                 )
             }
         }
-        Spacer(modifier = Modifier.size(10.dp))
+        Spacer(modifier = Modifier.size(9.dp))
         Text(
             text = friend.displayName,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
             color = SoundvibeColors.TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

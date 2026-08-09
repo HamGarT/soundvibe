@@ -2,10 +2,9 @@ package com.hamgar.soundvibe.feature.topsongs
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.hamgar.soundvibe.core.common.currentTimeMillis
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.model.StatsPeriod
-import com.hamgar.soundvibe.domain.usecase.playback.PlaySongUseCase
+import com.hamgar.soundvibe.domain.usecase.playback.PlayQueueUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveListeningStatsUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.RecordPlayUseCase
 import kotlinx.coroutines.Job
@@ -18,8 +17,7 @@ import kotlinx.coroutines.launch
 
 class TopSongsViewModel(
     private val observeListeningStats: ObserveListeningStatsUseCase,
-    private val playSong: PlaySongUseCase,
-    private val recordPlay: RecordPlayUseCase,
+    private val playQueue: PlayQueueUseCase,
 ) : ViewModel() {
 
     private val period = MutableStateFlow(StatsPeriod.DAILY)
@@ -45,8 +43,10 @@ class TopSongsViewModel(
         }
     }
 
+    /** Plays the ranking from the tapped track down, so next and previous have a queue. */
     fun onSongClick(song: Song) {
-        playSong(song)
-        viewModelScope.launch { recordPlay(song.id, currentTimeMillis()) }
+        val songs = uiState.value.summary.ranked.map { it.song }
+        val index = songs.indexOfFirst { it.id == song.id }
+        if (index >= 0) playQueue(songs, index) else playQueue(listOf(song), 0)
     }
 }

@@ -17,6 +17,12 @@ dependencies {
     implementation(libs.koin.core)
     implementation(libs.koin.android)
 
+    // PlaybackService hosts the MediaSession the system draws its media controls from; it
+    // attaches to the ExoPlayer that lives in :shared.
+    implementation(libs.androidx.media3.session)
+    implementation(libs.androidx.media3.common)
+    implementation(libs.androidx.media3.exoplayer)
+
     implementation(libs.compose.uiToolingPreview)
     debugImplementation(libs.compose.uiTooling)
 }

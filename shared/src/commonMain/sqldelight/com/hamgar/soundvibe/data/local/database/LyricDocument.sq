@@ -1,0 +1,35 @@
+-- One row per song that has lyrics, carrying enough of the track's identity to find the
+-- document again if its id changes.
+--
+-- The id alone is not durable. On Android it is MediaStore's `_ID`, which is reassigned if the
+-- file is deleted and re-added or if Media Storage's data is cleared; on iOS it is the file
+-- path, so renaming or moving the file breaks it. In either case the lyrics would still be in
+-- the database but no longer reachable — orphaned rather than lost, which is worse, because
+-- nothing tells you.
+--
+-- Title, artist and duration together survive all of that: they describe the recording rather
+-- than the platform's bookkeeping.
+CREATE TABLE lyricDocument (
+    songId     TEXT PRIMARY KEY NOT NULL,
+    title      TEXT    NOT NULL,
+    artist     TEXT    NOT NULL,
+    durationMs INTEGER NOT NULL
+);
+
+-- The fallback lookup is by title and artist; duration is then compared in a range, so it
+-- cannot be part of the index.
+CREATE INDEX lyricDocument_fingerprint ON lyricDocument(title, artist);
+
+selectByFingerprint:
+SELECT songId
+FROM lyricDocument
+WHERE title = ? AND artist = ? AND durationMs BETWEEN ? AND ?
+LIMIT 1;
+
+upsert:
+INSERT OR REPLACE INTO lyricDocument(songId, title, artist, durationMs)
+VALUES (?, ?, ?, ?);
+
+deleteForSong:
+DELETE FROM lyricDocument
+WHERE songId = ?;

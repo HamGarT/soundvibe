@@ -1,7 +1,11 @@
 package com.hamgar.soundvibe.data.player
 
 import android.content.Context
+import androidx.core.net.toUri
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.hamgar.soundvibe.domain.model.PlaybackState
@@ -17,17 +21,40 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Wraps a single ExoPlayer instance. There is no MediaSessionService here — playback
- * only survives while the app is foregrounded. Promoting this to a foreground service
- * with a MediaSession is the natural next step (see docs/ARCHITECTURE.md).
+ * Wraps a single ExoPlayer instance.
+ *
+ * The player is deliberately owned here rather than by the service: every screen already
+ * drives it directly, and `PlaybackService` in `androidApp` attaches a `MediaSession` to this
+ * same instance through [mediaPlayer]. That keeps the session a *view onto* playback instead
+ * of a second source of truth the UI would have to round-trip through.
  */
 actual class AudioPlayer(context: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val exoPlayer = ExoPlayer.Builder(context).build()
+
+    private val exoPlayer = ExoPlayer.Builder(context)
+        // handleAudioFocus lets the system duck or pause this player for calls, alarms and
+        // other apps — required for anything that keeps playing outside the foreground.
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build(),
+            /* handleAudioFocus = */ true,
+        )
+        .build()
 
     private val _state = MutableStateFlow(PlaybackState.Idle)
     actual val state: StateFlow<PlaybackState> = _state.asStateFlow()
+
+    actual var onTrackEnded: (() -> Unit)? = null
+
+    /**
+     * The underlying Media3 player, for `androidApp`'s `PlaybackService` to build its
+     * `MediaSession` over. Android-only by nature, so it has no place on the `expect`
+     * declaration; nothing in `commonMain` can see it.
+     */
+    val mediaPlayer: Player get() = exoPlayer
 
     init {
         exoPlayer.addListener(object : Player.Listener {
@@ -36,8 +63,10 @@ actual class AudioPlayer(context: Context) {
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) {
-                    _state.update { it.copy(durationMs = exoPlayer.duration.coerceAtLeast(0)) }
+                when (playbackState) {
+                    Player.STATE_READY ->
+                        _state.update { it.copy(durationMs = exoPlayer.duration.coerceAtLeast(0)) }
+                    Player.STATE_ENDED -> onTrackEnded?.invoke()
                 }
             }
         })
@@ -52,10 +81,25 @@ actual class AudioPlayer(context: Context) {
     }
 
     actual fun play(song: Song) {
-        exoPlayer.setMediaItem(MediaItem.fromUri(song.uri))
+        exoPlayer.setMediaItem(song.toMediaItem())
         exoPlayer.prepare()
         exoPlayer.play()
         _state.value = PlaybackState(currentSong = song, isPlaying = true, durationMs = song.durationMs)
+    }
+
+    actual fun prepare(song: Song, positionMs: Long) {
+        // playWhenReady is set explicitly: a previous play() leaves it true, and the player
+        // would start the moment it finished buffering.
+        exoPlayer.playWhenReady = false
+        exoPlayer.setMediaItem(song.toMediaItem())
+        exoPlayer.prepare()
+        exoPlayer.seekTo(positionMs)
+        _state.value = PlaybackState(
+            currentSong = song,
+            isPlaying = false,
+            positionMs = positionMs,
+            durationMs = song.durationMs,
+        )
     }
 
     actual fun togglePlayPause() {
@@ -76,3 +120,25 @@ actual class AudioPlayer(context: Context) {
         exoPlayer.release()
     }
 }
+
+/**
+ * Carries the track's metadata into the player.
+ *
+ * Not decoration: the media notification and the lock-screen controls are drawn by the system
+ * from whatever `MediaMetadata` the session's current item holds. A bare `MediaItem.fromUri`
+ * plays fine but shows up as an untitled, artless notification.
+ */
+private fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
+    .setUri(uri)
+    .setMediaId(id)
+    .setMediaMetadata(
+        MediaMetadata.Builder()
+            .setTitle(title)
+            .setArtist(artist)
+            .setAlbumTitle(album)
+            .setArtworkUri(albumArtUri?.toUri())
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
+            .build(),
+    )
+    .build()

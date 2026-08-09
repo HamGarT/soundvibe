@@ -1,0 +1,10 @@
+-- Version 1 → 2: adds the preference table.
+--
+-- Required, not optional. Adding a table to a .sq file changes what a *fresh* database is
+-- created with, but does nothing to one that already exists: SQLDelight derives the schema
+-- version from the number of migration files, so without this an installed app would keep
+-- opening at version 1, never run an upgrade, and crash the first time settings were read.
+CREATE TABLE preference (
+    key   TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+);

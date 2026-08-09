@@ -28,7 +28,7 @@ fun RescanButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val borderColor = Color.White.copy(alpha = 0.18f)
+    val borderColor = SoundvibeColors.Overlay.copy(alpha = 0.18f)
 
     Text(
         text = if (isRescanning) "SCANNING…" else "RESCAN DEVICE",

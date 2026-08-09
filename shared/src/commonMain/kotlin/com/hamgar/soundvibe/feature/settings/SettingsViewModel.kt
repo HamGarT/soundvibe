@@ -1,0 +1,123 @@
+package com.hamgar.soundvibe.feature.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.hamgar.soundvibe.core.common.formatStorageSize
+import com.hamgar.soundvibe.domain.model.AccentChoice
+import com.hamgar.soundvibe.domain.model.AppSettings
+import com.hamgar.soundvibe.domain.model.GlowLevel
+import com.hamgar.soundvibe.domain.model.GlowStyle
+import com.hamgar.soundvibe.domain.model.ListeningStatsSummary
+import com.hamgar.soundvibe.domain.model.SleepTimer
+import com.hamgar.soundvibe.domain.model.StatsPeriod
+import com.hamgar.soundvibe.domain.model.ThemeMode
+import com.hamgar.soundvibe.domain.usecase.library.ObserveSongsUseCase
+import com.hamgar.soundvibe.domain.usecase.library.ScanLibraryUseCase
+import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
+import com.hamgar.soundvibe.domain.usecase.settings.UpdateSettingsUseCase
+import com.hamgar.soundvibe.domain.usecase.stats.ObserveListeningStatsUseCase
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+private const val DAYS_IN_WEEK = 7
+private const val MS_PER_HOUR = 3_600_000.0
+private const val MS_PER_MINUTE = 60_000L
+
+class SettingsViewModel(
+    observeSettings: ObserveSettingsUseCase,
+    observeSongs: ObserveSongsUseCase,
+    observeListeningStats: ObserveListeningStatsUseCase,
+    private val updateSettings: UpdateSettingsUseCase,
+    private val scanLibrary: ScanLibraryUseCase,
+) : ViewModel() {
+
+    private val scanState = MutableStateFlow(ScanState.IDLE)
+
+    val uiState: StateFlow<SettingsUiState> = combine(
+        observeSettings(),
+        observeSongs().map { songs -> formatStorageSize(songs.sumOf { it.sizeBytes }) },
+        observeListeningStats(StatsPeriod.WEEKLY).map { it.toPlayTime() },
+        scanState,
+    ) { settings, storage, playTime, scan ->
+        SettingsUiState(
+            settings = settings,
+            playTime = playTime,
+            storageUsed = storage,
+            scanState = scan,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
+
+    /* ── Appearance ───────────────────────────────────────────────────────── */
+    fun onThemeModeSelected(mode: ThemeMode) = edit { it.copy(themeMode = mode) }
+    fun onAccentSelected(accent: AccentChoice) = edit { it.copy(accent = accent) }
+    fun onGlowSelected(level: GlowLevel) = edit { it.copy(glow = level) }
+    fun onGlowStyleSelected(style: GlowStyle) = edit { it.copy(glowStyle = style) }
+
+    /* ── Playback ─────────────────────────────────────────────────────────── */
+    fun onGaplessToggled() = edit { it.copy(gaplessPlayback = !it.gaplessPlayback) }
+    fun onSpinRecordToggled() = edit { it.copy(spinRecord = !it.spinRecord) }
+    fun onUtilityRowToggled() = edit { it.copy(showUtilityRow = !it.showUtilityRow) }
+    fun onSleepTimerSelected(timer: SleepTimer) = edit { it.copy(sleepTimer = timer) }
+
+    /** Steps crossfade by [delta], clamped so the stepper cannot leave the valid range. */
+    fun onCrossfadeStepped(delta: Int) = edit {
+        it.copy(
+            crossfadeSeconds = (it.crossfadeSeconds + delta)
+                .coerceIn(AppSettings.CROSSFADE_RANGE.first, AppSettings.CROSSFADE_RANGE.last),
+        )
+    }
+
+    /* ── Library ──────────────────────────────────────────────────────────── */
+    fun onRescanClick() {
+        // Guarded so repeated taps cannot stack overlapping scans.
+        if (scanState.value == ScanState.SCANNING) return
+        viewModelScope.launch {
+            scanState.value = ScanState.SCANNING
+            try {
+                scanLibrary()
+                scanState.value = ScanState.DONE
+            } catch (e: Exception) {
+                // The row falls back to its resting label; the scan can simply be retried.
+                scanState.value = ScanState.IDLE
+                throw e
+            }
+        }
+    }
+
+    private fun edit(transform: (AppSettings) -> AppSettings) = updateSettings(transform)
+}
+
+private fun ListeningStatsSummary.toPlayTime(): PlayTimeUiState {
+    val hours = totalListeningMs / MS_PER_HOUR
+    return PlayTimeUiState(
+        weekTotal = "${hours.oneDecimal()} h",
+        dailyAverage = formatShortDuration(totalListeningMs / DAYS_IN_WEEK),
+        trackCount = totalPlays,
+        buckets = buckets,
+    )
+}
+
+/**
+ * `"1 h 46 m"`, or `"46 m"` once there is no hour to show.
+ *
+ * Not [com.hamgar.soundvibe.core.common.formatDuration], which renders `m:ss` for a track
+ * length — at the scale of a day's listening that would read as an implausible number of
+ * minutes.
+ */
+private fun formatShortDuration(millis: Long): String {
+    val totalMinutes = millis / MS_PER_MINUTE
+    val hours = totalMinutes / 60
+    val minutes = totalMinutes % 60
+    return if (hours > 0) "$hours h $minutes m" else "$minutes m"
+}
+
+/** Kotlin/Native has no `String.format`, so one decimal place is assembled by hand. */
+private fun Double.oneDecimal(): String {
+    val scaled = (this * 10).toLong()
+    return "${scaled / 10}.${scaled % 10}"
+}
