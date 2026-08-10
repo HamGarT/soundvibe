@@ -9,6 +9,7 @@ import com.hamgar.soundvibe.feature.nowplaying.library.NowPlayingLibraryViewMode
 import com.hamgar.soundvibe.feature.nowplaying.lyrics.LyricsViewModel
 import com.hamgar.soundvibe.feature.player.PlayerViewModel
 import com.hamgar.soundvibe.feature.playlists.PlaylistsViewModel
+import com.hamgar.soundvibe.feature.playlists.detail.PlaylistDetailViewModel
 import com.hamgar.soundvibe.feature.settings.SettingsViewModel
 import com.hamgar.soundvibe.feature.songs.SongsViewModel
 import com.hamgar.soundvibe.feature.topsongs.TopSongsViewModel
@@ -19,18 +20,21 @@ val featureModule = module {
     viewModel { AppViewModel(get(), get(), get(), get()) }
     viewModel { PlayerViewModel(get(), get(), get()) }
     viewModel { HomeViewModel(get(), get(), get(), get(), get(), get()) }
-    viewModel { SongsViewModel(get(), get(), get(), get()) }
+    viewModel { SongsViewModel(get(), get(), get(), get(), get()) }
     viewModel { PlaylistsViewModel(get(), get()) }
+    // The only view model taking a runtime argument: the crate it is showing, handed in by
+    // the screen as `koinViewModel { parametersOf(playlistId) }`.
+    viewModel { params -> PlaylistDetailViewModel(params.get(), get(), get(), get(), get(), get(), get()) }
     viewModel { TopSongsViewModel(get(), get()) }
     viewModel { FriendsViewModel(get(), get(), get(), get()) }
     viewModel {
         NowPlayingViewModel(
             get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
-            get(), get(),
+            get(), get(), get(), get(), get(), get(), get(),
         )
     }
     viewModel { NowPlayingLibraryViewModel(get(), get()) }
     viewModel { LyricsViewModel(get(), get(), get(), get()) }
-    viewModel { LyricsEditorViewModel(get(), get(), get(), get()) }
+    viewModel { LyricsEditorViewModel(get(), get(), get(), get(), get()) }
     viewModel { SettingsViewModel(get(), get(), get(), get(), get()) }
 }

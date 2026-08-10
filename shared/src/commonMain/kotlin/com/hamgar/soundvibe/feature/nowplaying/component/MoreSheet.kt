@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -51,6 +53,7 @@ import com.hamgar.soundvibe.core.common.formatStorageSize
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkImage
 import com.hamgar.soundvibe.core.designsystem.component.ChevronRight
 import com.hamgar.soundvibe.core.designsystem.component.ClockGlyph
+import com.hamgar.soundvibe.core.designsystem.component.EditGlyph
 import com.hamgar.soundvibe.core.designsystem.component.InfoGlyph
 import com.hamgar.soundvibe.core.designsystem.component.PersonAddGlyph
 import com.hamgar.soundvibe.core.designsystem.component.PlaylistAddGlyph
@@ -64,9 +67,18 @@ import com.hamgar.soundvibe.feature.queue.SheetTransitionMillis
 
 private val SheetCorner = 22.dp
 
+/**
+ * How much of a row the trailing value may take before it ellipsises.
+ *
+ * Only the "File info" URI ever reaches it; every other value is a word or two. Generous
+ * enough to show the tail of a path, tight enough that it can never crowd out the label.
+ */
+private val ValueMaxWidth = 150.dp
+
 /** The design's `#d9556a`. Fixed rather than themed — a destructive action reads as red in
- *  both schemes, and the light palette has no red to borrow. */
-private val DangerRed = Color(0xFFD9556A)
+ *  both schemes, and the light palette has no red to borrow. Shared with [EditInfoSheet], which
+ *  uses it for validation errors. */
+internal val DangerRed = Color(0xFFD9556A)
 
 /**
  * The overflow sheet behind the player's `⋯`.
@@ -93,6 +105,7 @@ fun MoreSheet(
     onAddToPlaylist: () -> Unit = {},
     onDeleteTrack: () -> Unit = {},
     onShowFileInfo: () -> Unit = {},
+    onEditInfo: () -> Unit = {},
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -147,6 +160,16 @@ fun MoreSheet(
             )
 
             TrackHeader(song = song)
+
+            // First of the rows, and above the sleep timer: it is the only one here that
+            // changes the track itself rather than the session around it, and it is what
+            // someone opening this sheet from a mislabelled track is looking for.
+            SheetRow(
+                icon = { EditGlyph(size = 21.dp) },
+                label = "Edit info",
+                value = song?.artist,
+                onClick = onEditInfo,
+            )
 
             SheetRow(
                 icon = { ClockGlyph(size = 21.dp, color = SoundvibeColors.TextSecondary) },
@@ -305,6 +328,7 @@ private fun SheetRow(
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
                 color = labelColor ?: SoundvibeColors.TextPrimary,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             if (!value.isNullOrEmpty()) {
@@ -313,10 +337,17 @@ private fun SheetRow(
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.sp),
                     color = valueColor ?: SoundvibeColors.TextSecondary,
                     maxLines = 1,
+                    textAlign = TextAlign.End,
                     // Ellipsised from the *start*: a file path's tail is the part that
                     // identifies it, and the head is the same for every track on the device.
                     overflow = TextOverflow.StartEllipsis,
-                    modifier = Modifier.weight(1f, fill = false),
+                    // Capped width rather than a second weight. Two weighted children split
+                    // the free space evenly, which parked the value against the middle of the
+                    // row with all the slack stranded to its right — "Sleep timer" and "Off"
+                    // ended up almost touching. Unweighted, it is measured first at its own
+                    // width and the label's weight then absorbs everything left over, which is
+                    // what pushes the value out to the right edge where it belongs.
+                    modifier = Modifier.widthIn(max = ValueMaxWidth),
                 )
             }
             trailing?.invoke()

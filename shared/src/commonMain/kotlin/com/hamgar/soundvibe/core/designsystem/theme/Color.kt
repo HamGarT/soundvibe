@@ -6,6 +6,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import com.hamgar.soundvibe.domain.model.AccentChoice
 
 /**
@@ -85,11 +86,33 @@ internal const val GlowCrestChroma = 0.10f
 internal const val GlowMidLightness = 0.24f
 internal const val GlowMidChroma = 0.05f
 
-/** The same wash inverted for a light page — see [soundvibeLightColors]. */
-internal const val LightGlowCrestLightness = 0.92f
-internal const val LightGlowCrestChroma = 0.06f
-internal const val LightGlowMidLightness = 0.97f
-internal const val LightGlowMidChroma = 0.03f
+/**
+ * The same wash inverted for a light page — see [soundvibeLightColors].
+ *
+ * Not a mirror of the dark values, because the two schemes are not equally forgiving. On black
+ * the wash has the whole range above the page to climb into; on white it has only the sliver
+ * below, so a literal inversion of the dark stops lands within a few percent of the page and
+ * reads as nothing at all.
+ *
+ * **Lightness is the lever here, not chroma.** sRGB's chroma ceiling collapses as lightness
+ * approaches 1: at 0.92 every hue but mint tops out around C 0.04, so asking for more only
+ * clamps a channel and bends the hue toward whichever primary saturated — violet arriving as
+ * sky blue. Dropping the crest to 0.865 roughly doubles the chroma actually available *and*
+ * deepens the tint, which is why the wash now reads as the accent rather than as a grey haze.
+ * The crest sits at ~1.6:1 against white where it used to sit at ~1.3:1.
+ *
+ * Chroma is still set a little past the ceiling for the warm and cool hues, deliberately: the
+ * clamp is the same character the dark scheme relies on, and the hues with real headroom (mint)
+ * get to use it.
+ *
+ * The floor on lightness is [SoundvibeColorScheme.textPrimary] sitting on top of this: push the
+ * crest much darker and the wash starts eating the contrast body copy near the top of the page
+ * depends on.
+ */
+internal const val LightGlowCrestLightness = 0.865f
+internal const val LightGlowCrestChroma = 0.12f
+internal const val LightGlowMidLightness = 0.945f
+internal const val LightGlowMidChroma = 0.055f
 
 /** The accent container tint — a wash of the same hue, light enough to carry dark text. */
 internal const val LightAccentContainerLightness = 0.93f
@@ -104,14 +127,42 @@ private val DarkAvatarTints = listOf(
     Color(0xFF4A5A5C),
 )
 
-private val DarkCrateTints = listOf(
-    Color(0xFF3A3A3E),
-    Color(0xFFA8BDB0),
-    Color(0xFFC4A484),
-    Color(0xFF7E8AA3),
-    Color(0xFFB0A0B8),
-    Color(0xFF8C9A7E),
-)
+/**
+ * Crate tile tints: the page background at five steps.
+ *
+ * The accent is deliberately **not** in this list. It belongs to the first tile in the grid and
+ * only ever that one — see `CratesGrid` — so putting it in a hashed palette would both scatter
+ * it to an arbitrary tile and risk a second accent tile elsewhere in the grid.
+ *
+ * Was a fixed list of six unrelated colours — sage, tan, mauve — which owed nothing to the
+ * accent and did not move when the theme did, so the grid was the one place in the app that
+ * ignored both user preferences at once. It also meant the light scheme showed near-black
+ * tiles, because it borrowed the dark scheme's list wholesale.
+ *
+ * These carry a whisper of the accent's hue rather than being true greys. At this chroma it
+ * never reads as colour — it reads as the tiles belonging to the same room as the glow, which
+ * is what stops five background steps looking like a rendering fault.
+ *
+ * The lightness steps are deliberately not monotonic: the tint is chosen by hashing the
+ * playlist id, so a ramp in order would put near-identical neighbours next to each other in
+ * the grid whenever two ids happened to hash adjacently.
+ */
+private fun crateTints(hue: Float, isDark: Boolean): List<Color> {
+    val chroma = if (isDark) DarkCrateChroma else LightCrateChroma
+    val lightnesses = if (isDark) DarkCrateLightnesses else LightCrateLightnesses
+    return lightnesses.map { oklch(it, chroma, hue) }
+}
+
+/** Near-black to dark charcoal — the dark page, lifted. */
+private val DarkCrateLightnesses = listOf(0.20f, 0.29f, 0.23f, 0.32f, 0.26f)
+
+/** White to light grey — the light page, dropped. */
+private val LightCrateLightnesses = listOf(0.965f, 0.905f, 0.945f, 0.885f, 0.925f)
+
+// Lower on the light scheme for the same reason the ambient wash is: near white, a given
+// chroma reads as far more colour than it does near black.
+private const val DarkCrateChroma = 0.018f
+private const val LightCrateChroma = 0.012f
 
 fun soundvibeDarkColors(accent: AccentChoice = AccentChoice.VIOLET): SoundvibeColorScheme {
     val ink = Color(0xFF000000)
@@ -139,7 +190,7 @@ fun soundvibeDarkColors(accent: AccentChoice = AccentChoice.VIOLET): SoundvibeCo
     cardRaisedTop = Color(0xFF24242B),
     cardRaisedBottom = Color(0xFF18181E),
     avatarTints = DarkAvatarTints,
-    crateTints = DarkCrateTints,
+    crateTints = crateTints(hue, isDark = true),
     )
 }
 
@@ -178,8 +229,38 @@ fun soundvibeLightColors(accent: AccentChoice = AccentChoice.VIOLET): SoundvibeC
     cardRaisedTop = Color(0xFFFFFFFF),
     cardRaisedBottom = Color(0xFFEFEFF4),
     avatarTints = DarkAvatarTints,
-    crateTints = DarkCrateTints,
+    crateTints = crateTints(hue, isDark = false),
     )
+}
+
+/**
+ * Ink or paper over an arbitrary tint, whichever the eye can actually read.
+ *
+ * A contrast comparison rather than a lightness threshold. The obvious `luminance() > 0.4`
+ * test is unsafe precisely where it matters: every accent lands at 0.41–0.47, so a hue that
+ * drifted a little darker would flip the whole tile to white text at about 2:1. Asking which
+ * of the two is *actually* more legible cannot produce that failure, whatever tint it is
+ * handed.
+ */
+fun readableOn(background: Color): Color =
+    if (contrastRatio(background, TintInk) >= contrastRatio(background, TintPaper)) {
+        TintInk
+    } else {
+        TintPaper
+    }
+
+/** Not [SoundvibeColorScheme.textPrimary]: these sit on a tint, not on the page, so they must
+ *  not invert with the scheme — a light tile needs dark text in either theme. */
+val TintInk = Color(0xFF14141A)
+val TintPaper = Color(0xFFF4F4F7)
+
+/** WCAG contrast between two opaque colours. */
+private fun contrastRatio(a: Color, b: Color): Float {
+    val first = a.luminance()
+    val second = b.luminance()
+    val lighter = maxOf(first, second)
+    val darker = minOf(first, second)
+    return (lighter + 0.05f) / (darker + 0.05f)
 }
 
 /** Toward black by [fraction]; 0 leaves the colour alone, 1 is black. */
@@ -208,6 +289,7 @@ val LocalSoundvibeColors = staticCompositionLocalOf { soundvibeDarkColors() }
  * never follow a theme change.
  */
 object SoundvibeColors {
+    val IsDark: Boolean @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.isDark
     val Ink: Color @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.ink
     val InkElevated: Color @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.inkElevated
     val InkGlow: Color @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.inkGlow

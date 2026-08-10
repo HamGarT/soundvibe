@@ -1,5 +1,6 @@
 package com.hamgar.soundvibe.core.designsystem.component
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -46,5 +47,39 @@ fun ArtworkImage(
             .clip(RoundedCornerShape(cornerRadius)),
         loading = { fallback() },
         error = { fallback() },
+    )
+}
+
+/**
+ * Cover art filling whatever box it is given, with a caller-supplied stand-in.
+ *
+ * Separate from [ArtworkImage] on both counts. That one is the *thumbnail*: it owns a square
+ * size and a corner radius, which is right for a list row and wrong for a panel that has to
+ * fill an arbitrary slice of a strip. And its placeholder is fixed, whereas the caller here
+ * needs the art to fall back to the surrounding pattern rather than to the generic thumbnail
+ * stripes — a placeholder that does not match its neighbours reads as a broken image.
+ *
+ * [placeholder] covers all three of "no URI", "still loading" and "failed to load", for the
+ * same reason [ArtworkImage] does: a spinner would be louder than the state it settles into.
+ */
+@Composable
+fun ArtworkFill(
+    model: Any?,
+    placeholder: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+) {
+    if (model == null) {
+        Box(modifier = modifier) { placeholder() }
+        return
+    }
+
+    SubcomposeAsyncImage(
+        model = model,
+        contentDescription = contentDescription,
+        contentScale = ContentScale.Crop,
+        modifier = modifier,
+        loading = { placeholder() },
+        error = { placeholder() },
     )
 }

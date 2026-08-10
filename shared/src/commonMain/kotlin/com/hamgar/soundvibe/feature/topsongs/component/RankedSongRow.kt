@@ -28,9 +28,10 @@ import com.hamgar.soundvibe.domain.model.SongPlayStats
  * One entry in the ranking: position, cover, title and album over a share bar, then play count
  * and trend.
  *
- * The share bar's width is the track's share of all plays in the window, which is why the
- * number itself is not printed — the bar is the comparison, and a percentage next to a play
- * count would be two ways of saying the same thing.
+ * The bar is the track's plays measured against the number one's, so the top row is always
+ * full and every row below reads as how far off the lead it is. The percentage itself is never
+ * printed — the bar is the comparison, and a number beside a play count would be two ways of
+ * saying the same thing.
  */
 @Composable
 fun RankedSongRow(
@@ -73,7 +74,8 @@ fun RankedSongRow(
                 modifier = Modifier.padding(top = 2.dp),
             )
             ShareBar(
-                share = stats.shareOfTotal,
+                share = stats.shareOfLeader,
+                isLeader = rank == 1,
                 modifier = Modifier.padding(top = 7.dp),
             )
         }
@@ -95,16 +97,33 @@ fun RankedSongRow(
     }
 }
 
+/**
+ * The lead bar: a filled portion over a dim full-width track, so the gap to the top of the
+ * list is as visible as the score itself.
+ *
+ * Only the leader's fill takes the accent. Everything below it is a muted wash of the same
+ * shape, which is what lets the eye find the number one down a scrolling list without reading
+ * a single figure — if every bar were accented, the colour would say nothing.
+ */
 @Composable
-private fun ShareBar(share: Float, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxWidth()) {
+private fun ShareBar(share: Float, isLeader: Boolean, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(2.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(3.dp)
+            .background(SoundvibeColors.Overlay.copy(alpha = 0.10f), shape),
+    ) {
         Box(
             modifier = Modifier
-                // A track can hold 100% of a quiet window, so the floor keeps the bar visible
-                // without letting a small share look bigger than it is.
+                // A floor, so a track sitting far behind the leader still shows something
+                // rather than an apparently empty row.
                 .fillMaxWidth(share.coerceIn(0.04f, 1f))
                 .height(3.dp)
-                .background(SoundvibeColors.Accent, RoundedCornerShape(2.dp)),
+                .background(
+                    if (isLeader) SoundvibeColors.Accent else SoundvibeColors.Overlay.copy(alpha = 0.5f),
+                    shape,
+                ),
         )
     }
 }
@@ -116,8 +135,16 @@ private fun trendColor(delta: Int): Color = when {
     else -> SoundvibeColors.TextMuted
 }
 
+/**
+ * The trend, as a signed count of plays against the previous period: `+12`, `−3`, or an em
+ * dash for no change.
+ *
+ * A signed number rather than an arrow and a magnitude — "+12" is read as one token, where
+ * "▲12" makes the reader combine two. The minus is U+2212, not a hyphen, so it sits at the
+ * same width and height as the plus in the monospace face.
+ */
 private fun trendLabel(delta: Int): String = when {
-    delta > 0 -> "▲$delta"
-    delta < 0 -> "▼${-delta}"
-    else -> "–"
+    delta > 0 -> "+$delta"
+    delta < 0 -> "−${-delta}"
+    else -> "—"
 }

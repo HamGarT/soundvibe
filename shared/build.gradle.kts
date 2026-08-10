@@ -56,6 +56,8 @@ kotlin {
             implementation(libs.androidx.media3.exoplayer)
             implementation(libs.androidx.media3.common)
             implementation(libs.sqldelight.driver.android)
+            // Writes the tags MediaStore refuses to update — see MediaMetadataWriter.android.
+            implementation(libs.jaudiotagger)
         }
         iosMain.dependencies {
             implementation(libs.sqldelight.driver.native)

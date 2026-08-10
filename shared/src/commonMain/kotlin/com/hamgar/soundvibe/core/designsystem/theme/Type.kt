@@ -7,26 +7,29 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.hamgar.soundvibe.domain.model.DisplayFont
 
 /**
  * Two voices carry the whole design.
  *
- * **Bricolage Grotesque** — a tight bold display face for headlines, track titles and body
- * copy.
+ * **The display face** — headlines, track titles and body copy. This one is the user's
+ * choice ([DisplayFont]); the scale below is identical whichever they pick, because all three
+ * files carry the same four weights.
  *
  * **JetBrains Mono** — every section header and inline caption ("LISTENING NOW", "CRATES",
  * "18 TRACKS"), uppercased and widely tracked. The monospace advance plus that tracking is
  * the signature: it is what makes the UI read as hardware panel lettering rather than
- * ordinary app chrome. Use [Typography.labelMedium]/[Typography.labelSmall] verbatim rather
- * than re-specifying the family per screen.
+ * ordinary app chrome, so it is fixed rather than selectable. Use
+ * [Typography.labelMedium]/[Typography.labelSmall] verbatim rather than re-specifying the
+ * family per screen.
  *
  * This is a `@Composable` function rather than a top-level `val` because resource-backed
  * [org.jetbrains.compose.resources.Font] is itself composable — the font bytes are loaded
  * through the resource system, so the families cannot be built at class-init time.
  */
 @Composable
-internal fun soundvibeTypography(): Typography {
-    val display = bricolageFamily()
+internal fun soundvibeTypography(displayFont: DisplayFont): Typography {
+    val display = displayFamily(displayFont)
     val mono = jetBrainsMonoFamily()
     return remember(display, mono) { buildTypography(display, mono) }
 }

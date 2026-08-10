@@ -98,10 +98,13 @@ private fun lightAccent(hue: Float): Color {
  * uses [SoundvibeColorScheme.textPrimary] anyway.
  */
 private val LightAccentOverrides: Map<AccentChoice, LightAccentOverride> = mapOf(
-    // Chroma scaled up as well as the hue moved: at the wash's default chroma every warm hue
-    // sits so close to white that it reads as cream regardless of where it actually is on the
-    // circle, so hue alone could not get this out of yellow.
-    AccentChoice.ACID to LightAccentOverride(Color(0xFFFF4F00), hue = 37.4f, glowChromaScale = 1.8f),
+    // Chroma scaled up as well as the hue moved: a warm hue needs more of it than a cool one
+    // before it reads as orange rather than as cream, so hue alone could not get this out of
+    // yellow. Modest next to the 1.8 this was when the light wash sat at lightness 0.92 — most
+    // of the lift it was compensating for now lives in [LightGlowCrestLightness], and stacking
+    // both would drive ACID so far past the sRGB ceiling that channel clamping flattens it back
+    // toward salmon.
+    AccentChoice.ACID to LightAccentOverride(Color(0xFFFF4F00), hue = 37.4f, glowChromaScale = 1.25f),
     AccentChoice.ROSE to LightAccentOverride(Color(0xFFFF5FDE), hue = 336.8f),
 )
 

@@ -13,13 +13,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -29,8 +33,12 @@ import com.hamgar.soundvibe.core.designsystem.component.ScreenHeader
 import com.hamgar.soundvibe.core.designsystem.component.SearchGlyph
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.domain.model.Song
+import com.hamgar.soundvibe.core.designsystem.component.TrashGlyph
+import com.hamgar.soundvibe.feature.songs.component.DeleteRed
 import com.hamgar.soundvibe.feature.songs.component.FormatFilterChips
+import com.hamgar.soundvibe.feature.songs.component.OnDeleteRed
 import com.hamgar.soundvibe.feature.songs.component.RescanButton
+import com.hamgar.soundvibe.feature.songs.component.SelectionBar
 import com.hamgar.soundvibe.feature.songs.component.SongListRow
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -52,9 +60,27 @@ fun SongsScreen(
 
     Column(modifier = modifier.fillMaxSize()) {
         ScreenHeader(
-            title = "Songs",
-            onBack = onBack,
-            trailing = { SearchGlyph(modifier = Modifier.clickable(onClick = onSearch)) },
+            title = if (uiState.isSelecting) "Select tracks" else "Songs",
+            // Back leaves the selection before it leaves the screen. Anything else loses a
+            // selection the user may have spent a while building, with no way to get it back.
+            onBack = if (uiState.isSelecting) viewModel::onClearSelection else onBack,
+            // Delete takes over the trailing slot during a selection.
+            //
+            // The header is the only part of this screen that does not scroll. The selection
+            // bar lives in the list, so selecting a track near the bottom of a long library
+            // used to mean scrolling all the way back up to reach the delete button. Search is
+            // also meaningless mid-selection, so the slot is free.
+            trailing = {
+                if (uiState.isSelecting) {
+                    HeaderDeleteAction(
+                        count = uiState.selectedCount,
+                        isDeleting = uiState.isDeleting,
+                        onClick = viewModel::onDeleteSelectedClick,
+                    )
+                } else {
+                    SearchGlyph(modifier = Modifier.clickable(onClick = onSearch))
+                }
+            },
         )
 
         LazyColumn(
@@ -70,15 +96,28 @@ fun SongsScreen(
             }
 
             item {
-                SummaryRow(
-                    songCount = uiState.songs.size,
-                    storageUsedBytes = uiState.storageUsedBytes,
-                    sortOrder = uiState.sortOrder,
-                    onSortToggled = viewModel::onSortToggled,
-                    modifier = Modifier
-                        .padding(horizontal = PageMargin)
-                        .padding(top = 20.dp, bottom = 2.dp),
-                )
+                val rowModifier = Modifier
+                    .padding(horizontal = PageMargin)
+                    .padding(top = 20.dp, bottom = 2.dp)
+
+                if (uiState.isSelecting) {
+                    SelectionBar(
+                        selectedCount = uiState.selectedCount,
+                        selectedSizeBytes = uiState.selectedSizeBytes,
+                        allSelected = uiState.allVisibleSelected,
+                        onClearSelection = viewModel::onClearSelection,
+                        onSelectAllToggled = viewModel::onSelectAllToggled,
+                        modifier = rowModifier,
+                    )
+                } else {
+                    SummaryRow(
+                        songCount = uiState.songs.size,
+                        storageUsedBytes = uiState.storageUsedBytes,
+                        sortOrder = uiState.sortOrder,
+                        onSortToggled = viewModel::onSortToggled,
+                        modifier = rowModifier,
+                    )
+                }
             }
 
             when {
@@ -112,6 +151,9 @@ fun SongsScreen(
                             song = song,
                             isCurrent = song.id == currentSongId && isPlaying,
                             onClick = { viewModel.onSongClick(song) },
+                            isSelected = song.id in uiState.selectedIds,
+                            selectionActive = uiState.isSelecting,
+                            onLongClick = { viewModel.onSongToggled(song) },
                         )
                         Box(
                             modifier = Modifier
@@ -134,6 +176,105 @@ fun SongsScreen(
             }
         }
     }
+
+    if (uiState.showDeleteConfirmation) {
+        DeleteConfirmation(
+            count = uiState.selectedCount,
+            sizeBytes = uiState.selectedSizeBytes,
+            onConfirm = viewModel::onDeleteSelectedConfirmed,
+            onDismiss = viewModel::onDeleteDismissed,
+        )
+    }
+}
+
+/**
+ * The delete action in the header while a selection is open.
+ *
+ * Carries the count as well as the icon. It sits opposite a back arrow that now *clears* the
+ * selection rather than leaving the screen, and the number is what makes the difference between
+ * those two obvious — one says how many tracks it is about to destroy, the other says nothing.
+ */
+@Composable
+private fun HeaderDeleteAction(
+    count: Int,
+    isDeleting: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (isDeleting) DeleteRed.copy(alpha = 0.35f) else DeleteRed)
+            .clickable(enabled = !isDeleting, onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TrashGlyph(size = 15.dp, color = OnDeleteRed)
+        Text(
+            text = "$count",
+            style = MaterialTheme.typography.labelSmall,
+            color = OnDeleteRed,
+        )
+    }
+}
+
+/**
+ * Confirms a bulk delete before anything leaves the device.
+ *
+ * Present even though Android 11+ raises its own system consent dialog straight afterwards.
+ * The two are not redundant: below API 30 the delete is direct and this is the *only* thing
+ * standing in front of it, and on iOS the files are in the app's own sandbox with no system
+ * step at all. A destructive, irreversible action reached by a single tap needs a stop
+ * somewhere, and only this one is on every platform.
+ *
+ * It names the count and the size rather than the tracks. The list is right behind the dialog
+ * with every selected row tinted, so repeating it here would just push the buttons off screen
+ * on a long selection.
+ */
+@Composable
+private fun DeleteConfirmation(
+    count: Int,
+    sizeBytes: Long,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (count == 1) "Delete this track?" else "Delete $count tracks?",
+                style = MaterialTheme.typography.titleLarge,
+                color = SoundvibeColors.TextPrimary,
+            )
+        },
+        text = {
+            Text(
+                text = "This removes ${formatStorageSize(sizeBytes)} from your device " +
+                    "permanently. It cannot be undone.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = SoundvibeColors.TextSecondary,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(
+                    text = "Delete",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = DeleteRed,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = "Cancel",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = SoundvibeColors.TextSecondary,
+                )
+            }
+        },
+        containerColor = SoundvibeColors.SurfaceElevated,
+    )
 }
 
 @Composable

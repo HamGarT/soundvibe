@@ -13,6 +13,16 @@ sealed interface Route {
     data object NowPlaying : Route
     data object Songs : Route
     data object Playlists : Route
+
+    /**
+     * One crate's contents, pushed over [Playlists].
+     *
+     * The only route carrying an argument, and the reason [Route] is an interface rather than
+     * an enum. It holds the id, not the [com.hamgar.soundvibe.domain.model.Playlist] — a route
+     * is a *reference* to a destination, and a snapshot of the crate taken at navigation time
+     * would go stale the moment a track was added to it.
+     */
+    data class PlaylistDetail(val playlistId: String) : Route
     data object TopSongs : Route
     data object Friends : Route
     data object Settings : Route

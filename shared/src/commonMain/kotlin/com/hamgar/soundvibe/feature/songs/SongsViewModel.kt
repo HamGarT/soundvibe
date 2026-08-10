@@ -6,6 +6,7 @@ import com.hamgar.soundvibe.core.permissions.PermissionController
 import com.hamgar.soundvibe.core.permissions.PermissionStatus
 import com.hamgar.soundvibe.domain.model.AudioFormat
 import com.hamgar.soundvibe.domain.model.Song
+import com.hamgar.soundvibe.domain.usecase.library.DeleteSongsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ObserveSongsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ScanLibraryUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.PlayQueueUseCase
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Every song on the device — the flat "Songs" screen, as opposed to the 2-up album
@@ -26,6 +28,7 @@ class SongsViewModel(
     private val scanLibrary: ScanLibraryUseCase,
     private val playQueue: PlayQueueUseCase,
     private val permissionController: PermissionController,
+    private val deleteSongs: DeleteSongsUseCase,
 ) : ViewModel() {
 
     private val isLoading = MutableStateFlow(false)
@@ -33,31 +36,53 @@ class SongsViewModel(
     private val permissionDenied = MutableStateFlow(false)
     private val formatFilter = MutableStateFlow<AudioFormat?>(null)
     private val sortOrder = MutableStateFlow(SongSortOrder.ADDED)
+    private val selectedIds = MutableStateFlow<Set<String>>(emptySet())
+    private val isDeleting = MutableStateFlow(false)
+    private val showDeleteConfirmation = MutableStateFlow(false)
+
     private val filters = combine(formatFilter, sortOrder) { format, sort -> format to sort }
     private val flags = combine(isLoading, isRescanning, permissionDenied) { loading, rescanning, denied ->
         Triple(loading, rescanning, denied)
     }
+    private val selection = combine(selectedIds, isDeleting, showDeleteConfirmation) { ids, deleting, confirming ->
+        SelectionState(ids, deleting, confirming)
+    }
 
-    val uiState: StateFlow<SongsUiState> = combine(observeSongs(), filters, flags) { songs, filter, flag ->
-        val (format, sort) = filter
-        val (loading, rescanning, denied) = flag
-        val filtered = if (format == null) songs else songs.filter { it.format == format }
-        val sorted = when (sort) {
-            SongSortOrder.TITLE -> filtered.sortedBy { it.title.lowercase() }
-            SongSortOrder.SIZE -> filtered.sortedByDescending { it.sizeBytes }
-            // Newest first. Files whose timestamp could not be read carry 0 and so land at
-            // the bottom rather than masquerading as the oldest additions.
-            SongSortOrder.ADDED -> filtered.sortedByDescending { it.dateAddedEpochMs }
-        }
-        SongsUiState(
-            songs = sorted,
-            isLoading = loading,
-            isRescanning = rescanning,
-            permissionDenied = denied,
-            formatFilter = format,
-            sortOrder = sort,
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SongsUiState())
+    val uiState: StateFlow<SongsUiState> =
+        combine(observeSongs(), filters, flags, selection) { songs, filter, flag, select ->
+            val (format, sort) = filter
+            val (loading, rescanning, denied) = flag
+            val filtered = if (format == null) songs else songs.filter { it.format == format }
+            val sorted = when (sort) {
+                SongSortOrder.TITLE -> filtered.sortedBy { it.title.lowercase() }
+                SongSortOrder.SIZE -> filtered.sortedByDescending { it.sizeBytes }
+                // Newest first. Files whose timestamp could not be read carry 0 and so land at
+                // the bottom rather than masquerading as the oldest additions.
+                SongSortOrder.ADDED -> filtered.sortedByDescending { it.dateAddedEpochMs }
+            }
+            SongsUiState(
+                songs = sorted,
+                isLoading = loading,
+                isRescanning = rescanning,
+                permissionDenied = denied,
+                formatFilter = format,
+                sortOrder = sort,
+                // Narrowed to what is actually on screen. A track can leave the list under it
+                // — deleted elsewhere, or filtered out by a format chip — and a selection
+                // holding ids the user can no longer see would delete tracks they cannot
+                // check, and would keep the selection bar open over an apparently empty
+                // selection.
+                selectedIds = select.ids intersect sorted.mapTo(mutableSetOf()) { it.id },
+                isDeleting = select.isDeleting,
+                showDeleteConfirmation = select.showConfirmation,
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SongsUiState())
+
+    private data class SelectionState(
+        val ids: Set<String>,
+        val isDeleting: Boolean,
+        val showConfirmation: Boolean,
+    )
 
     init {
         refresh()
@@ -99,7 +124,13 @@ class SongsViewModel(
     }
 
     /**
-     * Plays the whole visible list from the tapped track, rather than that track alone.
+     * Plays the whole visible list from the tapped track, rather than that track alone — or
+     * toggles the row, once a selection is open.
+     *
+     * A tap changing meaning is the standard list-selection idiom, and the alternative is
+     * worse: leaving tap as play during a selection means every row has a small checkbox as
+     * its only selection target, and starting playback is a jarring thing to do by accident
+     * while ticking rows.
      *
      * The queue is what next/previous move through, so enqueuing a single song leaves both
      * buttons dead and nothing to advance to when it ends. Handing over the *sorted and
@@ -107,9 +138,65 @@ class SongsViewModel(
      * the one you tapped, whichever ordering is active.
      */
     fun onSongClick(song: Song) {
+        if (uiState.value.isSelecting) {
+            onSongToggled(song)
+            return
+        }
         val songs = uiState.value.songs
         val index = songs.indexOfFirst { it.id == song.id }
         if (index >= 0) playQueue(songs, index) else playQueue(listOf(song), 0)
+    }
+
+    /* ── Selection ────────────────────────────────────────────────────────── */
+
+    /** Long press is what opens a selection; afterwards a plain tap is enough. */
+    fun onSongToggled(song: Song) {
+        selectedIds.update { current ->
+            if (song.id in current) current - song.id else current + song.id
+        }
+    }
+
+    /** Selects every *visible* track, so it respects an active format filter. */
+    fun onSelectAllToggled() {
+        val visible = uiState.value.songs.mapTo(mutableSetOf()) { it.id }
+        selectedIds.value = if (uiState.value.allVisibleSelected) emptySet() else visible
+    }
+
+    fun onClearSelection() {
+        selectedIds.value = emptySet()
+    }
+
+    fun onDeleteSelectedClick() {
+        if (uiState.value.selectedIds.isNotEmpty()) showDeleteConfirmation.value = true
+    }
+
+    fun onDeleteDismissed() {
+        showDeleteConfirmation.value = false
+    }
+
+    /**
+     * Deletes the selection, then clears only what actually went.
+     *
+     * The survivors stay selected on purpose: below Android 11 a batch can partially fail, and
+     * a user who declines the system consent dialog gets their selection back rather than
+     * having to rebuild it.
+     */
+    fun onDeleteSelectedConfirmed() {
+        val songs = uiState.value.selectedSongs
+        if (songs.isEmpty() || isDeleting.value) return
+
+        showDeleteConfirmation.value = false
+        viewModelScope.launch {
+            isDeleting.value = true
+            try {
+                val removed = deleteSongs(songs).mapTo(mutableSetOf()) { it.id }
+                selectedIds.update { current -> current - removed }
+            } finally {
+                // In a finally so a throwing delete cannot strand the screen in a state where
+                // the delete button is permanently inert.
+                isDeleting.value = false
+            }
+        }
     }
 
     private suspend fun loadLibrary() {

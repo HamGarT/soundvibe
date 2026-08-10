@@ -14,6 +14,8 @@ data class LyricsEditorUiState(
     val lines: List<LyricLine> = emptyList(),
     /** Live playback position, which is what the stamp buttons record. */
     val positionMs: Long = 0L,
+    /** The track's length, for the scrub bar to measure the position against. */
+    val durationMs: Long = 0L,
     val isPlaying: Boolean = false,
     /** True once the working copy matches what is stored, so the tick can go quiet. */
     val isSaved: Boolean = true,
@@ -33,4 +35,14 @@ data class LyricsEditorUiState(
 
     val nextUnstampedText: String
         get() = lines.getOrNull(nextUnstampedIndex)?.text ?: "All lines timed"
+
+    /** How far through the track, 0..1. Zero rather than a guess when the length is unknown,
+     *  which is what an idle player reports. */
+    val progress: Float
+        get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+
+    val hasLines: Boolean get() = lines.isNotEmpty()
+
+    /** Whether there is any timing to throw away — what "clear timings" acts on. */
+    val hasAnyTiming: Boolean get() = lines.any { it.isTimed }
 }

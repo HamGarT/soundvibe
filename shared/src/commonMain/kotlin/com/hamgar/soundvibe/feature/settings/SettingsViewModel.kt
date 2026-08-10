@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.hamgar.soundvibe.core.common.formatStorageSize
 import com.hamgar.soundvibe.domain.model.AccentChoice
 import com.hamgar.soundvibe.domain.model.AppSettings
+import com.hamgar.soundvibe.domain.model.DisplayFont
 import com.hamgar.soundvibe.domain.model.GlowLevel
 import com.hamgar.soundvibe.domain.model.GlowStyle
 import com.hamgar.soundvibe.domain.model.ListeningStatsSummary
@@ -55,6 +56,7 @@ class SettingsViewModel(
     /* ── Appearance ───────────────────────────────────────────────────────── */
     fun onThemeModeSelected(mode: ThemeMode) = edit { it.copy(themeMode = mode) }
     fun onAccentSelected(accent: AccentChoice) = edit { it.copy(accent = accent) }
+    fun onDisplayFontSelected(font: DisplayFont) = edit { it.copy(displayFont = font) }
     fun onGlowSelected(level: GlowLevel) = edit { it.copy(glow = level) }
     fun onGlowStyleSelected(style: GlowStyle) = edit { it.copy(glowStyle = style) }
 

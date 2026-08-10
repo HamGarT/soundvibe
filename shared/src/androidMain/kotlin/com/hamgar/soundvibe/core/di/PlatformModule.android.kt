@@ -1,7 +1,10 @@
 package com.hamgar.soundvibe.core.di
 
+import com.hamgar.soundvibe.core.permissions.PermissionController
 import com.hamgar.soundvibe.data.local.database.DatabaseDriverFactory
+import com.hamgar.soundvibe.data.mediasource.MediaFileDeleter
 import com.hamgar.soundvibe.data.mediasource.MediaFileScanner
+import com.hamgar.soundvibe.data.mediasource.MediaMetadataWriter
 import com.hamgar.soundvibe.data.player.AudioPlayer
 import org.koin.core.module.Module
 import org.koin.dsl.module
@@ -10,4 +13,12 @@ actual val platformModule: Module = module {
     single { MediaFileScanner(get()) }
     single { AudioPlayer(get()) }
     single { DatabaseDriverFactory(get()) }
+
+    // Built here on the application context, not handed in from MainActivity. They each need
+    // an Activity for a system dialog, but only for the moment the dialog is raised, and they
+    // pick that up through `attach` on every onCreate — see MediaConsentLauncher for why
+    // holding the Activity itself was a bug.
+    single { PermissionController(get()) }
+    single { MediaFileDeleter(get()) }
+    single { MediaMetadataWriter(get()) }
 }

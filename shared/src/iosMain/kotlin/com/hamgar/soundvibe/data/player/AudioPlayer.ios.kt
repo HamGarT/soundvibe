@@ -115,4 +115,11 @@ actual class AudioPlayer {
         endOfTrackObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         endOfTrackObserver = null
     }
+
+    /** The AVPlayer item is left alone on purpose — see the expect declaration. */
+    actual fun refreshMetadata(song: Song) {
+        _state.update { current ->
+            if (current.currentSong?.id == song.id) current.copy(currentSong = song) else current
+        }
+    }
 }

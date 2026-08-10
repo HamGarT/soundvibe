@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import com.hamgar.soundvibe.domain.model.AccentChoice
+import com.hamgar.soundvibe.domain.model.DisplayFont
 import com.hamgar.soundvibe.domain.model.GlowLevel
 import com.hamgar.soundvibe.domain.model.GlowStyle
 import com.hamgar.soundvibe.domain.model.ThemeMode
@@ -41,6 +42,7 @@ import kotlin.math.sqrt
 fun SoundvibeTheme(
     accent: AccentChoice = AccentChoice.VIOLET,
     themeMode: ThemeMode = ThemeMode.DARK,
+    displayFont: DisplayFont = DisplayFont.BRICOLAGE,
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -55,7 +57,7 @@ fun SoundvibeTheme(
     CompositionLocalProvider(LocalSoundvibeColors provides colors) {
         MaterialTheme(
             colorScheme = colors.toMaterialScheme(),
-            typography = soundvibeTypography(),
+            typography = soundvibeTypography(displayFont),
             content = content,
         )
     }

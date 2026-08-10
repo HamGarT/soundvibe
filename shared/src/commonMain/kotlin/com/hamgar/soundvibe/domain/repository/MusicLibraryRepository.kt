@@ -1,5 +1,6 @@
 package com.hamgar.soundvibe.domain.repository
 
+import com.hamgar.soundvibe.domain.model.MetadataWriteResult
 import com.hamgar.soundvibe.domain.model.Song
 import kotlinx.coroutines.flow.StateFlow
 
@@ -17,4 +18,29 @@ interface MusicLibraryRepository {
      * The library is only updated on success, so a refusal leaves everything as it was.
      */
     suspend fun delete(song: Song): Boolean
+
+    /**
+     * Removes every song in [songs] and drops them from the library, returning the ones that
+     * actually went.
+     *
+     * One call rather than a loop over [delete], because the platform can ask about a whole
+     * batch at once — see [com.hamgar.soundvibe.data.mediasource.MediaFileDeleter]. The result
+     * may be shorter than the input: on Android the user can decline the batch outright, and
+     * below API 30 individual files can fail on their own.
+     */
+    suspend fun delete(songs: List<Song>): List<Song>
+
+    /**
+     * Rewrites [song]'s title, artist and album.
+     *
+     * On [MetadataWriteResult.Success] the library has already been updated, and the song it
+     * carries is what [songs] now holds. Every other outcome leaves the library untouched and
+     * names why, so the caller can tell a refusal apart from a failure.
+     */
+    suspend fun updateMetadata(
+        song: Song,
+        title: String,
+        artist: String,
+        album: String,
+    ): MetadataWriteResult
 }

@@ -36,4 +36,19 @@ expect class AudioPlayer {
     fun seekTo(positionMs: Long)
     fun stop()
     fun release()
+
+    /**
+     * Swaps in new tags for the track already loaded, if it is [song].
+     *
+     * Deliberately does **not** touch the playback engine. The player holds its own copy of the
+     * [Song] purely to report [PlaybackState.currentSong], so editing a track's tags leaves
+     * that copy stale while the library has already moved on — which is why an edit used to
+     * need an app restart to show up on the player. Reloading the media item would fix the
+     * system notification too, but at the cost of interrupting playback to rename the thing
+     * currently playing, which is a bad trade.
+     *
+     * A no-op when a different track is loaded, so a background edit cannot retitle whatever
+     * happens to be playing.
+     */
+    fun refreshMetadata(song: Song)
 }

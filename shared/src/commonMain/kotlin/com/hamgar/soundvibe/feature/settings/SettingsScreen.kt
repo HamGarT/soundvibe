@@ -31,7 +31,9 @@ import com.hamgar.soundvibe.core.designsystem.component.SectionLabel
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.designsystem.theme.ambientGlowOverlay
 import androidx.compose.ui.graphics.lerp
+import com.hamgar.soundvibe.core.designsystem.theme.displayFamily
 import com.hamgar.soundvibe.domain.model.AccentChoice
+import com.hamgar.soundvibe.domain.model.DisplayFont
 import com.hamgar.soundvibe.domain.model.GlowLevel
 import com.hamgar.soundvibe.domain.model.GlowStyle
 import com.hamgar.soundvibe.domain.model.SleepTimer
@@ -135,9 +137,11 @@ fun SettingsScreen(
                 AppearanceCard(
                     accentChoice = settings.accent,
                     accent = accent,
+                    displayFont = settings.displayFont,
                     glow = settings.glow,
                     glowStyle = settings.glowStyle,
                     onAccentSelected = viewModel::onAccentSelected,
+                    onDisplayFontSelected = viewModel::onDisplayFontSelected,
                     onGlowSelected = viewModel::onGlowSelected,
                     onGlowStyleSelected = viewModel::onGlowStyleSelected,
                     modifier = Modifier.padding(top = 16.dp),
@@ -269,9 +273,11 @@ private fun SettingsHeader(onBack: () -> Unit) {
 private fun AppearanceCard(
     accentChoice: AccentChoice,
     accent: Color,
+    displayFont: DisplayFont,
     glow: GlowLevel,
     glowStyle: GlowStyle,
     onAccentSelected: (AccentChoice) -> Unit,
+    onDisplayFontSelected: (DisplayFont) -> Unit,
     onGlowSelected: (GlowLevel) -> Unit,
     onGlowStyleSelected: (GlowStyle) -> Unit,
     modifier: Modifier = Modifier,
@@ -302,6 +308,13 @@ private fun AppearanceCard(
                 selectedIndex = AccentChoice.entries.indexOf(accentChoice),
                 onSelect = { onAccentSelected(AccentChoice.entries[it]) },
                 modifier = Modifier.padding(top = 16.dp),
+            )
+
+            TypefacePicker(
+                selected = displayFont,
+                accent = accent,
+                onSelect = onDisplayFontSelected,
+                modifier = Modifier.padding(top = 22.dp),
             )
 
             Row(
@@ -354,6 +367,65 @@ private fun AppearanceCard(
                 )
             }
         }
+    }
+}
+
+/**
+ * The display-face picker.
+ *
+ * Full width with the options on their own line, unlike the two inline pickers above: the
+ * names are words rather than the three- to six-letter states those use, and squeezed beside a
+ * title they would either wrap or force the title to.
+ *
+ * Each option is **set in the face it selects**, so the control is its own specimen sheet.
+ * Picking a typeface from three identically-set labels would be picking blind.
+ *
+ * Only the display face is offered. The mono face carries every uppercase panel label in the
+ * app and is deliberately fixed — see [DisplayFont].
+ */
+@Composable
+private fun TypefacePicker(
+    selected: DisplayFont,
+    accent: Color,
+    onSelect: (DisplayFont) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Resolved for every option, not just the selected one, because each label is drawn in its
+    // own face. Loading three families costs one resource read each and they are cached.
+    val families = DisplayFont.entries.associateWith { displayFamily(it) }
+
+    // Read here rather than inside the labelStyle lambda below: that lambda is plain Kotlin,
+    // called from SegmentedControl's own composition, and MaterialTheme is a composable getter.
+    val optionStyle = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp)
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Text(
+                text = "Typeface",
+                style = MaterialTheme.typography.titleSmall,
+                color = SettingsText,
+            )
+            Text(
+                text = selected.displayName.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.sp),
+                color = accent,
+            )
+        }
+
+        SegmentedControl(
+            options = DisplayFont.entries,
+            selected = selected,
+            label = { it.shortLabel },
+            onSelect = onSelect,
+            fill = true,
+            accent = accent,
+            labelStyle = { font -> optionStyle.copy(fontFamily = families.getValue(font)) },
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        )
     }
 }
 

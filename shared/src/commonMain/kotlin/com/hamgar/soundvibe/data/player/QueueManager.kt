@@ -55,6 +55,22 @@ class QueueManager {
         index.takeIf { it in current.items.indices }
     }
 
+    /**
+     * Swaps in a re-tagged [song] wherever it appears, leaving the order and position alone.
+     *
+     * The queue holds whole [Song] values rather than ids, so an edit made elsewhere in the app
+     * does not reach it — the queue sheet would go on showing the old title until the queue was
+     * rebuilt. Matching on id and replacing in place is what keeps it current without
+     * disturbing what is playing.
+     */
+    fun replaceSong(song: Song) {
+        val current = _queue.value
+        if (current.items.none { it.id == song.id }) return
+        _queue.value = current.copy(
+            items = current.items.map { if (it.id == song.id) song else it },
+        )
+    }
+
     fun setShuffle(enabled: Boolean) {
         _queue.value = _queue.value.copy(shuffle = enabled)
     }

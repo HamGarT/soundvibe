@@ -12,11 +12,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.hamgar.soundvibe.core.permissions.PermissionController
 import com.hamgar.soundvibe.data.mediasource.MediaFileDeleter
+import com.hamgar.soundvibe.data.mediasource.MediaMetadataWriter
 import com.hamgar.soundvibe.service.PlaybackService
-import org.koin.core.context.loadKoinModules
-import org.koin.dsl.module
+import org.koin.android.ext.android.inject
 
 class MainActivity : ComponentActivity() {
+
+    private val permissionController: PermissionController by inject()
+    private val mediaFileDeleter: MediaFileDeleter by inject()
+    private val mediaMetadataWriter: MediaMetadataWriter by inject()
 
     /**
      * Android 13+ will not show *any* notification without this, media controls included, so
@@ -30,18 +34,22 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        // Both of these register an activity-result launcher, which must happen before this
-        // activity reaches STARTED — so they are built here and handed to Koin rather than
-        // resolved as static dependencies. MediaFileDeleter needs an Activity at all because
-        // deleting media the app does not own goes through a system consent dialog.
-        val permissionController = PermissionController(this)
-        val mediaFileDeleter = MediaFileDeleter(this)
-        loadKoinModules(
-            module {
-                single { permissionController }
-                single { mediaFileDeleter }
-            },
-        )
+        /*
+         * All three raise a system dialog — a permission prompt, or the consent Android 11+
+         * demands before an app may touch media it did not create — and each therefore has an
+         * activity-result launcher to register, which must happen before this activity reaches
+         * STARTED.
+         *
+         * They are process singletons that get *re-attached* here, not built here. Building
+         * them per Activity and publishing them to Koin meant a retained view model went on
+         * holding the one from the previous Activity, so after any rotation or system theme
+         * change every dialog was launched from a dead Activity and the framework threw
+         * "Attempting to launch an unregistered ActivityResultLauncher". Re-attaching keeps one
+         * long-lived object that always points at whichever Activity is currently on screen.
+         */
+        permissionController.attach(this)
+        mediaFileDeleter.attach(this)
+        mediaMetadataWriter.attach(this)
 
         requestNotificationPermissionIfNeeded()
         startPlaybackService()

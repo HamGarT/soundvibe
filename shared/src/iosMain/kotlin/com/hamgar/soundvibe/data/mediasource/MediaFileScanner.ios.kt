@@ -83,6 +83,8 @@ actual class MediaFileScanner {
         val attributes = path?.let { NSFileManager.defaultManager.attributesOfItemAtPath(it, null) }
         val sizeBytes = (attributes?.get(NSFileSize) as? NSNumber)?.longLongValue ?: 0L
         val createdAt = (attributes?.get(NSFileCreationDate) as? NSDate)?.timeIntervalSince1970 ?: 0.0
+        val durationMs = if (durationSeconds.isFinite()) (durationSeconds * 1000).toLong() else 0L
+
 
         return Song(
             id = filePath,
@@ -90,9 +92,14 @@ actual class MediaFileScanner {
             title = value(AVMetadataCommonKeyTitle) ?: fileName.substringBeforeLast('.'),
             artist = value(AVMetadataCommonKeyArtist) ?: "Unknown artist",
             album = value(AVMetadataCommonKeyAlbumName) ?: "Unknown album",
-            durationMs = if (durationSeconds.isFinite()) (durationSeconds * 1000).toLong() else 0L,
+            durationMs = durationMs,
             format = AudioFormat.fromExtension(pathExtension.orEmpty()),
             sizeBytes = sizeBytes,
+            // Derived from the file rather than read off the asset. AVFoundation can be more
+            // precise — `asset.tracks.first().estimatedDataRate` is the audio track's own
+            // rate, excluding the cover art and tags the file size counts — and swapping it
+            // in here is a two-line change worth making next time this is built on a Mac.
+            bitrateKbps = averageBitrateKbps(sizeBytes, durationMs),
             trackNumber = index,
             // Files arrive here by being copied in (Files app, iTunes sync), so the creation
             // date is when this device got the track — the same thing DATE_ADDED means on

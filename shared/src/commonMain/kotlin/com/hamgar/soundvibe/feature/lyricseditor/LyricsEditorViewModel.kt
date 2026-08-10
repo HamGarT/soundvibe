@@ -8,6 +8,7 @@ import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.usecase.lyrics.GetLyricsUseCase
 import com.hamgar.soundvibe.domain.usecase.lyrics.SaveLyricsUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.ObservePlaybackStateUseCase
+import com.hamgar.soundvibe.domain.usecase.playback.SeekToUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.TogglePlayPauseUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,6 +35,7 @@ class LyricsEditorViewModel(
     private val getLyrics: GetLyricsUseCase,
     private val saveLyrics: SaveLyricsUseCase,
     private val togglePlayPause: TogglePlayPauseUseCase,
+    private val seekTo: SeekToUseCase,
 ) : ViewModel() {
 
     private val playbackState = observePlaybackState()
@@ -50,6 +52,7 @@ class LyricsEditorViewModel(
                 mode = currentMode,
                 lines = currentLines,
                 positionMs = playback.positionMs,
+                durationMs = playback.durationMs,
                 isPlaying = playback.isPlaying,
                 isSaved = saved,
             )
@@ -88,10 +91,14 @@ class LyricsEditorViewModel(
         // A line typed into the trailing placeholder does not exist yet, so it is appended
         // rather than replaced — that is what makes the placeholder row grow the document.
         if (incoming.size == 1) {
-            return@edit if (index in current.indices) {
-                current.toMutableList().also { it[index] = it[index].copy(text = text) }
-            } else {
-                current + LyricLine(timestampMs = NO_TIMESTAMP, text = text)
+            return@edit when {
+                index in current.indices ->
+                    current.toMutableList().also { it[index] = it[index].copy(text = text) }
+                // Appending nothing is not an edit. The placeholder reports itself empty
+                // whenever it is rebuilt — after a paste, for one — and taking that literally
+                // would tack a blank line onto the document every time.
+                text.isEmpty() -> current
+                else -> current + LyricLine(timestampMs = NO_TIMESTAMP, text = text)
             }
         }
 
@@ -141,6 +148,28 @@ class LyricsEditorViewModel(
     }
 
     fun onTogglePlayPause() = togglePlayPause()
+
+    /** Scrubbing the track from the editor's own bar — the way back to a line you mistimed. */
+    fun onSeekTo(positionMs: Long) = seekTo(positionMs)
+
+    /**
+     * Empties the document — Simple mode's "clear all".
+     *
+     * Not a save: it leaves the working copy empty and unsaved, so backing out of the screen
+     * still gets the stored lyrics back. Only the tick commits it.
+     */
+    fun onClearAll() = edit { emptyList() }
+
+    /**
+     * Drops every timestamp and keeps every word — Synced mode's "clear timings".
+     *
+     * The counterpart to [onClearAll] rather than the same action under another name: in a
+     * mode that only shows timings, "clear all" that also deleted the lyrics would throw away
+     * work the user cannot see from here.
+     */
+    fun onClearTimings() = edit { current ->
+        current.map { it.copy(timestampMs = NO_TIMESTAMP) }
+    }
 
     fun onSave() {
         val current = song ?: return

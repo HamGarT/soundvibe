@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -299,6 +300,38 @@ fun TrashGlyph(
         listOf(0.438f, 0.563f).forEach { x ->
             drawLine(color, Offset(w * x, w * 0.438f), Offset(w * x, w * 0.667f), stroke, StrokeCap.Round)
         }
+    }
+}
+
+/** A pencil on a baseline — "edit this track's tags". */
+@Composable
+fun EditGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 21.dp,
+    color: Color = Color(0xFFC3C3CD),
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.067f
+        // The nib and the barrel as one outline, drawn as a slanted rectangle running from the
+        // bottom-left up to the top-right.
+        val body = Path().apply {
+            moveTo(w * 0.208f, w * 0.792f)
+            lineTo(w * 0.313f, w * 0.75f)
+            lineTo(w * 0.792f, w * 0.271f)
+            lineTo(w * 0.688f, w * 0.167f)
+            lineTo(w * 0.208f, w * 0.646f)
+            close()
+        }
+        drawPath(body, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
+        // The ferrule: the short cross-stroke that stops it reading as a plain arrow.
+        drawLine(
+            color,
+            Offset(w * 0.583f, w * 0.271f),
+            Offset(w * 0.688f, w * 0.375f),
+            stroke,
+            StrokeCap.Round,
+        )
     }
 }
 
@@ -683,8 +716,12 @@ fun QueueGlyph(
 }
 
 /**
- * The three ascending bars on the "Top songs" card. [highlightIndex] is the accent-coloured
+ * The three ascending bars on the "Top songs" row. [highlightIndex] is the accent-coloured
  * one — the tallest by default, which is what makes the glyph read as "most played".
+ *
+ * [barColors] overrides the flat [barColor] per bar, so the unhighlighted bars can fade in
+ * toward the accent one instead of sitting at one weight; the design uses that ramp on Home.
+ * Indices past its end fall back to [barColor], so a short list is not an error.
  */
 @Composable
 fun BarChartGlyph(
@@ -694,6 +731,7 @@ fun BarChartGlyph(
     barFractions: List<Float> = listOf(0.35f, 0.6f, 1.0f),
     highlightIndex: Int = barFractions.lastIndex,
     barColor: Color = SoundvibeColors.TextMuted,
+    barColors: List<Color> = emptyList(),
     highlightColor: Color = SoundvibeColors.Accent,
 ) {
     Canvas(modifier = modifier.size(width = width, height = height)) {
@@ -703,10 +741,130 @@ fun BarChartGlyph(
         barFractions.forEachIndexed { index, fraction ->
             val barHeight = this.size.height * fraction
             drawRect(
-                color = if (index == highlightIndex) highlightColor else barColor,
+                color = when {
+                    index == highlightIndex -> highlightColor
+                    else -> barColors.getOrElse(index) { barColor }
+                },
                 topLeft = Offset(index * (barWidth + gap), this.size.height - barHeight),
                 size = Size(barWidth, barHeight),
             )
         }
+    }
+}
+
+/**
+ * The "opens something" mark on Home's summary rows — an arrow leaving through the top-right,
+ * `M7 17L17 7` with the `M8 7h9v9` head, at the design's proportions.
+ *
+ * Distinct from [ChevronRight], which means "next in a sequence". This one is used where the
+ * whole row is a door into another screen.
+ */
+@Composable
+fun ArrowUpRightGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 18.dp,
+    color: Color = SoundvibeColors.TextSecondary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.075f
+        drawLine(
+            color = color,
+            start = Offset(w * 0.292f, w * 0.708f),
+            end = Offset(w * 0.708f, w * 0.292f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        // The head, drawn as the corner bracket the design uses rather than as a filled
+        // triangle — it keeps the same stroke weight as the shaft at every size.
+        val head = Path().apply {
+            moveTo(w * 0.333f, w * 0.292f)
+            lineTo(w * 0.708f, w * 0.292f)
+            lineTo(w * 0.708f, w * 0.667f)
+        }
+        drawPath(head, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
+    }
+}
+
+/** A plus — "add", wherever something new can be made or attached. */
+@Composable
+fun PlusGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    color: Color = SoundvibeColors.Accent,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.09f
+        drawLine(color, Offset(w / 2f, w * 0.25f), Offset(w / 2f, w * 0.75f), stroke, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.25f, w / 2f), Offset(w * 0.75f, w / 2f), stroke, StrokeCap.Round)
+    }
+}
+
+/**
+ * Shuffle: two paths crossing, each ending in a corner-bracket arrowhead on the right.
+ *
+ * The long diagonal runs corner to corner while the short one only covers the lower right,
+ * with a stub at the upper left — that asymmetry is what reads as two routes crossing rather
+ * than as an X. Bracket heads rather than filled triangles, matching [ArrowUpRightGlyph].
+ */
+@Composable
+fun ShuffleGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 19.dp,
+    color: Color = SoundvibeColors.TextPrimary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.075f
+        val line = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        // The design's viewBox is 24 wide, so every literal below is its coordinate / 24.
+        fun path(build: Path.() -> Unit) = Path().apply(build)
+
+        // M4 20 L21 3 — the full diagonal.
+        drawLine(
+            color = color,
+            start = Offset(w * 0.167f, w * 0.833f),
+            end = Offset(w * 0.875f, w * 0.125f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        // M4 4 l5 5 — the second route's stub, entering from the left.
+        drawLine(
+            color = color,
+            start = Offset(w * 0.167f, w * 0.167f),
+            end = Offset(w * 0.375f, w * 0.375f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        // M15 15 l6 6 — and where it leaves, bottom right.
+        drawLine(
+            color = color,
+            start = Offset(w * 0.625f, w * 0.625f),
+            end = Offset(w * 0.875f, w * 0.875f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        // M16 3 h5 v5 — the upper head.
+        drawPath(
+            path {
+                moveTo(w * 0.667f, w * 0.125f)
+                lineTo(w * 0.875f, w * 0.125f)
+                lineTo(w * 0.875f, w * 0.333f)
+            },
+            color,
+            style = line,
+        )
+        // M21 16 v5 h-5 — the lower head.
+        drawPath(
+            path {
+                moveTo(w * 0.875f, w * 0.667f)
+                lineTo(w * 0.875f, w * 0.875f)
+                lineTo(w * 0.667f, w * 0.875f)
+            },
+            color,
+            style = line,
+        )
     }
 }

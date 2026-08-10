@@ -1,14 +1,9 @@
 package com.hamgar.soundvibe.feature.home
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -16,19 +11,23 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hamgar.soundvibe.core.designsystem.component.SectionHeader
 import com.hamgar.soundvibe.core.designsystem.component.SongRow
-import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
-import com.hamgar.soundvibe.domain.model.Song
-import com.hamgar.soundvibe.feature.home.component.CratesRow
+import com.hamgar.soundvibe.feature.home.component.ContinueListening
+import com.hamgar.soundvibe.feature.home.component.CratesGrid
 import com.hamgar.soundvibe.feature.home.component.HomeTopBar
 import com.hamgar.soundvibe.feature.home.component.ListeningNowRow
-import com.hamgar.soundvibe.feature.home.component.NowSpinningCard
-import com.hamgar.soundvibe.feature.home.component.TopSongsCard
+import com.hamgar.soundvibe.feature.home.component.NowSpinningDeck
+import com.hamgar.soundvibe.feature.home.component.TopSongsRow
 import org.koin.compose.viewmodel.koinViewModel
 
-/** The page margin. The two horizontally scrolling rows opt out of it and apply it as their
- *  own `contentPadding` instead, so their content can scroll out past the screen edge rather
- *  than stopping short of it. */
-private val PageMargin = 24.dp
+/**
+ * The page margin.
+ *
+ * Applied per item rather than as the list's `contentPadding`, because the middle of the page
+ * is deliberately full-bleed: the deck, the two summary rows and the crate grid all run to the
+ * screen edges, and only the headline, the section markers and the track rows hold this
+ * margin. A list-level padding would inset everything and there would be no way back out.
+ */
+private val PageMargin = 16.dp
 
 @Composable
 fun HomeScreen(
@@ -60,44 +59,45 @@ fun HomeScreen(
             )
         }
 
+        // The headline and the deck are one unit: the title names the track, the deck is the
+        // way back into it. Neither appears with nothing playing and nothing played — there is
+        // no track to continue, and a deck with an empty platter would just be decoration.
         uiState.nowSpinning.currentSong?.let { song ->
             item {
-                NowSpinningCard(
-                    title = song.title,
-                    artist = song.artist,
+                ContinueListening(
+                    song = song,
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(top = 18.dp),
+                )
+            }
+            item {
+                NowSpinningDeck(
                     isPlaying = uiState.nowSpinning.isPlaying,
                     onClick = onOpenNowPlaying,
-                    modifier = Modifier.padding(horizontal = PageMargin),
+                    modifier = Modifier.padding(top = 18.dp),
+                    albumArtUri = song.albumArtUri,
                 )
             }
-
         }
 
-        item {
-            TopSongsCard(
-                onClick = onOpenTopSongs,
-                modifier = Modifier.padding(horizontal = PageMargin).padding(top = 12.dp),
-            )
-        }
-
+        // Full-bleed and rule-separated, so the two read as one pair of doors. Only the first
+        // of the pair draws a top rule — see HomeSummaryRow.showTopRule.
         if (uiState.listeningNow.isNotEmpty()) {
-            item {
-                SectionHeader(
-                    title = "Listening now",
-                    actionLabel = "All friends",
-                    onActionClick = onOpenFriends,
-                    modifier = Modifier
-                        .padding(horizontal = PageMargin)
-                        .padding(top = 30.dp, bottom = 14.dp),
-                )
-            }
             item {
                 ListeningNowRow(
                     friends = uiState.listeningNow,
-                    onFriendClick = { onOpenFriends() },
-                    contentPadding = PaddingValues(horizontal = PageMargin),
+                    onClick = onOpenFriends,
+                    showTopRule = true,
                 )
             }
+        }
+        item {
+            TopSongsRow(
+                onClick = onOpenTopSongs,
+                // Inherits the friends row's bottom rule when there is one above it.
+                showTopRule = uiState.listeningNow.isEmpty(),
+            )
         }
 
         if (uiState.crates.isNotEmpty()) {
@@ -108,19 +108,18 @@ fun HomeScreen(
                     onActionClick = onOpenPlaylists,
                     modifier = Modifier
                         .padding(horizontal = PageMargin)
-                        .padding(top = 30.dp, bottom = 14.dp),
+                        .padding(top = 26.dp, bottom = 14.dp),
                 )
             }
             item {
-                CratesRow(
+                CratesGrid(
                     crates = uiState.crates,
                     onCrateClick = { onOpenPlaylists() },
-                    contentPadding = PaddingValues(horizontal = PageMargin),
                 )
             }
         }
 
-        // Hidden until something has actually been played, like the two sections above —
+        // Hidden until something has actually been played, like the sections above —
         // "Recently played" with nothing under it reads as broken rather than as empty.
         if (uiState.recentlyPlayed.isNotEmpty()) {
             item {

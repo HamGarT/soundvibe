@@ -19,6 +19,35 @@ data class SongsUiState(
     val permissionDenied: Boolean = false,
     val formatFilter: AudioFormat? = null,
     val sortOrder: SongSortOrder = SongSortOrder.ADDED,
+    /**
+     * Ids of the selected tracks, not the [Song]s themselves.
+     *
+     * Ids survive the list being re-sorted, re-filtered or refreshed by a rescan, and they
+     * cannot go stale the way a held copy of a row would.
+     */
+    val selectedIds: Set<String> = emptySet(),
+    /** True while the delete is in flight, including the Android consent dialog. */
+    val isDeleting: Boolean = false,
+    val showDeleteConfirmation: Boolean = false,
 ) {
     val storageUsedBytes: Long get() = songs.sumOf { it.sizeBytes }
+
+    /**
+     * Whether the screen is in selection mode.
+     *
+     * Derived from the selection being non-empty rather than held as its own flag, so the two
+     * cannot disagree — there is no such thing as selection mode with nothing selected, and
+     * clearing the last row is what leaves the mode.
+     */
+    val isSelecting: Boolean get() = selectedIds.isNotEmpty()
+
+    val selectedCount: Int get() = selectedIds.size
+
+    /** Only counts what is on screen, so it tracks the visible list under an active filter. */
+    val allVisibleSelected: Boolean
+        get() = songs.isNotEmpty() && songs.all { it.id in selectedIds }
+
+    val selectedSongs: List<Song> get() = songs.filter { it.id in selectedIds }
+
+    val selectedSizeBytes: Long get() = selectedSongs.sumOf { it.sizeBytes }
 }

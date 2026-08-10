@@ -68,6 +68,11 @@ class PlaybackRepositoryImpl(
     override fun setRepeatMode(mode: RepeatMode) = queueManager.setRepeatMode(mode)
     override fun stop() = audioPlayer.stop()
 
+    override fun refreshSongMetadata(song: Song) {
+        queueManager.replaceSong(song)
+        audioPlayer.refreshMetadata(song)
+    }
+
     /**
      * The single point at which a track actually begins, and therefore the only place a play
      * is counted.

@@ -3,6 +3,7 @@ package com.hamgar.soundvibe.data.repository
 import com.hamgar.soundvibe.data.local.database.PreferenceQueries
 import com.hamgar.soundvibe.domain.model.AccentChoice
 import com.hamgar.soundvibe.domain.model.AppSettings
+import com.hamgar.soundvibe.domain.model.DisplayFont
 import com.hamgar.soundvibe.domain.model.GlowLevel
 import com.hamgar.soundvibe.domain.model.GlowStyle
 import com.hamgar.soundvibe.domain.model.SleepTimer
@@ -23,6 +24,7 @@ import kotlinx.coroutines.withContext
  * rename silently resets that preference to its default. */
 private const val KEY_THEME_MODE = "theme_mode"
 private const val KEY_ACCENT = "accent"
+private const val KEY_DISPLAY_FONT = "display_font"
 private const val KEY_GLOW = "glow"
 private const val KEY_GLOW_STYLE = "glow_style"
 private const val KEY_CROSSFADE = "crossfade_seconds"
@@ -72,6 +74,7 @@ class SettingsRepositoryImpl(
         return AppSettings(
             themeMode = stored.enum(KEY_THEME_MODE, defaults.themeMode, ThemeMode.entries),
             accent = stored.enum(KEY_ACCENT, defaults.accent, AccentChoice.entries),
+            displayFont = stored.enum(KEY_DISPLAY_FONT, defaults.displayFont, DisplayFont.entries),
             glow = stored.enum(KEY_GLOW, defaults.glow, GlowLevel.entries),
             glowStyle = stored.enum(KEY_GLOW_STYLE, defaults.glowStyle, GlowStyle.entries),
             crossfadeSeconds = stored[KEY_CROSSFADE]?.toIntOrNull()
@@ -85,11 +88,12 @@ class SettingsRepositoryImpl(
     }
 
     private suspend fun persist(settings: AppSettings) = withContext(Dispatchers.Default) {
-        // The whole snapshot rather than the single changed field: an upsert of eight rows is
+        // The whole snapshot rather than the single changed field: an upsert of ten rows is
         // trivial, and it keeps this from having to work out what moved.
         queries.transaction {
             queries.upsert(KEY_THEME_MODE, settings.themeMode.name)
             queries.upsert(KEY_ACCENT, settings.accent.name)
+            queries.upsert(KEY_DISPLAY_FONT, settings.displayFont.name)
             queries.upsert(KEY_GLOW, settings.glow.name)
             queries.upsert(KEY_GLOW_STYLE, settings.glowStyle.name)
             queries.upsert(KEY_CROSSFADE, settings.crossfadeSeconds.toString())

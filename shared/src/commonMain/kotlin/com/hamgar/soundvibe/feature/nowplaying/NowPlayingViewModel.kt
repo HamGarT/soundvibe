@@ -3,10 +3,13 @@ package com.hamgar.soundvibe.feature.nowplaying
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hamgar.soundvibe.core.navigation.NowPlayingTab
+import com.hamgar.soundvibe.domain.model.MetadataWriteResult
+import com.hamgar.soundvibe.domain.model.Playlist
 import com.hamgar.soundvibe.domain.model.RepeatMode
 import com.hamgar.soundvibe.domain.model.SleepTimer
 import com.hamgar.soundvibe.domain.usecase.settings.UpdateSettingsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.DeleteSongUseCase
+import com.hamgar.soundvibe.domain.usecase.library.UpdateSongMetadataUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.StopPlaybackUseCase
 import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.ObservePlaybackStateUseCase
@@ -18,11 +21,16 @@ import com.hamgar.soundvibe.domain.usecase.playback.SkipNextUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.SkipPreviousUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.SkipToIndexUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.TogglePlayPauseUseCase
+import com.hamgar.soundvibe.domain.usecase.playlist.AddSongToPlaylistUseCase
+import com.hamgar.soundvibe.domain.usecase.playlist.CreatePlaylistUseCase
+import com.hamgar.soundvibe.domain.usecase.playlist.ObservePlaylistsUseCase
+import com.hamgar.soundvibe.domain.usecase.playlist.RemoveSongFromPlaylistUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -35,6 +43,7 @@ class NowPlayingViewModel(
     observePlaybackState: ObservePlaybackStateUseCase,
     observeQueue: ObserveQueueUseCase,
     observeSettings: ObserveSettingsUseCase,
+    observePlaylists: ObservePlaylistsUseCase,
     private val togglePlayPause: TogglePlayPauseUseCase,
     private val seekTo: SeekToUseCase,
     private val skipNext: SkipNextUseCase,
@@ -45,13 +54,38 @@ class NowPlayingViewModel(
     private val updateSettings: UpdateSettingsUseCase,
     private val deleteSong: DeleteSongUseCase,
     private val stopPlayback: StopPlaybackUseCase,
+    private val updateSongMetadata: UpdateSongMetadataUseCase,
+    private val createPlaylist: CreatePlaylistUseCase,
+    private val addSongToPlaylist: AddSongToPlaylistUseCase,
+    private val removeSongFromPlaylist: RemoveSongFromPlaylistUseCase,
 ) : ViewModel() {
 
     private val selectedTab = MutableStateFlow(NowPlayingTab.SONG)
     private val isQueueSheetVisible = MutableStateFlow(false)
     private val isMoreSheetVisible = MutableStateFlow(false)
+    private val isPlaylistPickerVisible = MutableStateFlow(false)
+    private val editState = MutableStateFlow(EditInfoState())
 
-    private val sheets = combine(isQueueSheetVisible, isMoreSheetVisible, ::Pair)
+    /**
+     * Every sheet's state as one flow.
+     *
+     * Grouped because `combine` only has typed overloads up to five flows; a sixth silently
+     * falls back to the `vararg` form, where the lambda receives `Array<Any>` and every
+     * parameter has to be cast by hand. Folding the sheets together keeps the main [combine]
+     * at five and keeps its lambda properly typed.
+     *
+     * The playlists ride along here rather than in the outer combine for the same reason —
+     * they exist only to fill the picker, so they belong to the sheet group.
+     */
+    private val sheets = combine(
+        isQueueSheetVisible,
+        isMoreSheetVisible,
+        isPlaylistPickerVisible,
+        editState,
+        observePlaylists(),
+    ) { queueVisible, moreVisible, pickerVisible, edit, playlists ->
+        SheetState(queueVisible, moreVisible, pickerVisible, edit, playlists)
+    }
 
     val uiState: StateFlow<NowPlayingUiState> = combine(
         observePlaybackState(),
@@ -59,18 +93,37 @@ class NowPlayingViewModel(
         selectedTab,
         sheets,
         observeSettings(),
-    ) { playback, queue, tab, (queueVisible, moreVisible), settings ->
+    ) { playback, queue, tab, sheet, settings ->
         NowPlayingUiState(
             playback = playback,
             queue = queue,
             selectedTab = tab,
-            isQueueSheetVisible = queueVisible,
-            isMoreSheetVisible = moreVisible,
+            isQueueSheetVisible = sheet.queueVisible,
+            isMoreSheetVisible = sheet.moreVisible,
+            isEditInfoSheetVisible = sheet.edit.visible,
+            isPlaylistPickerVisible = sheet.pickerVisible,
+            playlists = sheet.playlists,
+            isSavingMetadata = sheet.edit.saving,
+            metadataError = sheet.edit.error,
             sleepTimer = settings.sleepTimer,
             spinRecord = settings.spinRecord,
             showUtilityRow = settings.showUtilityRow,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowPlayingUiState())
+
+    private data class SheetState(
+        val queueVisible: Boolean,
+        val moreVisible: Boolean,
+        val pickerVisible: Boolean,
+        val edit: EditInfoState,
+        val playlists: List<Playlist>,
+    )
+
+    private data class EditInfoState(
+        val visible: Boolean = false,
+        val saving: Boolean = false,
+        val error: String? = null,
+    )
 
     fun onTabSelected(tab: NowPlayingTab) {
         selectedTab.value = tab
@@ -132,6 +185,107 @@ class NowPlayingViewModel(
             if (uiState.value.queue.hasNext) skipNext() else stopPlayback()
             if (deleteSong(song)) {
                 isMoreSheetVisible.value = false
+            }
+        }
+    }
+
+    /* ── Add to playlist ──────────────────────────────────────────────────── */
+
+    /**
+     * Opens the crate picker, closing the overflow sheet behind it — the same handoff
+     * [onEditInfoClick] makes, and for the same reason.
+     */
+    fun onAddToPlaylistClick() {
+        if (uiState.value.playback.currentSong == null) return
+        isMoreSheetVisible.value = false
+        isPlaylistPickerVisible.value = true
+    }
+
+    fun onPlaylistPickerDismiss() {
+        isPlaylistPickerVisible.value = false
+    }
+
+    /**
+     * Files the playing track into a crate, or takes it back out.
+     *
+     * Which way round is decided from the stored list rather than from a flag the sheet
+     * passes up, so a crate edited elsewhere while the picker is open still toggles from what
+     * it actually contains. The sheet stays open: the picker's whole point is choosing several.
+     */
+    fun onPlaylistToggled(playlistId: String) {
+        val songId = uiState.value.playback.currentSong?.id ?: return
+        val playlist = uiState.value.playlists.firstOrNull { it.id == playlistId } ?: return
+        viewModelScope.launch {
+            if (songId in playlist.songIds) {
+                removeSongFromPlaylist(playlistId, songId)
+            } else {
+                addSongToPlaylist(playlistId, songId)
+            }
+        }
+    }
+
+    /**
+     * Creates a crate and drops the playing track straight into it.
+     *
+     * Creating an empty playlist from a picker opened *on a track* would be a dead end — the
+     * user would have to tap the row they just made to get the track in. Blank names are the
+     * sheet's to reject; by here the name has been trimmed and checked.
+     */
+    fun onCreatePlaylistWithSong(name: String) {
+        val songId = uiState.value.playback.currentSong?.id ?: return
+        viewModelScope.launch {
+            val playlist = createPlaylist(name)
+            addSongToPlaylist(playlist.id, songId)
+        }
+    }
+
+    /* ── Edit info ────────────────────────────────────────────────────────── */
+
+    /**
+     * Opens the tag editor, closing the overflow sheet behind it.
+     *
+     * Two stacked sheets would leave the editor sitting on a scrim over another sheet, and
+     * dismissing the editor would drop the user back into the menu they had already left.
+     */
+    fun onEditInfoClick() {
+        if (uiState.value.playback.currentSong == null) return
+        isMoreSheetVisible.value = false
+        editState.value = EditInfoState(visible = true)
+    }
+
+    fun onEditInfoDismiss() {
+        editState.value = EditInfoState()
+    }
+
+    /**
+     * Writes the edited tags, closing the editor only on success.
+     *
+     * A failure keeps the sheet open with the typed values intact — on Android this is what a
+     * declined consent dialog looks like, and throwing away three fields the user just typed
+     * because the system asked a question they mis-tapped would be its own bug.
+     */
+    fun onSaveMetadata(title: String, artist: String, album: String) {
+        val song = uiState.value.playback.currentSong ?: return
+        if (editState.value.saving) return
+
+        viewModelScope.launch {
+            editState.update { it.copy(saving = true, error = null) }
+
+            val result = runCatching { updateSongMetadata(song, title, artist, album) }
+                .getOrElse { MetadataWriteResult.Failed(it.message ?: "Unexpected error.") }
+
+            editState.value = when (result) {
+                is MetadataWriteResult.Success -> EditInfoState()
+                // A decline is the user's own answer, not a failure — reopening the form with
+                // a red error under it would be telling them off for their own choice.
+                MetadataWriteResult.Declined -> EditInfoState()
+                MetadataWriteResult.Unsupported -> EditInfoState(
+                    visible = true,
+                    error = "Editing tags isn't supported on this platform yet.",
+                )
+                // Carries the platform's own reason. "Could not save" alone left nothing to
+                // act on — the cause is almost always a specific field the OS refused.
+                is MetadataWriteResult.Failed -> EditInfoState(visible = true, error = result.reason)
             }
         }
     }

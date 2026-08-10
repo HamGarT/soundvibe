@@ -42,8 +42,8 @@ private data class BucketWindow(val startMs: Long, val endMs: Long, val label: S
  * arithmetic the buckets need (see [bucketWindows]) has no clean SQLite equivalent without
  * baking a timezone offset into the query.
  *
- * Trend deltas are still always 0 — the data to compute them now survives restarts, but the
- * previous-period comparison is not implemented yet.
+ * One read therefore covers two windows: the period being shown and the equivalent stretch
+ * before it, which is where the trend deltas come from.
  */
 class ListeningStatsRepositoryImpl(
     private val musicLibraryRepository: MusicLibraryRepository,
@@ -62,7 +62,8 @@ class ListeningStatsRepositoryImpl(
     override fun observeStats(period: StatsPeriod): Flow<ListeningStatsSummary> =
         combine(events, musicLibraryRepository.songs) { log, songs ->
             val offset = currentUtcOffsetMillis()
-            val buckets = period.bucketWindows(nowLocalMs = currentTimeMillis() + offset)
+            val nowLocalMs = currentTimeMillis() + offset
+            val buckets = period.bucketWindows(nowLocalMs = nowLocalMs)
 
             // The window is exactly what the chart spans, so the headline totals and the
             // ranked list can never disagree with the bars above them.
@@ -73,6 +74,31 @@ class ListeningStatsRepositoryImpl(
             val totalPlays = inWindow.size
             val countsBySong = inWindow.groupingBy { it.songId }.eachCount()
 
+            /*
+             * The same stretch of the previous period, for the trend deltas.
+             *
+             * Shifted back by the window's full length — a day, a week, a month — but only as
+             * long as the current window has actually *run*. The windows all end at the end of
+             * today, so at 9am the weekly one is six days and nine hours old, not seven days;
+             * comparing that against a full previous week would show almost every track down,
+             * every morning, and recover over the day. Matching the elapsed stretch compares
+             * like with like at any hour.
+             *
+             * The 90-day retention above is what makes this available: the monthly view
+             * reaches 60 days back.
+             */
+            val windowLength = windowEnd - windowStart
+            val elapsed = (nowLocalMs - windowStart).coerceIn(0, windowLength)
+            val previousStart = windowStart - windowLength
+            val previousCounts = log
+                .filter { (it.playedAtEpochMs + offset) in previousStart until previousStart + elapsed }
+                .groupingBy { it.songId }
+                .eachCount()
+
+            // Ranked by plays, so the first entry is the leader every other bar is drawn
+            // against. `1` rather than 0 as the floor: an empty window has no rows to divide.
+            val leaderPlays = countsBySong.values.maxOrNull() ?: 1
+
             val ranked = countsBySong.entries
                 .sortedByDescending { it.value }
                 .mapNotNull { (songId, count) ->
@@ -80,8 +106,8 @@ class ListeningStatsRepositoryImpl(
                     SongPlayStats(
                         song = song,
                         playCount = count,
-                        shareOfTotal = if (totalPlays == 0) 0f else count.toFloat() / totalPlays,
-                        trendDelta = 0,
+                        shareOfLeader = count.toFloat() / leaderPlays,
+                        trendDelta = count - (previousCounts[songId] ?: 0),
                     )
                 }
 

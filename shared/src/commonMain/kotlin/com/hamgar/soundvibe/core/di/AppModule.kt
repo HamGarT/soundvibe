@@ -22,9 +22,11 @@ import com.hamgar.soundvibe.domain.repository.PlaybackSessionRepository
 import com.hamgar.soundvibe.domain.repository.PlaylistRepository
 import com.hamgar.soundvibe.domain.repository.SettingsRepository
 import com.hamgar.soundvibe.domain.usecase.library.DeleteSongUseCase
+import com.hamgar.soundvibe.domain.usecase.library.DeleteSongsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ObserveAlbumsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ObserveSongsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ScanLibraryUseCase
+import com.hamgar.soundvibe.domain.usecase.library.UpdateSongMetadataUseCase
 import com.hamgar.soundvibe.domain.usecase.lyrics.GetLyricsUseCase
 import com.hamgar.soundvibe.domain.usecase.lyrics.ObserveLyricsUseCase
 import com.hamgar.soundvibe.domain.usecase.lyrics.SaveLyricsUseCase
@@ -67,7 +69,7 @@ val appModule = module {
     single { get<SoundvibeDatabase>().preferenceQueries }
     single { get<SoundvibeDatabase>().playbackSessionQueries }
 
-    single<MusicLibraryRepository> { MusicLibraryRepositoryImpl(get(), get()) }
+    single<MusicLibraryRepository> { MusicLibraryRepositoryImpl(get(), get(), get()) }
     single<PlaybackRepository> { PlaybackRepositoryImpl(get(), get(), get()) }
     single<PlaylistRepository> { PlaylistRepositoryImpl() }
     single<ListeningStatsRepository> { ListeningStatsRepositoryImpl(get(), get()) }
@@ -86,6 +88,8 @@ val appModule = module {
     factory { ObserveAlbumsUseCase(get()) }
     factory { ScanLibraryUseCase(get()) }
     factory { DeleteSongUseCase(get()) }
+    factory { DeleteSongsUseCase(get()) }
+    factory { UpdateSongMetadataUseCase(get(), get()) }
 
     factory { PlaySongUseCase(get()) }
     factory { PlayQueueUseCase(get()) }

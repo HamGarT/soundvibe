@@ -10,6 +10,7 @@ package com.hamgar.soundvibe.domain.model
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val accent: AccentChoice = AccentChoice.VIOLET,
+    val displayFont: DisplayFont = DisplayFont.BRICOLAGE,
     val glow: GlowLevel = GlowLevel.SOFT,
     val glowStyle: GlowStyle = GlowStyle.SOLID,
     /** Seconds of overlap between tracks; `0` disables it. See [CROSSFADE_RANGE]. */
@@ -25,6 +26,25 @@ data class AppSettings(
 }
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+/**
+ * The face the app sets headlines, track titles and body copy in.
+ *
+ * **Only the display face is a choice.** The mono face — every wide-tracked uppercase label,
+ * "NOW SPINNING", "18 TRACKS", the track durations — is fixed. Those labels read as panel
+ * lettering because the advance width is even and the tracking is wide, and a proportional
+ * face substituted there would take the hardware feel of the whole design with it. So this
+ * enum names display faces only; see
+ * [com.hamgar.soundvibe.core.designsystem.theme.jetBrainsMonoFamily].
+ *
+ * [displayName] is what the settings picker shows and is deliberately not the file name.
+ * [shortLabel] is the same thing trimmed to fit three across a segmented control.
+ */
+enum class DisplayFont(val displayName: String, val shortLabel: String) {
+    BRICOLAGE("Bricolage Grotesque", "Bricolage"),
+    ARCHIVO("Archivo", "Archivo"),
+    HOST_GROTESK("Host Grotesk", "Host"),
+}
 
 /** How strongly the ambient glow is painted behind a screen. */
 enum class GlowLevel { OFF, SOFT, VIVID }

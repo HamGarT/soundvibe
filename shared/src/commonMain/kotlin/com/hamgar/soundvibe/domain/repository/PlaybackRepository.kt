@@ -37,4 +37,16 @@ interface PlaybackRepository {
     fun setShuffle(enabled: Boolean)
     fun setRepeatMode(mode: RepeatMode)
     fun stop()
+
+    /**
+     * Propagates edited tags to the playing track and the queue.
+     *
+     * Playback state and the queue each hold their own [Song] copies, taken when the track was
+     * enqueued — they are not views onto the library. So editing a track's tags updates the
+     * library and leaves the player showing the old title until the app is restarted, unless
+     * the change is pushed here too.
+     *
+     * Does not touch the playback engine: nothing about a rename requires reloading the audio.
+     */
+    fun refreshSongMetadata(song: Song)
 }

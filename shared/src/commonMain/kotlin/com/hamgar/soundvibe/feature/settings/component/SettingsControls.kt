@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -166,6 +167,10 @@ internal fun SettingsRow(
  * parameter: true spreads the options evenly across the full width in the display face (the
  * theme picker), false sizes each one to its label in the mono caption face (the two inline
  * pickers). The measurements only ever move together, so one flag beats six arguments.
+ *
+ * [labelStyle] overrides the style for a single option. It exists for the typeface picker,
+ * where each option is set in the face it selects — a font is chosen by looking at it, and
+ * three identically-set words would say nothing about the choice. Null everywhere else.
  */
 @Composable
 internal fun <T> SegmentedControl(
@@ -176,6 +181,7 @@ internal fun <T> SegmentedControl(
     modifier: Modifier = Modifier,
     fill: Boolean = false,
     accent: Color = SoundvibeColors.Accent,
+    labelStyle: ((T) -> TextStyle)? = null,
 ) {
     val optionPadding = if (fill) {
         PaddingValues(vertical = 10.dp)
@@ -209,7 +215,7 @@ internal fun <T> SegmentedControl(
             ) {
                 Text(
                     text = label(option),
-                    style = if (fill) {
+                    style = labelStyle?.invoke(option) ?: if (fill) {
                         MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp)
                     } else {
                         MaterialTheme.typography.labelSmall

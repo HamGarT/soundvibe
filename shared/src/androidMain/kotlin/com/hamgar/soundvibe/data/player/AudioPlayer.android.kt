@@ -119,6 +119,18 @@ actual class AudioPlayer(context: Context) {
     actual fun release() {
         exoPlayer.release()
     }
+
+    /**
+     * The ExoPlayer media item is left alone on purpose — see the expect declaration. One
+     * visible consequence: the media notification and lock-screen controls keep the old title
+     * until the next track starts, because Media3 reads those from the session's current
+     * `MediaItem`, not from this flow.
+     */
+    actual fun refreshMetadata(song: Song) {
+        _state.update { current ->
+            if (current.currentSong?.id == song.id) current.copy(currentSong = song) else current
+        }
+    }
 }
 
 /**

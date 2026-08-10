@@ -27,7 +27,9 @@ import com.hamgar.soundvibe.core.designsystem.component.ChevronDown
 import com.hamgar.soundvibe.core.designsystem.component.ShareGlyph
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.navigation.NowPlayingTab
+import com.hamgar.soundvibe.feature.nowplaying.component.EditInfoSheet
 import com.hamgar.soundvibe.feature.nowplaying.component.MoreSheet
+import com.hamgar.soundvibe.feature.nowplaying.component.PlaylistPickerSheet
 import com.hamgar.soundvibe.feature.nowplaying.component.NowPlayingControls
 import com.hamgar.soundvibe.feature.nowplaying.library.NowPlayingLibraryTab
 import com.hamgar.soundvibe.feature.nowplaying.lyrics.LyricsTab
@@ -121,6 +123,29 @@ fun NowPlayingScreen(
             onCycleSleepTimer = viewModel::onSleepTimerCycled,
             onDeleteTrack = viewModel::onDeleteTrack,
             onDismiss = viewModel::onMoreDismiss,
+            onEditInfo = viewModel::onEditInfoClick,
+            playlistLabel = uiState.playlistLabel,
+            onAddToPlaylist = viewModel::onAddToPlaylistClick,
+        )
+
+        // After MoreSheet in the Box, so it draws over it — the two are never both open, but
+        // the overflow sheet is still animating out as this one animates in.
+        EditInfoSheet(
+            visible = uiState.isEditInfoSheetVisible,
+            song = uiState.playback.currentSong,
+            isSaving = uiState.isSavingMetadata,
+            errorMessage = uiState.metadataError,
+            onDismiss = viewModel::onEditInfoDismiss,
+            onSave = viewModel::onSaveMetadata,
+        )
+
+        PlaylistPickerSheet(
+            visible = uiState.isPlaylistPickerVisible,
+            playlists = uiState.playlists,
+            checkedPlaylistIds = uiState.playlistIdsContainingSong,
+            onDismiss = viewModel::onPlaylistPickerDismiss,
+            onTogglePlaylist = viewModel::onPlaylistToggled,
+            onCreatePlaylist = viewModel::onCreatePlaylistWithSong,
         )
     }
 }

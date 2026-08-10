@@ -34,6 +34,7 @@ import com.hamgar.soundvibe.feature.lyricseditor.LyricsEditorScreen
 import com.hamgar.soundvibe.feature.nowplaying.NowPlayingScreen
 import com.hamgar.soundvibe.feature.player.PlayerViewModel
 import com.hamgar.soundvibe.feature.playlists.PlaylistsScreen
+import com.hamgar.soundvibe.feature.playlists.detail.PlaylistDetailScreen
 import com.hamgar.soundvibe.feature.settings.SettingsScreen
 import com.hamgar.soundvibe.feature.songs.SongsScreen
 import com.hamgar.soundvibe.feature.topsongs.TopSongsScreen
@@ -56,7 +57,11 @@ fun App() {
     val observeSettings: ObserveSettingsUseCase = koinInject()
     val settings by observeSettings().collectAsStateWithLifecycle()
 
-    SoundvibeTheme(accent = settings.accent, themeMode = settings.themeMode) {
+    SoundvibeTheme(
+        accent = settings.accent,
+        themeMode = settings.themeMode,
+        displayFont = settings.displayFont,
+    ) {
         var route by remember { mutableStateOf<Route>(Route.Home) }
         // Constructed for its side effect: loading the device library once per process, so no
         // screen depends on Songs having been visited first. See AppViewModel.
@@ -89,7 +94,7 @@ fun App() {
                     // Screens that draw their own header get no app bar: Home has its nav row
                     // and headline inside the scrolling content, and Songs uses ScreenHeader.
                     // The rest still fall back to this bar until they get their own design.
-                    if (route !in routesWithOwnHeader) {
+                    if (!route.hasOwnHeader) {
                         TopAppBar(
                             title = { Text(titleFor(route)) },
                             navigationIcon = {
@@ -106,7 +111,10 @@ fun App() {
                     }
                 },
                 bottomBar = {
-                    if (route != Route.NowPlaying) {
+                    // Not on the full player, and not in the lyrics editor: that screen owns
+                    // the transport itself, and a second title-and-play-button bar under its
+                    // own controls was one play button too many.
+                    if (route != Route.NowPlaying && route != Route.LyricsEditor) {
                         playbackState.currentSong?.let { song ->
                             MiniPlayerBar(
                                 title = song.title,
@@ -121,7 +129,9 @@ fun App() {
                 },
             ) { contentPadding ->
                 val contentModifier = Modifier.fillMaxSize().padding(contentPadding)
-                when (route) {
+                // Captured into a local so the one route carrying an argument can be smart
+                // cast — `route` is a delegated property, which is never smart castable.
+                when (val current = route) {
                     Route.Home -> HomeScreen(
                         onOpenSongs = { route = Route.Songs },
                         onOpenPlaylists = { route = Route.Playlists },
@@ -137,7 +147,15 @@ fun App() {
                         onBack = { route = Route.Home },
                         modifier = contentModifier,
                     )
-                    Route.Playlists -> PlaylistsScreen(onPlaylistClick = {}, modifier = contentModifier)
+                    Route.Playlists -> PlaylistsScreen(
+                        onPlaylistClick = { route = Route.PlaylistDetail(it.id) },
+                        modifier = contentModifier,
+                    )
+                    is Route.PlaylistDetail -> PlaylistDetailScreen(
+                        playlistId = current.playlistId,
+                        onBack = { route = Route.Playlists },
+                        modifier = contentModifier,
+                    )
                     Route.TopSongs -> TopSongsScreen(
                         onBack = { route = Route.Home },
                         modifier = contentModifier,
@@ -173,14 +191,25 @@ fun App() {
 }
 
 /** Screens that render their own [com.hamgar.soundvibe.core.designsystem.component.ScreenHeader]
- *  (or equivalent) and must not get a second bar stacked above it. */
-private val routesWithOwnHeader =
-    setOf(Route.Home, Route.Songs, Route.TopSongs, Route.NowPlaying, Route.Settings, Route.LyricsEditor)
+ *  (or equivalent) and must not get a second bar stacked above it.
+ *
+ *  A `when` rather than a set, so that a route carrying arguments is matched on its type —
+ *  `Route.PlaylistDetail("42") in setOf(...)` can only ever be false. */
+private val Route.hasOwnHeader: Boolean
+    get() = when (this) {
+        Route.Home, Route.Songs, Route.TopSongs, Route.NowPlaying, Route.Settings,
+        Route.LyricsEditor,
+        -> true
+        is Route.PlaylistDetail -> true
+        Route.Playlists, Route.Friends -> false
+    }
 
 private fun titleFor(route: Route): String = when (route) {
     Route.Home -> "Soundvibe"
     Route.Songs -> "Songs"
     Route.Playlists -> "Playlists"
+    // Never shown — the screen draws its own header. Present to keep this exhaustive.
+    is Route.PlaylistDetail -> "Playlist"
     Route.TopSongs -> "Top songs"
     Route.Friends -> "Friends"
     Route.NowPlaying -> "Now Playing"
