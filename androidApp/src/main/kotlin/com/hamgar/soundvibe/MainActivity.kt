@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import com.hamgar.soundvibe.core.background.BackgroundImagePicker
 import com.hamgar.soundvibe.core.permissions.PermissionController
 import com.hamgar.soundvibe.data.mediasource.MediaFileDeleter
 import com.hamgar.soundvibe.data.mediasource.MediaMetadataWriter
@@ -21,6 +22,7 @@ class MainActivity : ComponentActivity() {
     private val permissionController: PermissionController by inject()
     private val mediaFileDeleter: MediaFileDeleter by inject()
     private val mediaMetadataWriter: MediaMetadataWriter by inject()
+    private val backgroundImagePicker: BackgroundImagePicker by inject()
 
     /**
      * Android 13+ will not show *any* notification without this, media controls included, so
@@ -35,7 +37,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         /*
-         * All three raise a system dialog — a permission prompt, or the consent Android 11+
+         * All four raise a system dialog — a permission prompt, or the consent Android 11+
          * demands before an app may touch media it did not create — and each therefore has an
          * activity-result launcher to register, which must happen before this activity reaches
          * STARTED.
@@ -50,6 +52,7 @@ class MainActivity : ComponentActivity() {
         permissionController.attach(this)
         mediaFileDeleter.attach(this)
         mediaMetadataWriter.attach(this)
+        backgroundImagePicker.attach(this)
 
         requestNotificationPermissionIfNeeded()
         startPlaybackService()

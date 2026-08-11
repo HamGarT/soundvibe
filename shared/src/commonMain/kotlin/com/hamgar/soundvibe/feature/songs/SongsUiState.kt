@@ -19,6 +19,10 @@ data class SongsUiState(
     val permissionDenied: Boolean = false,
     val formatFilter: AudioFormat? = null,
     val sortOrder: SongSortOrder = SongSortOrder.ADDED,
+    /** Whether the search field is showing. Separate from the term being non-empty, so an
+     *  opened-but-empty field stays open. */
+    val isSearchOpen: Boolean = false,
+    val searchQuery: String = "",
     /**
      * Ids of the selected tracks, not the [Song]s themselves.
      *
@@ -50,4 +54,8 @@ data class SongsUiState(
     val selectedSongs: List<Song> get() = songs.filter { it.id in selectedIds }
 
     val selectedSizeBytes: Long get() = selectedSongs.sumOf { it.sizeBytes }
+
+    /** True when the list is empty *because of the search*, which needs a different message
+     *  from a library that has nothing in it at all. */
+    val isSearchEmpty: Boolean get() = songs.isEmpty() && searchQuery.isNotBlank()
 }

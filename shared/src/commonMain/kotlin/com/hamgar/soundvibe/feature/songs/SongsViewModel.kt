@@ -36,11 +36,16 @@ class SongsViewModel(
     private val permissionDenied = MutableStateFlow(false)
     private val formatFilter = MutableStateFlow<AudioFormat?>(null)
     private val sortOrder = MutableStateFlow(SongSortOrder.ADDED)
+    private val isSearchOpen = MutableStateFlow(false)
+    private val searchQuery = MutableStateFlow("")
     private val selectedIds = MutableStateFlow<Set<String>>(emptySet())
     private val isDeleting = MutableStateFlow(false)
     private val showDeleteConfirmation = MutableStateFlow(false)
 
-    private val filters = combine(formatFilter, sortOrder) { format, sort -> format to sort }
+    private val filters = combine(formatFilter, sortOrder, isSearchOpen, searchQuery) {
+            format, sort, searchOpen, query ->
+        Filters(format, sort, searchOpen, query)
+    }
     private val flags = combine(isLoading, isRescanning, permissionDenied) { loading, rescanning, denied ->
         Triple(loading, rescanning, denied)
     }
@@ -52,7 +57,10 @@ class SongsViewModel(
         combine(observeSongs(), filters, flags, selection) { songs, filter, flag, select ->
             val (format, sort) = filter
             val (loading, rescanning, denied) = flag
-            val filtered = if (format == null) songs else songs.filter { it.format == format }
+            // Query first, then format: both are just predicates, but narrowing by the typed
+            // term before the chip keeps the sort working over the smaller list.
+            val matching = songs.matching(filter.query)
+            val filtered = if (format == null) matching else matching.filter { it.format == format }
             val sorted = when (sort) {
                 SongSortOrder.TITLE -> filtered.sortedBy { it.title.lowercase() }
                 SongSortOrder.SIZE -> filtered.sortedByDescending { it.sizeBytes }
@@ -67,6 +75,8 @@ class SongsViewModel(
                 permissionDenied = denied,
                 formatFilter = format,
                 sortOrder = sort,
+                isSearchOpen = filter.searchOpen,
+                searchQuery = filter.query,
                 // Narrowed to what is actually on screen. A track can leave the list under it
                 // — deleted elsewhere, or filtered out by a format chip — and a selection
                 // holding ids the user can no longer see would delete tracks they cannot
@@ -82,6 +92,13 @@ class SongsViewModel(
         val ids: Set<String>,
         val isDeleting: Boolean,
         val showConfirmation: Boolean,
+    )
+
+    private data class Filters(
+        val format: AudioFormat?,
+        val sort: SongSortOrder,
+        val searchOpen: Boolean,
+        val query: String,
     )
 
     init {
@@ -115,6 +132,27 @@ class SongsViewModel(
 
     fun onFormatFilterSelected(format: AudioFormat?) {
         formatFilter.value = format
+    }
+
+    /* ── Search ───────────────────────────────────────────────────────────── */
+
+    fun onSearchOpen() {
+        isSearchOpen.value = true
+    }
+
+    /**
+     * Closes the field **and clears the term**.
+     *
+     * Keeping the query while hiding the field would leave the library silently filtered with
+     * nothing on screen to say why — the worst kind of missing track.
+     */
+    fun onSearchClose() {
+        isSearchOpen.value = false
+        searchQuery.value = ""
+    }
+
+    fun onSearchQueryChanged(query: String) {
+        searchQuery.value = query
     }
 
     /** The design exposes sorting as one cycling label rather than three separate controls. */
@@ -204,5 +242,25 @@ class SongsViewModel(
         isLoading.value = true
         scanLibrary()
         isLoading.value = false
+    }
+}
+
+/**
+ * Tracks matching [query] across title, artist and album.
+ *
+ * Every whitespace-separated term has to match *something*, but not the same something — so
+ * "kanye graduation" finds the track whose artist is one and album the other, which a single
+ * `contains` over the joined string would only manage if the user happened to type the fields
+ * in the order they are concatenated.
+ *
+ * Substring rather than prefix matching: people search for the word they remember, which is
+ * as often in the middle of a title as at the start of it.
+ */
+private fun List<Song>.matching(query: String): List<Song> {
+    val terms = query.trim().lowercase().split(' ').filter { it.isNotEmpty() }
+    if (terms.isEmpty()) return this
+    return filter { song ->
+        val haystack = listOf(song.title, song.artist, song.album).map { it.lowercase() }
+        terms.all { term -> haystack.any { it.contains(term) } }
     }
 }

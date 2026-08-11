@@ -1,5 +1,6 @@
 package com.hamgar.soundvibe.core.di
 
+import com.hamgar.soundvibe.core.background.BackgroundImagePicker
 import com.hamgar.soundvibe.core.permissions.PermissionController
 import com.hamgar.soundvibe.data.local.database.DatabaseDriverFactory
 import com.hamgar.soundvibe.data.mediasource.MediaFileDeleter
@@ -21,4 +22,5 @@ actual val platformModule: Module = module {
     single { PermissionController(get()) }
     single { MediaFileDeleter(get()) }
     single { MediaMetadataWriter(get()) }
+    single { BackgroundImagePicker(get()) }
 }

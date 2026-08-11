@@ -15,6 +15,8 @@ data class PlaylistDetailUiState(
     /** Highlights the row that is playing. Null when the player is idle. */
     val currentSongId: String? = null,
     val isMenuVisible: Boolean = false,
+    val isRenaming: Boolean = false,
+    val isConfirmingDelete: Boolean = false,
     /** True once the library has loaded and the crate still is not in it — deleted, either
      *  from this screen's own menu or elsewhere. */
     val isMissing: Boolean = false,

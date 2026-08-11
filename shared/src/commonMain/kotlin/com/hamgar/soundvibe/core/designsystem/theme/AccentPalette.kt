@@ -1,5 +1,6 @@
 package com.hamgar.soundvibe.core.designsystem.theme
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.hamgar.soundvibe.domain.model.AccentChoice
@@ -165,3 +166,117 @@ private fun lerpHue(from: Float, to: Float, fraction: Float): Float {
 }
 
 fun lightAccentColor(choice: AccentChoice): Color = lightAccentColors.getValue(choice)
+
+/* ── Resolved accents ─────────────────────────────────────────────────────── */
+
+/**
+ * Everything the two colour schemes need from an accent, whichever way it was chosen.
+ *
+ * The six presets and a hand-entered hex arrive by completely different routes — one is a hue
+ * looked up in a table of tuned values, the other an arbitrary sRGB triple — but the schemes
+ * should not care which. Resolving both to this shape first is what keeps
+ * [soundvibeDarkColors] and [soundvibeLightColors] free of that distinction.
+ *
+ * The hue is carried separately per scheme because they genuinely differ: see [lightGlowHue].
+ */
+@Immutable
+data class AccentSpec(
+    val dark: Color,
+    val light: Color,
+    val darkHue: Float,
+    val lightHue: Float,
+    val glowChromaScale: Float,
+)
+
+/** The preset path — exactly the values the palette shipped with, overrides included. */
+fun accentSpec(choice: AccentChoice): AccentSpec = AccentSpec(
+    dark = accentColor(choice),
+    light = lightAccentColor(choice),
+    darkHue = choice.hue.toFloat(),
+    lightHue = lightGlowHue(choice),
+    glowChromaScale = lightGlowChromaScale(choice),
+)
+
+/**
+ * Below this OKLCH chroma a colour has no meaningful hue — [Color.toOklch] reports 0° for a
+ * true grey, which is a red, and generating a wash from that would tint the whole app a colour
+ * the user plainly did not pick.
+ */
+private const val AchromaticChroma = 0.01f
+
+/**
+ * A hand-entered accent.
+ *
+ * **The colour is used literally on the dark scheme.** That is the point of the feature: a hex
+ * field that quietly returned a different colour would be worse than no hex field. The dark
+ * page is black, so all but the very darkest entries are legible on it, and the ones that are
+ * not are visibly the user's own doing.
+ *
+ * **The light scheme cannot afford the same.** Its page is white, and roughly half of all sRGB
+ * is illegible there — every pastel, every light warm hue, anything above about L 0.8. So the
+ * colour is kept if it clears [LightAccentMinContrast] and darkened along its own hue until it
+ * does if not, which is the same bar [lightAccent] holds the presets to. Hue and chroma are
+ * preserved, so it stays recognisably the chosen colour rather than becoming a different one.
+ */
+fun customAccentSpec(hex: String): AccentSpec {
+    val color = accentColorFromHex(hex)
+    val (_, chroma, hue) = color.toOklch()
+    return AccentSpec(
+        dark = color,
+        light = legibleOnWhite(color),
+        darkHue = hue,
+        lightHue = hue,
+        // A grey accent gets a grey wash rather than a red one. Zero is safe here in a way it
+        // is not for GlowLevel.OFF — that short-circuits to no gradient at all, whereas this
+        // still paints the lightness ramp, just without a tint.
+        glowChromaScale = if (chroma < AchromaticChroma) 0f else 1f,
+    )
+}
+
+/**
+ * `RRGGBB` to a [Color].
+ *
+ * Takes the canonical form from [com.hamgar.soundvibe.domain.model.AccentHex] and does not
+ * re-validate it — a value that reached the palette has already been through the normaliser at
+ * both the settings screen and the repository. The fallback exists so a bug upstream degrades
+ * to the default accent instead of throwing inside composition.
+ */
+internal fun accentColorFromHex(hex: String): Color {
+    val parsed = hex.removePrefix("#").toLongOrNull(radix = 16)
+        ?: return accentColor(AccentChoice.VIOLET)
+    return Color(0xFF000000L or parsed)
+}
+
+/**
+ * [color] darkened along its own hue until it is readable on a white page, or returned as-is
+ * if it already is.
+ *
+ * The search is on lightness alone at the colour's own chroma, mirroring [lightAccent] — but
+ * that one maximises lightness from a fixed chroma ceiling, whereas this one is looking for
+ * the *smallest* correction to a colour the user chose. So it walks down from where they put
+ * it rather than solving the whole range: the answer is the highest lightness at or below
+ * theirs that clears the bar, which keeps a colour that barely fails from being dragged far
+ * darker than it needs to be.
+ */
+private fun legibleOnWhite(color: Color): Color {
+    if (contrastOnWhite(color) >= LightAccentMinContrast) return color
+
+    val (lightness, chroma, hue) = color.toOklch()
+    var low = 0f
+    var high = lightness
+    repeat(20) {
+        val mid = (low + high) / 2f
+        // Contrast falls as lightness rises, so anything passing sets the new floor.
+        if (contrastOnWhite(oklch(mid, chroma, hue)) >= LightAccentMinContrast) low = mid else high = mid
+    }
+    return oklch(low, chroma, hue)
+}
+
+/**
+ * The accent for the current settings: the custom hex when one is set, the preset otherwise.
+ *
+ * Resolved in one place so the theme, the settings preview and anything else that needs to
+ * know what colour is actually in force cannot disagree about the precedence.
+ */
+fun resolveAccent(choice: AccentChoice, customHex: String?): AccentSpec =
+    customHex?.let { customAccentSpec(it) } ?: accentSpec(choice)

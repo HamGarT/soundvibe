@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sampled from the icon artwork, so the adaptive background and the inset foreground are
+         the same cyan and read as one field rather than as a square on a square. -->
+    <color name="ic_launcher_background">#05C4F5</color>
+</resources>

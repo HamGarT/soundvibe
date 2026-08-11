@@ -27,6 +27,11 @@ sealed interface Route {
     data object Friends : Route
     data object Settings : Route
 
+    /** Pushed over [Settings]. A route rather than a sheet because it is a full page with its
+     *  own header, and because it is where a live theme change is judged — a sheet would
+     *  cover the page whose colours are being changed. */
+    data object AdvancedAppearance : Route
+
     /** Reached from the Lyrics tab. Owns the transport while open, so it is a route rather
      *  than a sheet over the player — see LyricsEditorScreen. */
     data object LyricsEditor : Route

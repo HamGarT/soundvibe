@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
@@ -83,6 +85,7 @@ fun SettingsScreen(
      */
     contentPadding: PaddingValues = PaddingValues(),
     onOpenSongs: () -> Unit = {},
+    onOpenAdvancedAppearance: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -93,25 +96,39 @@ fun SettingsScreen(
     // place the palette itself is the subject.
     val accent = SoundvibeColors.Accent
 
+    // A background image is painted once at the app root; this screen's own opaque gradient
+    // would sit on top of it and hide it completely, so with an image in place the page keeps
+    // its default transparency and lets the root show through. Same rule as the glow.
+    val hasBackgroundImage = settings.backgroundImagePath != null
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                // `linear-gradient(180deg,#121216,#0d0d11 60%,#08080b)` — the page lifts
-                // slightly at the top and settles to the app background at the bottom.
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to SoundvibeColors.InkElevated,
-                        0.6f to lerp(SoundvibeColors.InkElevated, SoundvibeColors.Ink, 0.7f),
-                        1.0f to SoundvibeColors.Ink,
-                    ),
-                ),
-            )
-            // This screen paints its own background, which hides the app-root glow, so the
-            // same wash is laid back over it. Reusing the modifier rather than approximating
-            // it here is what keeps Settings from drifting away from every other screen —
-            // and means turning the glow off actually turns it off here too.
-            .ambientGlowOverlay(settings.glow, style = settings.glowStyle),
+            .then(
+                if (hasBackgroundImage) {
+                    Modifier
+                } else {
+                    Modifier
+                        .background(
+                            // `linear-gradient(180deg,#121216,#0d0d11 60%,#08080b)` — the page
+                            // lifts slightly at the top and settles to the app background at
+                            // the bottom.
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to SoundvibeColors.InkElevated,
+                                    0.6f to lerp(SoundvibeColors.InkElevated, SoundvibeColors.Ink, 0.7f),
+                                    1.0f to SoundvibeColors.Ink,
+                                ),
+                            ),
+                        )
+                        // This screen paints its own background, which hides the app-root
+                        // glow, so the same wash is laid back over it. Reusing the modifier
+                        // rather than approximating it here is what keeps Settings from
+                        // drifting away from every other screen — and means turning the glow
+                        // off actually turns it off here too.
+                        .ambientGlowOverlay(settings.glow, style = settings.glowStyle)
+                },
+            ),
     ) {
         Column(modifier = Modifier.fillMaxSize().padding(contentPadding)) {
             SettingsHeader(onBack = onBack)
@@ -136,14 +153,17 @@ fun SettingsScreen(
 
                 AppearanceCard(
                     accentChoice = settings.accent,
+                    customAccentHex = settings.customAccentHex,
                     accent = accent,
                     displayFont = settings.displayFont,
                     glow = settings.glow,
                     glowStyle = settings.glowStyle,
+                    hasBackgroundImage = hasBackgroundImage,
                     onAccentSelected = viewModel::onAccentSelected,
                     onDisplayFontSelected = viewModel::onDisplayFontSelected,
                     onGlowSelected = viewModel::onGlowSelected,
                     onGlowStyleSelected = viewModel::onGlowStyleSelected,
+                    onOpenAdvancedAppearance = onOpenAdvancedAppearance,
                     modifier = Modifier.padding(top = 16.dp),
                 )
 
@@ -272,14 +292,18 @@ private fun SettingsHeader(onBack: () -> Unit) {
 @Composable
 private fun AppearanceCard(
     accentChoice: AccentChoice,
+    customAccentHex: String?,
     accent: Color,
     displayFont: DisplayFont,
     glow: GlowLevel,
     glowStyle: GlowStyle,
+    /** The glow is not painted while one is set, so its controls are shown inert. */
+    hasBackgroundImage: Boolean,
     onAccentSelected: (AccentChoice) -> Unit,
     onDisplayFontSelected: (DisplayFont) -> Unit,
     onGlowSelected: (GlowLevel) -> Unit,
     onGlowStyleSelected: (GlowStyle) -> Unit,
+    onOpenAdvancedAppearance: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     RaisedCard(modifier = modifier) {
@@ -317,6 +341,13 @@ private fun AppearanceCard(
                 modifier = Modifier.padding(top = 22.dp),
             )
 
+            // A background image replaces the wash entirely — see `App`. The controls stay
+            // visible rather than disappearing, because a preference that vanishes reads as a
+            // bug; they are dimmed and inert, with the reason stated where the style
+            // description normally goes.
+            val glowSuppressed = hasBackgroundImage
+            val glowLabelColor = if (glowSuppressed) SettingsMuted else SettingsText
+
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 22.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -325,14 +356,14 @@ private fun AppearanceCard(
                 Text(
                     text = "Ambient glow",
                     style = MaterialTheme.typography.titleSmall,
-                    color = SettingsText,
+                    color = glowLabelColor,
                 )
                 SegmentedControl(
                     options = GlowLevel.entries,
                     selected = glow,
                     label = { it.name },
-                    onSelect = onGlowSelected,
-                    accent = accent,
+                    onSelect = { if (!glowSuppressed) onGlowSelected(it) },
+                    accent = if (glowSuppressed) SettingsMuted else accent,
                 )
             }
 
@@ -345,13 +376,17 @@ private fun AppearanceCard(
                     Text(
                         text = "Glow colour",
                         style = MaterialTheme.typography.titleSmall,
-                        color = SettingsText,
+                        color = glowLabelColor,
                     )
                     Text(
-                        text = when (glowStyle) {
-                            GlowStyle.SOLID -> "Stays on the accent"
-                            GlowStyle.AURORA -> "Fans through nearby colours"
-                            GlowStyle.DRIFT -> "Cycles slowly, like stage lights"
+                        text = if (glowSuppressed) {
+                            "Off while a background image is set"
+                        } else {
+                            when (glowStyle) {
+                                GlowStyle.SOLID -> "Stays on the accent"
+                                GlowStyle.AURORA -> "Fans through nearby colours"
+                                GlowStyle.DRIFT -> "Cycles slowly, like stage lights"
+                            }
                         },
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                         color = SettingsMuted,
@@ -362,11 +397,66 @@ private fun AppearanceCard(
                     options = GlowStyle.entries,
                     selected = glowStyle,
                     label = { it.name },
-                    onSelect = onGlowStyleSelected,
-                    accent = accent,
+                    onSelect = { if (!glowSuppressed) onGlowStyleSelected(it) },
+                    accent = if (glowSuppressed) SettingsMuted else accent,
                 )
             }
+
+            AdvancedRow(
+                customAccentHex = customAccentHex,
+                accent = accent,
+                onClick = onOpenAdvancedAppearance,
+                modifier = Modifier.padding(top = 22.dp),
+            )
         }
+    }
+}
+
+/**
+ * The way through to [com.hamgar.soundvibe.feature.settings.advanced.AdvancedAppearanceScreen].
+ *
+ * At the foot of the appearance card rather than in its own section: it is the same subject as
+ * the swatch picker directly above, only expressed as a hex code, and a separate section would
+ * imply it configures something else.
+ */
+@Composable
+private fun AdvancedRow(
+    customAccentHex: String?,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Advanced",
+                style = MaterialTheme.typography.titleSmall,
+                color = SettingsText,
+            )
+            Text(
+                // Naming the colour in force, so the row reports state rather than just
+                // being a door — the swatches above show nothing selected while a custom
+                // accent is set, and this is what explains why.
+                text = customAccentHex?.let { "Custom accent · #$it" }
+                    ?: "Set an accent by hex code",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                color = SettingsMuted,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        Text(
+            text = "›",
+            style = MaterialTheme.typography.titleMedium,
+            color = accent,
+        )
     }
 }
 

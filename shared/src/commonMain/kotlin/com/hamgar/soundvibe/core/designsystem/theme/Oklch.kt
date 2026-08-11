@@ -2,9 +2,11 @@ package com.hamgar.soundvibe.core.designsystem.theme
 
 import androidx.compose.ui.graphics.Color
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * `oklch(L C H)`, converted to sRGB.
@@ -93,3 +95,56 @@ private fun gammaEncode(linear: Float): Float {
     val c = linear.coerceIn(0f, 1f)
     return if (c <= 0.0031308f) 12.92f * c else 1.055f * c.pow(1f / 2.4f) - 0.055f
 }
+
+private fun gammaDecode(encoded: Float): Float {
+    val c = encoded.coerceIn(0f, 1f)
+    return if (c <= 0.04045f) c / 12.92f else ((c + 0.055f) / 1.055f).pow(2.4f)
+}
+
+/* ── sRGB → OKLCH ─────────────────────────────────────────────────────────── */
+
+/**
+ * A colour in OKLCH, as [oklch] would take it.
+ *
+ * [hue] is in degrees, normalised to 0..360.
+ */
+data class Oklch(val lightness: Float, val chroma: Float, val hue: Float)
+
+/**
+ * The inverse of [oklch].
+ *
+ * Needed because a user-supplied accent arrives as a hex triple, whereas everything derived
+ * from the accent — the ambient wash, the crate tints, the accent container — is written in
+ * terms of its *hue*. Recovering L, C and H puts an arbitrary colour back on the same footing
+ * as the six palette entries, which record their hue directly.
+ *
+ * Round-tripping through [oklch] is exact to within float error for any in-gamut colour; a
+ * value that was gamut-mapped on the way out will of course come back with the reduced chroma
+ * it actually got, not the one that was asked for.
+ */
+fun Color.toOklch(): Oklch {
+    val r = gammaDecode(red)
+    val g = gammaDecode(green)
+    val b = gammaDecode(blue)
+
+    // Linear sRGB → LMS cone responses, then the cube root that OKLab is defined on. This is
+    // the forward direction of the matrix pair linearSrgbAt() inverts.
+    val lCone = cbrt(0.4122214708f * r + 0.5363325363f * g + 0.0514459929f * b)
+    val mCone = cbrt(0.2119034982f * r + 0.6806995451f * g + 0.1073969566f * b)
+    val sCone = cbrt(0.0883024619f * r + 0.2817188376f * g + 0.6299787005f * b)
+
+    val lightness = 0.2104542553f * lCone + 0.7936177850f * mCone - 0.0040720468f * sCone
+    val a = 1.9779984951f * lCone - 2.4285922050f * mCone + 0.4505937099f * sCone
+    val bAxis = 0.0259040371f * lCone + 0.7827717662f * mCone - 0.8086757660f * sCone
+
+    val chroma = sqrt(a * a + bAxis * bAxis)
+    // atan2(0, 0) is 0, so a pure grey reports hue 0 — a red. Callers that generate colour
+    // from the hue must check the chroma first; see `isAchromatic` in AccentPalette.
+    val hue = (atan2(bAxis, a) * (180.0 / PI).toFloat() + 360f) % 360f
+
+    return Oklch(lightness, chroma, hue)
+}
+
+/** Kotlin common has no `cbrt`; the sign dance is because `pow` rejects negative bases. */
+private fun cbrt(value: Float): Float =
+    if (value < 0f) -((-value).pow(1f / 3f)) else value.pow(1f / 3f)

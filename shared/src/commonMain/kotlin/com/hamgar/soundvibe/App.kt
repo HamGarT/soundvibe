@@ -3,10 +3,13 @@ package com.hamgar.soundvibe
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -35,7 +38,9 @@ import com.hamgar.soundvibe.feature.nowplaying.NowPlayingScreen
 import com.hamgar.soundvibe.feature.player.PlayerViewModel
 import com.hamgar.soundvibe.feature.playlists.PlaylistsScreen
 import com.hamgar.soundvibe.feature.playlists.detail.PlaylistDetailScreen
+import com.hamgar.soundvibe.core.designsystem.component.BackgroundImage
 import com.hamgar.soundvibe.feature.settings.SettingsScreen
+import com.hamgar.soundvibe.feature.settings.advanced.AdvancedAppearanceScreen
 import com.hamgar.soundvibe.feature.songs.SongsScreen
 import com.hamgar.soundvibe.feature.topsongs.TopSongsScreen
 import org.koin.compose.viewmodel.koinViewModel
@@ -59,10 +64,21 @@ fun App() {
 
     SoundvibeTheme(
         accent = settings.accent,
+        customAccentHex = settings.customAccentHex,
         themeMode = settings.themeMode,
         displayFont = settings.displayFont,
     ) {
         var route by remember { mutableStateOf<Route>(Route.Home) }
+
+        // A crate is now reachable from two places, and the back stack is one level deep, so
+        // the way out has to be recorded on the way in. The alternative is a real back stack —
+        // see [Route], which already notes when that becomes worth the dependency.
+        var crateOrigin by remember { mutableStateOf<Route>(Route.Playlists) }
+
+        // Screens report when they put up a modal, because the mini player would otherwise
+        // draw over it — the Scaffold places its bottomBar after the content slot, and a
+        // screen only ever gets the content slot. See PlaylistDetailScreen.
+        var modalOpen by remember { mutableStateOf(false) }
         // Constructed for its side effect: loading the device library once per process, so no
         // screen depends on Songs having been visited first. See AppViewModel.
         koinViewModel<AppViewModel>()
@@ -74,11 +90,26 @@ fun App() {
         // every other screen off the top, behind the header.
         val glowAnchor = if (route == Route.NowPlaying) GlowAnchor.BOTTOM else GlowAnchor.TOP
 
+        val backgroundImage = settings.backgroundImagePath
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .ambientGlow(settings.glow, glowAnchor, settings.glowStyle),
+                // One or the other, never both — see BackgroundImage. With a photograph in
+                // place the page fill would also be hidden behind it, so the modifier is
+                // dropped entirely rather than being handed GlowLevel.OFF, which still paints
+                // the ink underneath.
+                .then(
+                    if (backgroundImage == null) {
+                        Modifier.ambientGlow(settings.glow, glowAnchor, settings.glowStyle)
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
+            if (backgroundImage != null) {
+                BackgroundImage(path = backgroundImage, scrimPercent = settings.backgroundScrim)
+            }
             Scaffold(
                 containerColor = Color.Transparent,
                 // `safeDrawing` rather than the Scaffold default, which is the system bars
@@ -89,7 +120,21 @@ fun App() {
                 // Only the *content* is inset. The glow is painted on the Box outside this
                 // Scaffold and still runs edge to edge, behind the bars, which is the point of
                 // drawing it at the root.
-                contentWindowInsets = WindowInsets.safeDrawing,
+                // The system bars and the cutout, but **not** the IME.
+                //
+                // `safeDrawing` includes the keyboard, which meant every screen shrank
+                // whenever one appeared anywhere in the app. On a scrolling screen that only
+                // shortens the viewport, but Now Playing is a fixed column with a weighted
+                // middle pane, so the deck concertinaed while a text field in an unrelated
+                // sheet had focus.
+                //
+                // The cutout is still here for the reason it always was: a camera notch sits
+                // inside the status bar in portrait, but in landscape it is down one side
+                // where the system-bar insets are zero.
+                //
+                // Screens that edit text in their own body now take the IME themselves — see
+                // LyricsEditorScreen. The sheets already did.
+                contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
                 topBar = {
                     // Screens that draw their own header get no app bar: Home has its nav row
                     // and headline inside the scrolling content, and Songs uses ScreenHeader.
@@ -114,7 +159,7 @@ fun App() {
                     // Not on the full player, and not in the lyrics editor: that screen owns
                     // the transport itself, and a second title-and-play-button bar under its
                     // own controls was one play button too many.
-                    if (route != Route.NowPlaying && route != Route.LyricsEditor) {
+                    if (route != Route.NowPlaying && route != Route.LyricsEditor && !modalOpen) {
                         playbackState.currentSong?.let { song ->
                             MiniPlayerBar(
                                 title = song.title,
@@ -135,6 +180,10 @@ fun App() {
                     Route.Home -> HomeScreen(
                         onOpenSongs = { route = Route.Songs },
                         onOpenPlaylists = { route = Route.Playlists },
+                        onOpenCrate = {
+                            crateOrigin = Route.Home
+                            route = Route.PlaylistDetail(it)
+                        },
                         onOpenTopSongs = { route = Route.TopSongs },
                         onOpenNowPlaying = { route = Route.NowPlaying },
                         onOpenFriends = { route = Route.Friends },
@@ -148,19 +197,30 @@ fun App() {
                         modifier = contentModifier,
                     )
                     Route.Playlists -> PlaylistsScreen(
-                        onPlaylistClick = { route = Route.PlaylistDetail(it.id) },
+                        onPlaylistClick = {
+                            crateOrigin = Route.Playlists
+                            route = Route.PlaylistDetail(it.id)
+                        },
                         modifier = contentModifier,
                     )
+                    // Padding handed over separately, like Settings: its menu sheet has to
+                    // reach the physical bottom edge rather than stopping at the mini player.
                     is Route.PlaylistDetail -> PlaylistDetailScreen(
                         playlistId = current.playlistId,
-                        onBack = { route = Route.Playlists },
-                        modifier = contentModifier,
+                        onBack = { route = crateOrigin },
+                        contentPadding = contentPadding,
+                        onModalVisibleChange = { modalOpen = it },
+                        modifier = Modifier.fillMaxSize(),
                     )
                     Route.TopSongs -> TopSongsScreen(
                         onBack = { route = Route.Home },
                         modifier = contentModifier,
                     )
-                    Route.Friends -> FriendsScreen(modifier = contentModifier)
+                    Route.Friends -> FriendsScreen(
+                        onBack = { route = Route.Home },
+                        contentPadding = contentPadding,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     // Padding handed over separately so its sheets can reach the physical
                     // bottom edge instead of stopping at the navigation bar.
                     Route.NowPlaying -> NowPlayingScreen(
@@ -174,6 +234,7 @@ fun App() {
                     Route.LyricsEditor -> LyricsEditorScreen(
                         onClose = { route = Route.NowPlaying },
                         glowLevel = settings.glow,
+                        backgroundImagePath = backgroundImage,
                         modifier = Modifier.fillMaxSize().padding(contentPadding),
                     )
                     // Given the raw size and the padding separately: its background is
@@ -181,6 +242,16 @@ fun App() {
                     Route.Settings -> SettingsScreen(
                         onBack = { route = Route.Home },
                         onOpenSongs = { route = Route.Songs },
+                        onOpenAdvancedAppearance = { route = Route.AdvancedAppearance },
+                        contentPadding = contentPadding,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    // Same full-bleed shape as Settings, and given the glow settings for the
+                    // same reason: it paints its own background over the app-root wash.
+                    Route.AdvancedAppearance -> AdvancedAppearanceScreen(
+                        onBack = { route = Route.Settings },
+                        glowLevel = settings.glow,
+                        glowStyle = settings.glowStyle,
                         contentPadding = contentPadding,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -198,10 +269,10 @@ fun App() {
 private val Route.hasOwnHeader: Boolean
     get() = when (this) {
         Route.Home, Route.Songs, Route.TopSongs, Route.NowPlaying, Route.Settings,
-        Route.LyricsEditor,
+        Route.LyricsEditor, Route.AdvancedAppearance, Route.Friends,
         -> true
         is Route.PlaylistDetail -> true
-        Route.Playlists, Route.Friends -> false
+        Route.Playlists -> false
     }
 
 private fun titleFor(route: Route): String = when (route) {
@@ -215,4 +286,5 @@ private fun titleFor(route: Route): String = when (route) {
     Route.NowPlaying -> "Now Playing"
     Route.Settings -> "Settings"
     Route.LyricsEditor -> "Edit lyrics"
+    Route.AdvancedAppearance -> "Advanced"
 }

@@ -164,10 +164,13 @@ private val LightCrateLightnesses = listOf(0.965f, 0.905f, 0.945f, 0.885f, 0.925
 private const val DarkCrateChroma = 0.018f
 private const val LightCrateChroma = 0.012f
 
-fun soundvibeDarkColors(accent: AccentChoice = AccentChoice.VIOLET): SoundvibeColorScheme {
+fun soundvibeDarkColors(accent: AccentChoice = AccentChoice.VIOLET): SoundvibeColorScheme =
+    soundvibeDarkColors(accentSpec(accent))
+
+fun soundvibeDarkColors(accent: AccentSpec): SoundvibeColorScheme {
     val ink = Color(0xFF000000)
-    val hue = accent.hue.toFloat()
-    val accentValue = accentColor(accent)
+    val hue = accent.darkHue
+    val accentValue = accent.dark
     return SoundvibeColorScheme(
     isDark = true,
     ink = ink,
@@ -202,11 +205,14 @@ fun soundvibeDarkColors(accent: AccentChoice = AccentChoice.VIOLET): SoundvibeCo
  * wholesale when a light design lands — every component reads through
  * [SoundvibeColorScheme], so nothing else has to change.
  */
-fun soundvibeLightColors(accent: AccentChoice = AccentChoice.VIOLET): SoundvibeColorScheme {
+fun soundvibeLightColors(accent: AccentChoice = AccentChoice.VIOLET): SoundvibeColorScheme =
+    soundvibeLightColors(accentSpec(accent))
+
+fun soundvibeLightColors(accent: AccentSpec): SoundvibeColorScheme {
     val ink = Color(0xFFFFFFFF)
     // Leans toward the light accent's own hue where the two differ — see lightGlowHue(). For
     // every accent but ACID this is exactly the palette hue.
-    val hue = lightGlowHue(accent)
+    val hue = accent.lightHue
     return SoundvibeColorScheme(
     isDark = false,
     ink = ink,
@@ -218,10 +224,10 @@ fun soundvibeLightColors(accent: AccentChoice = AccentChoice.VIOLET): SoundvibeC
     surfaceElevated = Color(0xFFFFFFFF),
     hairline = Color(0xFFE0E0E8),
     // Solved per hue rather than scaled down from the swatch — see lightAccent().
-    accent = lightAccentColor(accent),
+    accent = accent.light,
     accentContainer = oklch(LightAccentContainerLightness, LightAccentContainerChroma, hue),
     accentHue = hue,
-    glowChromaScale = lightGlowChromaScale(accent),
+    glowChromaScale = accent.glowChromaScale,
     textPrimary = Color(0xFF121218),
     textSecondary = Color(0xFF5B5B66),
     textMuted = Color(0xFF83838D),
@@ -255,7 +261,7 @@ val TintInk = Color(0xFF14141A)
 val TintPaper = Color(0xFFF4F4F7)
 
 /** WCAG contrast between two opaque colours. */
-private fun contrastRatio(a: Color, b: Color): Float {
+internal fun contrastRatio(a: Color, b: Color): Float {
     val first = a.luminance()
     val second = b.luminance()
     val lighter = maxOf(first, second)

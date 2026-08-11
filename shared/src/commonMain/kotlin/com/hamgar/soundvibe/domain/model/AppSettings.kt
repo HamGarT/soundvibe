@@ -10,9 +10,40 @@ package com.hamgar.soundvibe.domain.model
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val accent: AccentChoice = AccentChoice.VIOLET,
+    /**
+     * A hand-entered accent that overrides [accent] when present — see [AccentHex] for the
+     * stored form.
+     *
+     * Kept *alongside* the preset rather than replacing it, so clearing the custom colour
+     * returns to whichever swatch was last chosen instead of to the app default. The two are
+     * one setting to the user and two fields here because only the preset can be represented
+     * as a swatch in the picker.
+     */
+    val customAccentHex: String? = null,
     val displayFont: DisplayFont = DisplayFont.BRICOLAGE,
     val glow: GlowLevel = GlowLevel.SOFT,
     val glowStyle: GlowStyle = GlowStyle.SOLID,
+    /**
+     * Absolute path to a background image inside the app's own storage, or null for the
+     * plain page.
+     *
+     * A copy the app owns rather than the URI the picker handed back: a `content://` grant is
+     * revoked when the process dies or the user edits the photo, which would leave the
+     * background silently blank on the next launch.
+     *
+     * While this is set the ambient glow is not painted — a wash designed to diffuse into
+     * flat ink reads as a stain over a photograph. See `App`.
+     */
+    val backgroundImagePath: String? = null,
+    /**
+     * How far the background image is dimmed toward the page colour, as a percentage.
+     *
+     * The dial between the two things a background can be: 0 is the photograph untouched,
+     * 100 is indistinguishable from no image at all. It defaults low but not to zero —
+     * almost every photograph has a blown-out region somewhere, and a little dimming is what
+     * makes most images work on the first try rather than the fifth.
+     */
+    val backgroundScrim: Int = 30,
     /** Seconds of overlap between tracks; `0` disables it. See [CROSSFADE_RANGE]. */
     val crossfadeSeconds: Int = 0,
     val gaplessPlayback: Boolean = true,
@@ -22,6 +53,7 @@ data class AppSettings(
 ) {
     companion object {
         val CROSSFADE_RANGE = 0..12
+        val SCRIM_RANGE = 0..100
     }
 }
 

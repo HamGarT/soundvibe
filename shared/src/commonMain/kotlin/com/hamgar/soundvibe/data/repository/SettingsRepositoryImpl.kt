@@ -2,6 +2,7 @@ package com.hamgar.soundvibe.data.repository
 
 import com.hamgar.soundvibe.data.local.database.PreferenceQueries
 import com.hamgar.soundvibe.domain.model.AccentChoice
+import com.hamgar.soundvibe.domain.model.AccentHex
 import com.hamgar.soundvibe.domain.model.AppSettings
 import com.hamgar.soundvibe.domain.model.DisplayFont
 import com.hamgar.soundvibe.domain.model.GlowLevel
@@ -24,9 +25,12 @@ import kotlinx.coroutines.withContext
  * rename silently resets that preference to its default. */
 private const val KEY_THEME_MODE = "theme_mode"
 private const val KEY_ACCENT = "accent"
+private const val KEY_CUSTOM_ACCENT = "custom_accent_hex"
 private const val KEY_DISPLAY_FONT = "display_font"
 private const val KEY_GLOW = "glow"
 private const val KEY_GLOW_STYLE = "glow_style"
+private const val KEY_BACKGROUND_IMAGE = "background_image_path"
+private const val KEY_BACKGROUND_SCRIM = "background_scrim"
 private const val KEY_CROSSFADE = "crossfade_seconds"
 private const val KEY_GAPLESS = "gapless_playback"
 private const val KEY_SPIN_RECORD = "spin_record"
@@ -74,9 +78,20 @@ class SettingsRepositoryImpl(
         return AppSettings(
             themeMode = stored.enum(KEY_THEME_MODE, defaults.themeMode, ThemeMode.entries),
             accent = stored.enum(KEY_ACCENT, defaults.accent, AccentChoice.entries),
+            // Re-validated on the way out, not trusted because it was written by us: the row
+            // is plain text in a file on the device, and an unparseable one should fall back
+            // to the preset rather than reach the palette.
+            customAccentHex = stored[KEY_CUSTOM_ACCENT]?.let(AccentHex::normalize),
             displayFont = stored.enum(KEY_DISPLAY_FONT, defaults.displayFont, DisplayFont.entries),
             glow = stored.enum(KEY_GLOW, defaults.glow, GlowLevel.entries),
             glowStyle = stored.enum(KEY_GLOW_STYLE, defaults.glowStyle, GlowStyle.entries),
+            // Not checked for existence here: this runs on the main thread during startup,
+            // and a missing file already degrades to no background because the image request
+            // simply fails to load. See `App`.
+            backgroundImagePath = stored[KEY_BACKGROUND_IMAGE],
+            backgroundScrim = stored[KEY_BACKGROUND_SCRIM]?.toIntOrNull()
+                ?.coerceIn(AppSettings.SCRIM_RANGE.first, AppSettings.SCRIM_RANGE.last)
+                ?: defaults.backgroundScrim,
             crossfadeSeconds = stored[KEY_CROSSFADE]?.toIntOrNull()
                 ?.coerceIn(AppSettings.CROSSFADE_RANGE.first, AppSettings.CROSSFADE_RANGE.last)
                 ?: defaults.crossfadeSeconds,
@@ -93,9 +108,16 @@ class SettingsRepositoryImpl(
         queries.transaction {
             queries.upsert(KEY_THEME_MODE, settings.themeMode.name)
             queries.upsert(KEY_ACCENT, settings.accent.name)
+            settings.customAccentHex
+                ?.let { queries.upsert(KEY_CUSTOM_ACCENT, it) }
+                ?: queries.delete(KEY_CUSTOM_ACCENT)
             queries.upsert(KEY_DISPLAY_FONT, settings.displayFont.name)
             queries.upsert(KEY_GLOW, settings.glow.name)
             queries.upsert(KEY_GLOW_STYLE, settings.glowStyle.name)
+            settings.backgroundImagePath
+                ?.let { queries.upsert(KEY_BACKGROUND_IMAGE, it) }
+                ?: queries.delete(KEY_BACKGROUND_IMAGE)
+            queries.upsert(KEY_BACKGROUND_SCRIM, settings.backgroundScrim.toString())
             queries.upsert(KEY_CROSSFADE, settings.crossfadeSeconds.toString())
             queries.upsert(KEY_GAPLESS, settings.gaplessPlayback.toString())
             queries.upsert(KEY_SPIN_RECORD, settings.spinRecord.toString())

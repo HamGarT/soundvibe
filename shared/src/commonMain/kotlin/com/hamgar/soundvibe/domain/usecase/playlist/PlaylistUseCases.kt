@@ -12,6 +12,16 @@ class CreatePlaylistUseCase(private val repository: PlaylistRepository) {
     suspend operator fun invoke(name: String): Playlist = repository.createPlaylist(name)
 }
 
+class RenamePlaylistUseCase(private val repository: PlaylistRepository) {
+    /** Trimmed here rather than at the call site, so every entry point gets the same rule.
+     *  A blank name is dropped: the dialog disables its confirm on one, and a rename that
+     *  silently emptied a crate's name would be worse than doing nothing. */
+    suspend operator fun invoke(playlistId: String, name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isNotEmpty()) repository.renamePlaylist(playlistId, trimmed)
+    }
+}
+
 class DeletePlaylistUseCase(private val repository: PlaylistRepository) {
     suspend operator fun invoke(playlistId: String) = repository.deletePlaylist(playlistId)
 }

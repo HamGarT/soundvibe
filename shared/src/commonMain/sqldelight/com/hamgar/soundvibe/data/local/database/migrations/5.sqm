@@ -1,0 +1,21 @@
+-- Version 5 → 6: playlists move into the database.
+--
+-- Nothing to migrate. Until now PlaylistRepositoryImpl held them in a MutableStateFlow seeded
+-- from SampleContent, so no crate a user made has ever survived a restart and there is no
+-- prior state to carry across. Existing installs get the same first-run seeding as new ones.
+CREATE TABLE playlist (
+    id        TEXT PRIMARY KEY NOT NULL,
+    name      TEXT    NOT NULL,
+    coverUri  TEXT,
+    sortIndex INTEGER NOT NULL,
+    isSeeded  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE playlistSong (
+    playlistId TEXT    NOT NULL,
+    songId     TEXT    NOT NULL,
+    position   INTEGER NOT NULL,
+    FOREIGN KEY (playlistId) REFERENCES playlist(id) ON DELETE CASCADE
+);
+
+CREATE INDEX playlistSong_playlist ON playlistSong(playlistId, position);

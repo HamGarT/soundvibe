@@ -868,3 +868,84 @@ fun ShuffleGlyph(
         )
     }
 }
+
+/**
+ * A diagonal arrow pointing out of the top-right corner — "this opens".
+ *
+ * Drawn rather than reusing [ChevronRight] rotated: the shaft is what carries the meaning
+ * here. A chevron says "there is more this way" and belongs in a row; this says "leave the
+ * page", and it sits in the corner of a tile that is itself the link.
+ */
+@Composable
+fun ArrowUpRight(
+    modifier: Modifier = Modifier,
+    size: Dp = 18.dp,
+    color: Color = Color(0xFFC3C3CD),
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.11f
+        // The shaft, corner to corner.
+        drawLine(
+            color = color,
+            start = Offset(w * 0.24f, w * 0.76f),
+            end = Offset(w * 0.76f, w * 0.24f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        // The head: two arms back from the tip, not a closed triangle — at 18dp a filled head
+        // turns into a blob.
+        drawLine(
+            color = color,
+            start = Offset(w * 0.36f, w * 0.24f),
+            end = Offset(w * 0.76f, w * 0.24f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = color,
+            start = Offset(w * 0.76f, w * 0.24f),
+            end = Offset(w * 0.76f, w * 0.64f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+/** A pencil on a diagonal — "rename". */
+@Composable
+fun PencilGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    color: Color = Color(0xFFC3C3CD),
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.095f
+        // The body, tip at bottom-left and butt at top-right.
+        drawLine(
+            color = color,
+            start = Offset(w * 0.26f, w * 0.74f),
+            end = Offset(w * 0.70f, w * 0.30f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        // The ferrule: a short second stroke parallel to the body, which is what reads as a
+        // pencil rather than as a plain diagonal line at this size.
+        drawLine(
+            color = color,
+            start = Offset(w * 0.62f, w * 0.22f),
+            end = Offset(w * 0.78f, w * 0.38f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        // The line being written on.
+        drawLine(
+            color = color,
+            start = Offset(w * 0.22f, w * 0.82f),
+            end = Offset(w * 0.80f, w * 0.82f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}

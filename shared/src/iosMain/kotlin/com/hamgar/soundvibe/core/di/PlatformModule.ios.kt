@@ -5,6 +5,7 @@ import com.hamgar.soundvibe.data.mediasource.MediaFileDeleter
 import com.hamgar.soundvibe.data.mediasource.MediaFileScanner
 import com.hamgar.soundvibe.data.mediasource.MediaMetadataWriter
 import com.hamgar.soundvibe.data.player.AudioPlayer
+import com.hamgar.soundvibe.core.background.BackgroundImagePicker
 import com.hamgar.soundvibe.core.permissions.PermissionController
 import org.koin.core.module.Module
 import org.koin.dsl.module
@@ -17,4 +18,5 @@ actual val platformModule: Module = module {
     single { AudioPlayer() }
     single { PermissionController() }
     single { DatabaseDriverFactory() }
+    single { BackgroundImagePicker() }
 }

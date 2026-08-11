@@ -41,6 +41,7 @@ import kotlin.math.sqrt
 @Composable
 fun SoundvibeTheme(
     accent: AccentChoice = AccentChoice.VIOLET,
+    customAccentHex: String? = null,
     themeMode: ThemeMode = ThemeMode.DARK,
     displayFont: DisplayFont = DisplayFont.BRICOLAGE,
     content: @Composable () -> Unit,
@@ -50,8 +51,12 @@ fun SoundvibeTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
-    val colors = remember(dark, accent) {
-        if (dark) soundvibeDarkColors(accent) else soundvibeLightColors(accent)
+    // Remembered separately from the scheme: resolving a custom accent runs two binary
+    // searches (the contrast guard, and the gamut mapping inside it) whose answer does not
+    // depend on which scheme is being built.
+    val spec = remember(accent, customAccentHex) { resolveAccent(accent, customAccentHex) }
+    val colors = remember(dark, spec) {
+        if (dark) soundvibeDarkColors(spec) else soundvibeLightColors(spec)
     }
 
     CompositionLocalProvider(LocalSoundvibeColors provides colors) {

@@ -1,5 +1,7 @@
 package com.hamgar.soundvibe.feature.home.component
 
+import androidx.compose.foundation.MarqueeSpacing
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,8 +26,9 @@ import com.hamgar.soundvibe.domain.model.Song
  * into it.
  *
  * The title is held to one line. It is set at 38sp against a 24dp page margin, so a long
- * title wrapping to three lines would push the deck off the first screen entirely; the
- * artist and album line underneath carries the identifying detail if the title has to clip.
+ * title wrapping to three lines would push the deck off the first screen entirely. Rather
+ * than clip a long title, it scrolls: [basicMarquee] only animates when the text actually
+ * overflows, so short titles sit still and long ones run start-to-end on a loop.
  */
 @Composable
 fun ContinueListening(
@@ -47,8 +50,21 @@ fun ContinueListening(
             ),
             color = SoundvibeColors.TextPrimary,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 0.dp),
+            // softWrap off so the marquee measures the title at its full intrinsic width
+            // instead of letting it break or ellipsize inside the viewport.
+            softWrap = false,
+            overflow = TextOverflow.Visible,
+            modifier = Modifier
+                .fillMaxWidth()
+                .basicMarquee(
+                    iterations = Int.MAX_VALUE,
+                    initialDelayMillis = 1_500,
+                    repeatDelayMillis = 1_500,
+                    // The default gap between the tail and the repeated head is a third of
+                    // the container width, which reads as dead air at this type size.
+                    spacing = MarqueeSpacing(38.dp),
+                    velocity = 40.dp,
+                ),
         )
 
         Text(

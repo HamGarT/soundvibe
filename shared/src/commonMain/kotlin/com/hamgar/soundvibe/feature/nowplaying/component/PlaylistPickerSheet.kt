@@ -32,13 +32,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,22 +43,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.shadow.Shadow
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hamgar.soundvibe.core.designsystem.component.CheckGlyph
+import com.hamgar.soundvibe.core.designsystem.component.DialogTextField
 import com.hamgar.soundvibe.core.designsystem.component.PlusGlyph
+import com.hamgar.soundvibe.core.designsystem.component.SoundvibeDialog
 import com.hamgar.soundvibe.core.designsystem.component.placeholderArtworkColor
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.domain.model.Playlist
@@ -85,9 +78,10 @@ private val CoverSize = 46.dp
  * straight through means [checkedPlaylistIds] is always just what is stored, and the tick the
  * user sees is the truth rather than a promise.
  *
- * Naming a new playlist is a mode of this sheet rather than a second dialog: the design swaps
- * the "New playlist" row in place for a field and a CREATE button, which keeps the crates the
- * user is choosing between on screen while they name another one.
+ * Naming a new playlist opens a dialog over the sheet. It used to swap the "New playlist" row
+ * in place for a field, which kept the crate list visible — but the field sat directly above
+ * the keyboard at the bottom edge of the screen, and a dialog asking for one word belongs in
+ * the middle where it can be read.
  */
 @Composable
 fun PlaylistPickerSheet(
@@ -99,6 +93,21 @@ fun PlaylistPickerSheet(
     onCreatePlaylist: (name: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Hoisted out of the sheet's AnimatedVisibility so the dialog is a sibling of the sheet
+    // rather than a child of it — a child would be clipped by the sheet's bounds and would
+    // slide away with it. This composable stays in the tree while `visible` is false, so the
+    // dialog can outlive the sheet that opened it, which is exactly what it does.
+    var naming by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+
+    // Deliberately *not* reset when `visible` goes false: opening the dialog closes the sheet,
+    // so that would slam the dialog shut in the same frame it appeared. The draft is cleared
+    // when the dialog itself opens and closes instead.
+    fun closeNaming() {
+        naming = false
+        newName = ""
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible,
@@ -120,18 +129,6 @@ fun PlaylistPickerSheet(
             exit = slideOutVertically(tween(SheetTransitionMillis, easing = FastOutSlowInEasing)) { it },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            var naming by remember { mutableStateOf(false) }
-            var newName by remember { mutableStateOf("") }
-
-            // Reset on close, so reopening never lands in the naming mode of a previous
-            // session with a half-typed name still in the field.
-            LaunchedEffect(visible) {
-                if (!visible) {
-                    naming = false
-                    newName = ""
-                }
-            }
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -196,27 +193,48 @@ fun PlaylistPickerSheet(
                     }
                 }
 
-                if (naming) {
-                    NewPlaylistField(
-                        name = newName,
-                        onNameChange = { newName = it },
-                        onCreate = {
-                            val trimmed = newName.trim()
-                            if (trimmed.isNotEmpty()) {
-                                onCreatePlaylist(trimmed)
-                                // Straight back to the row rather than staying open for a
-                                // second name: the new crate appears in the list above
-                                // already ticked, which is the thing worth seeing next.
-                                naming = false
-                                newName = ""
-                            }
-                        },
-                    )
-                } else {
-                    NewPlaylistRow(onClick = { naming = true })
-                }
+                NewPlaylistRow(
+                    onClick = {
+                        newName = ""
+                        naming = true
+                        // The sheet goes with it. Two stacked scrims with a sheet trapped
+                        // between them reads as the app having lost track of where it is, and
+                        // the crate list underneath is not something you consult while typing
+                        // a name.
+                        onDismiss()
+                    },
+                )
             }
         }
+
+        SoundvibeDialog(
+            visible = naming,
+            title = "New playlist",
+            confirmLabel = "Create",
+            confirmEnabled = newName.isNotBlank(),
+            onConfirm = {
+                val trimmed = newName.trim()
+                if (trimmed.isNotEmpty()) {
+                    onCreatePlaylist(trimmed)
+                    closeNaming()
+                }
+            },
+            onDismiss = ::closeNaming,
+            content = {
+                DialogTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    placeholder = "Playlist name",
+                    onSubmit = {
+                        val trimmed = newName.trim()
+                        if (trimmed.isNotEmpty()) {
+                            onCreatePlaylist(trimmed)
+                            closeNaming()
+                        }
+                    },
+                )
+            },
+        )
     }
 }
 
@@ -330,69 +348,6 @@ private fun DashedSquare() {
                 style = Stroke(width = stroke, pathEffect = dash),
             )
         }
-    }
-}
-
-@Composable
-private fun NewPlaylistField(
-    name: String,
-    onNameChange: (String) -> Unit,
-    onCreate: () -> Unit,
-) {
-    val focusRequester = remember { FocusRequester() }
-
-    // The row replaced a tap target, so the keyboard should already be up by the time the
-    // field has finished appearing — otherwise the user taps "New playlist" and then has to
-    // tap the field it turned into.
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
-
-    val canCreate = name.isNotBlank()
-
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(SoundvibeColors.Overlay.copy(alpha = 0.06f))
-                .border(
-                    width = 1.dp,
-                    color = SoundvibeColors.Overlay.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(12.dp),
-                )
-                .padding(horizontal = 14.dp, vertical = 13.dp),
-        ) {
-            if (name.isEmpty()) {
-                Text(
-                    text = "Playlist name",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = SoundvibeColors.TextMuted,
-                )
-            }
-            BasicTextField(
-                value = name,
-                onValueChange = onNameChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = SoundvibeColors.TextPrimary),
-                cursorBrush = SolidColor(SoundvibeColors.Accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onCreate() }),
-                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-            )
-        }
-        Text(
-            text = "CREATE",
-            style = MaterialTheme.typography.labelMedium,
-            color = SoundvibeColors.Ink,
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(SoundvibeColors.Accent.copy(alpha = if (canCreate) 1f else 0.35f))
-                .clickable(enabled = canCreate, onClick = onCreate)
-                .padding(horizontal = 18.dp, vertical = 13.dp),
-        )
     }
 }
 

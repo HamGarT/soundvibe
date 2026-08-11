@@ -1,6 +1,7 @@
 package com.hamgar.soundvibe.feature.home.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,13 @@ import com.hamgar.soundvibe.domain.model.Playlist
 
 private const val Columns = 2
 
+/** Two rows of two. Fixed, so the section is the same height however many crates exist. */
+private const val Slots = 4
+
+/** The outlined cell's edge. Brighter than [GridRuleAlpha] so it reads as a drawn border and
+ *  not as another seam between tiles. */
+private const val OutlineAlpha = 0.20f
+
 /** Slightly taller than square — `aspect-ratio: 1 / 1.05`. */
 private const val TileAspectRatio = 1f / 1.05f
 
@@ -52,8 +60,12 @@ private val GridRule = 1.dp
  * nothing.
  *
  * The 1dp gaps are the parent's background showing through, exactly as CSS `gap` works — which
- * also means a trailing odd tile leaves its neighbouring cell showing that same faint wash,
- * rather than a hole.
+ * is also what fills the outlined last cell, since that one paints nothing of its own.
+ *
+ * Always four cells. The last is [OutlinedCrateTile] whether or not a fourth crate exists, so
+ * the section is a fixed height and the grid reads as having room in it rather than as ending
+ * wherever the library happened to run out. Anything past four is the business of the full
+ * playlists list — see `HomeUiState.visibleCrates`.
  */
 @Composable
 fun CratesGrid(
@@ -61,24 +73,28 @@ fun CratesGrid(
     onCrateClick: (Playlist) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Always four cells, whether or not there are four crates to put in them. A grid that
+    // changed shape with the library would make Home's whole layout shift as crates come and
+    // go; a fixed one just has an empty corner sometimes.
+    val cells = List(Slots) { crates.getOrNull(it) }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(SoundvibeColors.Overlay.copy(alpha = GridRuleAlpha)),
         verticalArrangement = Arrangement.spacedBy(GridRule),
     ) {
-        crates.chunked(Columns).forEachIndexed { rowIndex, rowCrates ->
+        cells.chunked(Columns).forEachIndexed { rowIndex, rowCells ->
             Row(horizontalArrangement = Arrangement.spacedBy(GridRule)) {
-                rowCrates.forEachIndexed { columnIndex, crate ->
+                rowCells.forEachIndexed { columnIndex, crate ->
+                    val slot = rowIndex * Columns + columnIndex
                     CrateTile(
                         crate = crate,
-                        isLead = rowIndex == 0 && columnIndex == 0,
-                        onClick = { onCrateClick(crate) },
+                        isLead = slot == 0,
+                        isOutlined = slot == Slots - 1,
+                        onClick = { crate?.let(onCrateClick) },
                         modifier = Modifier.weight(1f),
                     )
-                }
-                repeat(Columns - rowCrates.size) {
-                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -90,14 +106,30 @@ fun CratesGrid(
  *   rather than a hashed one so the grid opens on the accent every time — the colour is the
  *   user's choice, and burying it on whichever tile happened to hash to it would waste it.
  *   Every other tile takes a step of the page background, keyed on the playlist id.
+ * @param isOutlined the last cell, drawn as an outline over the grid's own faint rule colour
+ *   whether or not it holds a crate. It is the section's edge: filled, it reads as "and one
+ *   more"; empty, as room left rather than as content that failed to arrive. Either way it is
+ *   the lightest thing in the grid, so the accent keeps the corner opposite it.
+ * @param crate null only in an [isOutlined] cell — the grid is a fixed four and the library
+ *   need not be.
  */
 @Composable
 private fun CrateTile(
-    crate: Playlist,
+    crate: Playlist?,
     isLead: Boolean,
+    isOutlined: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (isOutlined) {
+        OutlinedCrateTile(crate = crate, onClick = onClick, modifier = modifier)
+        return
+    }
+    if (crate == null) {
+        Spacer(modifier = modifier.aspectRatio(TileAspectRatio))
+        return
+    }
+
     val tint = if (isLead) SoundvibeColors.Accent else placeholderArtworkColor(crate.id)
 
     /**
@@ -148,6 +180,58 @@ private fun CrateTile(
                 letterSpacing = (-0.78).sp,
             ),
             color = onTint,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.BottomStart),
+        )
+    }
+}
+
+/**
+ * The last cell: an outline rather than a fill.
+ *
+ * Nothing is painted inside it, so what shows is the grid's own faint rule colour from the
+ * parent — a shade lighter than the page, which is the "barely there" the design wants and
+ * costs no extra colour. The border is what makes it a cell rather than a gap.
+ *
+ * Holds a crate when there is a fourth, and is simply empty when there is not. The same
+ * treatment either way: this position is the section's edge, and it should look like one
+ * whether or not something happens to be sitting in it.
+ */
+@Composable
+private fun OutlinedCrateTile(
+    crate: Playlist?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .aspectRatio(TileAspectRatio)
+            .border(1.dp, SoundvibeColors.Overlay.copy(alpha = OutlineAlpha))
+            // Only a filled cell is a link. An empty one that swallowed taps would read as
+            // broken; one that navigated somewhere would be a control nobody asked for.
+            .then(if (crate != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        if (crate == null) return@Box
+
+        Text(
+            text = "${crate.trackCount} tracks",
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+            color = SoundvibeColors.TextMuted,
+            modifier = Modifier.align(Alignment.TopStart),
+        )
+        Text(
+            text = crate.name,
+            style = MaterialTheme.typography.displaySmall.copy(
+                fontSize = 26.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.78).sp,
+            ),
+            // The page's own text colours, not readableOn(): there is no tint here to be
+            // readable against.
+            color = SoundvibeColors.TextPrimary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.BottomStart),

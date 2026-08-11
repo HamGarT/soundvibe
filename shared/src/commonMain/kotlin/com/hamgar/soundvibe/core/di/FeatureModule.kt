@@ -11,6 +11,7 @@ import com.hamgar.soundvibe.feature.player.PlayerViewModel
 import com.hamgar.soundvibe.feature.playlists.PlaylistsViewModel
 import com.hamgar.soundvibe.feature.playlists.detail.PlaylistDetailViewModel
 import com.hamgar.soundvibe.feature.settings.SettingsViewModel
+import com.hamgar.soundvibe.feature.settings.advanced.AdvancedAppearanceViewModel
 import com.hamgar.soundvibe.feature.songs.SongsViewModel
 import com.hamgar.soundvibe.feature.topsongs.TopSongsViewModel
 import org.koin.core.module.dsl.viewModel
@@ -22,9 +23,12 @@ val featureModule = module {
     viewModel { HomeViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { SongsViewModel(get(), get(), get(), get(), get()) }
     viewModel { PlaylistsViewModel(get(), get()) }
+
     // The only view model taking a runtime argument: the crate it is showing, handed in by
     // the screen as `koinViewModel { parametersOf(playlistId) }`.
-    viewModel { params -> PlaylistDetailViewModel(params.get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { params ->
+        PlaylistDetailViewModel(params.get(), get(), get(), get(), get(), get(), get(), get())
+    }
     viewModel { TopSongsViewModel(get(), get()) }
     viewModel { FriendsViewModel(get(), get(), get(), get()) }
     viewModel {
@@ -37,4 +41,5 @@ val featureModule = module {
     viewModel { LyricsViewModel(get(), get(), get(), get()) }
     viewModel { LyricsEditorViewModel(get(), get(), get(), get(), get()) }
     viewModel { SettingsViewModel(get(), get(), get(), get(), get()) }
+    viewModel { AdvancedAppearanceViewModel(get(), get(), get()) }
 }

@@ -1,0 +1,90 @@
+-- Crates, and their contents.
+--
+-- Two tables rather than a comma-joined id list in one column: a crate's order is meaningful
+-- (reorderSongs exists), and removing one song from a packed string means reading, splitting,
+-- filtering and rewriting the whole row.
+CREATE TABLE playlist (
+    id        TEXT PRIMARY KEY NOT NULL,
+    name      TEXT    NOT NULL,
+    coverUri  TEXT,
+    -- Display order. Kept explicit rather than sorting by name or by id, so the crates stay
+    -- put as they are edited.
+    sortIndex INTEGER NOT NULL,
+    -- 1 for the three crates seeded on first run, 0 for anything the user made.
+    --
+    -- Recorded rather than inferred from the id, because Home hides seeded crates as the
+    -- user's own accumulate and needs to know which is which forever — not just while their
+    -- names happen to match the seed list. A user who renames "Late shift" still has a seeded
+    -- crate; a user who creates a crate *called* "Late shift" does not.
+    isSeeded  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE playlistSong (
+    playlistId TEXT    NOT NULL,
+    songId     TEXT    NOT NULL,
+    -- Position within the crate. Not a PRIMARY KEY with playlistId, because the same song may
+    -- legitimately appear twice in one crate.
+    position   INTEGER NOT NULL,
+    FOREIGN KEY (playlistId) REFERENCES playlist(id) ON DELETE CASCADE
+);
+
+-- Every read of a crate's contents is by playlist, in position order.
+CREATE INDEX playlistSong_playlist ON playlistSong(playlistId, position);
+
+selectPlaylists:
+SELECT id, name, coverUri, sortIndex, isSeeded
+FROM playlist
+ORDER BY sortIndex;
+
+selectSongs:
+SELECT playlistId, songId, position
+FROM playlistSong
+ORDER BY playlistId, position;
+
+countPlaylists:
+SELECT count(*) FROM playlist;
+
+insertPlaylist:
+INSERT INTO playlist(id, name, coverUri, sortIndex, isSeeded)
+VALUES (?, ?, ?, ?, ?);
+
+-- isSeeded is deliberately untouched: renaming a seeded crate does not make it the user's, it
+-- makes it a renamed seed. What stops a seed being displaced on Home is having tracks in it.
+renamePlaylist:
+UPDATE playlist
+SET name = ?
+WHERE id = ?;
+
+deletePlaylist:
+DELETE FROM playlist
+WHERE id = ?;
+
+-- The FOREIGN KEY above only cascades when the driver has foreign keys switched on, which is
+-- not the default on either platform. Deleting the rows explicitly means the contents cannot
+-- outlive their crate whatever the driver is configured to do.
+deleteSongsOf:
+DELETE FROM playlistSong
+WHERE playlistId = ?;
+
+nextSortIndex:
+SELECT coalesce(max(sortIndex), -1) + 1 FROM playlist;
+
+insertSong:
+INSERT INTO playlistSong(playlistId, songId, position)
+VALUES (?, ?, ?);
+
+-- Removes one occurrence, not every copy: a song added to a crate twice and removed once
+-- should still be in it once.
+deleteOneSong:
+DELETE FROM playlistSong
+WHERE rowid = (
+    SELECT rowid FROM playlistSong
+    WHERE playlistId = ? AND songId = ?
+    ORDER BY position DESC
+    LIMIT 1
+);
+
+nextPosition:
+SELECT coalesce(max(position), -1) + 1
+FROM playlistSong
+WHERE playlistId = ?;

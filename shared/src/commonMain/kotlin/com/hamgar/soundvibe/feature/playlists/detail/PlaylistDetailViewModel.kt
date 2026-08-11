@@ -9,6 +9,7 @@ import com.hamgar.soundvibe.domain.usecase.playback.PlayQueueUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.SetShuffleUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.DeletePlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.ObservePlaylistsUseCase
+import com.hamgar.soundvibe.domain.usecase.playlist.RenamePlaylistUseCase
 import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,17 +37,24 @@ class PlaylistDetailViewModel(
     observePlaybackState: ObservePlaybackStateUseCase,
     private val playQueue: PlayQueueUseCase,
     private val setShuffle: SetShuffleUseCase,
+    private val renamePlaylist: RenamePlaylistUseCase,
     private val deletePlaylist: DeletePlaylistUseCase,
 ) : ViewModel() {
 
     private val isMenuVisible = MutableStateFlow(false)
+    private val isRenaming = MutableStateFlow(false)
+    private val isConfirmingDelete = MutableStateFlow(false)
 
     val uiState: StateFlow<PlaylistDetailUiState> = combine(
         observePlaylists(),
         observeSongs(),
         observePlaybackState(),
-        isMenuVisible,
-    ) { playlists, songs, playback, menuVisible ->
+        // Three booleans as one flow: `combine` tops out at five arguments before it falls
+        // back to the vararg overload, which loses the typed destructuring below.
+        combine(isMenuVisible, isRenaming, isConfirmingDelete) { menu, rename, delete ->
+            Triple(menu, rename, delete)
+        },
+    ) { playlists, songs, playback, dialogs ->
         val playlist = playlists.firstOrNull { it.id == playlistId }
         // Indexed once rather than searched per id: a crate of 60 tracks over a library of a
         // few thousand is 60 lookups instead of 60 scans.
@@ -58,7 +66,9 @@ class PlaylistDetailViewModel(
             // blank row that cannot be played.
             tracks = playlist?.songIds?.mapNotNull(byId::get).orEmpty(),
             currentSongId = playback.currentSong?.id,
-            isMenuVisible = menuVisible,
+            isMenuVisible = dialogs.first,
+            isRenaming = dialogs.second,
+            isConfirmingDelete = dialogs.third,
             // Only once there is a list to be absent from — before the first emission every
             // crate would look deleted, and the screen would pop itself on open.
             isMissing = playlists.isNotEmpty() && playlist == null,
@@ -104,6 +114,34 @@ class PlaylistDetailViewModel(
 
     fun onMenuDismiss() {
         isMenuVisible.value = false
+    }
+
+    /* ── Rename ───────────────────────────────────────────────────────────── */
+
+    /** Closes the menu on the way, so the dialog is not stacked over a sheet it replaced. */
+    fun onRenameClick() {
+        isMenuVisible.value = false
+        isRenaming.value = true
+    }
+
+    fun onRenameDismiss() {
+        isRenaming.value = false
+    }
+
+    fun onRenameConfirm(name: String) {
+        isRenaming.value = false
+        viewModelScope.launch { renamePlaylist(playlistId, name) }
+    }
+
+    /* ── Delete ───────────────────────────────────────────────────────────── */
+
+    fun onDeleteClick() {
+        isMenuVisible.value = false
+        isConfirmingDelete.value = true
+    }
+
+    fun onDeleteDismiss() {
+        isConfirmingDelete.value = false
     }
 
     /**

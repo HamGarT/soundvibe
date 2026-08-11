@@ -33,6 +33,8 @@ private val PageMargin = 16.dp
 fun HomeScreen(
     onOpenSongs: () -> Unit,
     onOpenPlaylists: () -> Unit,
+    /** One crate, by id — the grid tile opens the crate it shows, not the list it came from. */
+    onOpenCrate: (String) -> Unit,
     onOpenTopSongs: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onOpenFriends: () -> Unit,
@@ -100,7 +102,7 @@ fun HomeScreen(
             )
         }
 
-        if (uiState.crates.isNotEmpty()) {
+        if (uiState.visibleCrates.isNotEmpty()) {
             item {
                 SectionHeader(
                     title = "Crates",
@@ -113,8 +115,8 @@ fun HomeScreen(
             }
             item {
                 CratesGrid(
-                    crates = uiState.crates,
-                    onCrateClick = { onOpenPlaylists() },
+                    crates = uiState.visibleCrates,
+                    onCrateClick = { onOpenCrate(it.id) },
                 )
             }
         }

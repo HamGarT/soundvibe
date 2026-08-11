@@ -1,6 +1,10 @@
 package com.hamgar.soundvibe.feature.nowplaying.lyrics
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,7 +33,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,8 +48,42 @@ import org.koin.compose.viewmodel.koinViewModel
 private val PageMargin = 32.dp
 private val LineGap = 18.dp
 
-/** Colour changes ride the design's `transition: background 400ms ease`. */
-private const val HighlightMillis = 400
+/**
+ * Colour changes ride the design's `transition: background 400ms ease`, stretched here so the
+ * fade finishes with the size spring beside it rather than well before it.
+ */
+private const val HighlightMillis = 900
+
+/**
+ * Lyric type sizes, in sp, as plain floats so the active/inactive step can be animated.
+ *
+ * The line being sung is set larger as well as accented, which is what carries the highlight
+ * when the tab is read at arm's length and the accent colour alone is too subtle to track.
+ */
+private const val LineFontSize = 17f
+private const val ActiveLineFontSize = 22f
+
+/** 24sp leading at the 17sp base, held proportional so the grown line keeps its rhythm. */
+private const val LineHeightRatio = 24f / LineFontSize
+
+/**
+ * The inactive size as a fraction of the active one.
+ *
+ * Every line is laid out at [ActiveLineFontSize] and the inactive ones are *scaled down* to
+ * this, rather than each being laid out at its own font size. Animating `fontSize` re-runs
+ * text layout on every frame, so a line near the width of the pane would rewrap from one line
+ * to two partway through the growth — a one-frame jump that no easing curve can smooth out.
+ * Scaling never re-measures, so the wrap is decided once and holds.
+ */
+private const val InactiveLineScale = LineFontSize / ActiveLineFontSize
+
+/**
+ * How far back the lines that are not being sung are faded.
+ *
+ * On top of the colour step, not instead of it — the accent already separates the active line
+ * by hue, and the fade separates it by weight, which is what survives being glanced at.
+ */
+private const val InactiveLineAlpha = 0.45f
 
 /**
  * Placeholder line shapes, as fractions of the available width.
@@ -172,15 +213,47 @@ private fun LyricLineText(
             // Dimmer again, so a line with no timing is visibly not part of the sync.
             else -> SoundvibeColors.TextMuted
         },
-        animationSpec = tween(HighlightMillis),
+        // Longer and flatter than the design's 400ms so it settles alongside the size spring;
+        // at 400ms the colour arrived first and the growth trailed after it as a second event.
+        animationSpec = tween(HighlightMillis, easing = LinearOutSlowInEasing),
         label = "lyric-line",
+    )
+    // A spring rather than a tween: `tween`'s default FastOutSlowIn leaves most of the travel
+    // in the first few frames, which at this size step reads as a snap. A critically damped
+    // spring puts the speed in the middle of the move and eases out long, so the line swells
+    // instead of popping. No bounce — overshooting the size would be a visible wobble.
+    // One 0..1 driver for both the size and the fade, rather than an animation each: derived
+    // from a single value they cannot drift apart, however the spring is retuned later.
+    val activation by animateFloatAsState(
+        targetValue = if (isActive) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessVeryLow,
+        ),
+        label = "lyric-line-activation",
     )
     Text(
         text = line.text,
-        style = MaterialTheme.typography.titleSmall.copy(fontSize = 17.sp, lineHeight = 24.sp),
+        // Always the active size; [InactiveLineScale] shrinks it back down. The slot each line
+        // occupies is therefore constant, which is also what keeps the rest of the list still
+        // while one line grows.
+        style = MaterialTheme.typography.titleSmall.copy(
+            fontSize = ActiveLineFontSize.sp,
+            lineHeight = (ActiveLineFontSize * LineHeightRatio).sp,
+        ),
         color = color,
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                val scale = lerp(InactiveLineScale, 1f, activation)
+                scaleX = scale
+                scaleY = scale
+                alpha = lerp(InactiveLineAlpha, 1f, activation)
+                // Anchored to the left edge, mid-height: scaling about the default centre
+                // would slide the line rightwards as it shrank, away from the page margin
+                // every other line is aligned to.
+                transformOrigin = TransformOrigin(0f, 0.5f)
+            }
             .then(if (line.isTimed) Modifier.clickable(onClick = onClick) else Modifier),
     )
 }

@@ -48,6 +48,7 @@ import com.hamgar.soundvibe.domain.usecase.playlist.CreatePlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.DeletePlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.ObservePlaylistsUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.RemoveSongFromPlaylistUseCase
+import com.hamgar.soundvibe.domain.usecase.playlist.RenamePlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.ReorderPlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.social.JoinListeningSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.social.LeaveListeningSessionUseCase
@@ -71,7 +72,8 @@ val appModule = module {
 
     single<MusicLibraryRepository> { MusicLibraryRepositoryImpl(get(), get(), get()) }
     single<PlaybackRepository> { PlaybackRepositoryImpl(get(), get(), get()) }
-    single<PlaylistRepository> { PlaylistRepositoryImpl() }
+    single { get<SoundvibeDatabase>().playlistQueries }
+    single<PlaylistRepository> { PlaylistRepositoryImpl(get(), get()) }
     single<ListeningStatsRepository> { ListeningStatsRepositoryImpl(get(), get()) }
     single { get<SoundvibeDatabase>().lyricLineQueries }
     single { get<SoundvibeDatabase>().lyricDocumentQueries }
@@ -107,6 +109,7 @@ val appModule = module {
 
     factory { ObservePlaylistsUseCase(get()) }
     factory { CreatePlaylistUseCase(get()) }
+    factory { RenamePlaylistUseCase(get()) }
     factory { DeletePlaylistUseCase(get()) }
     factory { AddSongToPlaylistUseCase(get()) }
     factory { RemoveSongFromPlaylistUseCase(get()) }

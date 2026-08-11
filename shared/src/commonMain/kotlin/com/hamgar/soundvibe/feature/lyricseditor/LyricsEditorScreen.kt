@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -78,27 +79,47 @@ fun LyricsEditorScreen(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     glowLevel: GlowLevel = GlowLevel.SOFT,
+    /** Non-null when the user has set a background photograph — see [hasBackgroundImage]. */
+    backgroundImagePath: String? = null,
     viewModel: LyricsEditorViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    // The image and its scrim are painted once at the app root. This screen's own gradient is
+    // opaque and full-bleed, so it would cover them completely — the same problem Settings
+    // has, and the same fix: with an image in force the page paints nothing and lets the root
+    // through. The glow goes with it, since the two are never both on.
+    val hasBackgroundImage = backgroundImagePath != null
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to SoundvibeColors.InkElevated,
-                        0.6f to lerp(SoundvibeColors.InkElevated, SoundvibeColors.Ink, 0.7f),
-                        1.0f to SoundvibeColors.Ink,
-                    ),
-                ),
-            )
-            // Its own background hides the app-root wash, so the same one is laid back over
-            // it — see SettingsScreen, which has the identical problem.
-            .ambientGlowOverlay(glowLevel),
+            .then(
+                if (hasBackgroundImage) {
+                    Modifier
+                } else {
+                    Modifier
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to SoundvibeColors.InkElevated,
+                                    0.6f to lerp(SoundvibeColors.InkElevated, SoundvibeColors.Ink, 0.7f),
+                                    1.0f to SoundvibeColors.Ink,
+                                ),
+                            ),
+                        )
+                        // Its own background hides the app-root wash, so the same one is laid
+                        // back over it — see SettingsScreen, which has the identical problem.
+                        .ambientGlowOverlay(glowLevel)
+                },
+            ),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        // This screen edits text in its own body, so it resizes for the keyboard itself. It
+        // used to get that from the Scaffold, whose insets included the IME — but that made
+        // *every* screen compress when a keyboard appeared anywhere, and Now Playing has a
+        // weighted column that visibly concertinaed. The inset now lives on the one screen
+        // that needs it. See `App`.
+        Column(modifier = Modifier.fillMaxSize().imePadding()) {
             EditorHeader(
                 mode = uiState.mode,
                 isSaved = uiState.isSaved,

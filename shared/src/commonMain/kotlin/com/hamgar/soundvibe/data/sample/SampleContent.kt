@@ -63,17 +63,7 @@ object SampleContent {
         ),
     )
 
-    val playlists: List<Playlist> = listOf(
-        crate(id = "late-shift", name = "Late shift", trackCount = 18),
-        crate(id = "soft-static", name = "Soft static", trackCount = 24),
-        crate(id = "side-a", name = "Side A of nothing", trackCount = 11),
-    )
-
-    /** [Playlist.trackCount] is derived from [Playlist.songIds], so the ids exist purely to
-     *  make the count on each crate cover read correctly. */
-    private fun crate(id: String, name: String, trackCount: Int) = Playlist(
-        id = id,
-        name = name,
-        songIds = List(trackCount) { index -> "$id-track-$index" },
-    )
+    // The three sample crates that used to live here are gone: they carried invented song ids,
+    // so every one of them opened onto "none of this crate's tracks are on this device". The
+    // real crates are seeded — empty and fillable — by PlaylistRepositoryImpl.
 }

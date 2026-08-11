@@ -16,3 +16,10 @@ FROM preference;
 upsert:
 INSERT OR REPLACE INTO preference(key, value)
 VALUES (?, ?);
+
+-- For preferences whose "unset" state is genuinely the absence of a value rather than a
+-- named constant — the custom accent, which is null until one is typed. Storing an empty
+-- string instead would leave a row that reads as a preference nobody set.
+delete:
+DELETE FROM preference
+WHERE key = ?;
