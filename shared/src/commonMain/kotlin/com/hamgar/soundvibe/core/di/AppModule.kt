@@ -13,7 +13,9 @@ import kotlinx.coroutines.SupervisorJob
 import com.hamgar.soundvibe.data.local.database.SoundvibeDatabase
 import com.hamgar.soundvibe.data.player.PlaybackSessionRecorder
 import com.hamgar.soundvibe.data.player.QueueManager
-import com.hamgar.soundvibe.data.remote.friends.FriendsRealtimeSource
+import com.hamgar.soundvibe.data.remote.friends.ActiveHostsApi
+import com.hamgar.soundvibe.data.remote.friends.FriendsApi
+import com.hamgar.soundvibe.data.repository.BroadcastRepositoryImpl
 import com.hamgar.soundvibe.data.repository.FriendsRepositoryImpl
 import com.hamgar.soundvibe.data.repository.ListeningStatsRepositoryImpl
 import com.hamgar.soundvibe.data.repository.LyricsRepositoryImpl
@@ -22,6 +24,7 @@ import com.hamgar.soundvibe.data.repository.PlaybackRepositoryImpl
 import com.hamgar.soundvibe.data.repository.PlaybackSessionRepositoryImpl
 import com.hamgar.soundvibe.data.repository.PlaylistRepositoryImpl
 import com.hamgar.soundvibe.data.repository.SettingsRepositoryImpl
+import com.hamgar.soundvibe.domain.repository.BroadcastRepository
 import com.hamgar.soundvibe.domain.repository.FriendsRepository
 import com.hamgar.soundvibe.domain.repository.ListeningStatsRepository
 import com.hamgar.soundvibe.domain.repository.LyricsRepository
@@ -65,7 +68,18 @@ import com.hamgar.soundvibe.domain.usecase.playlist.ObservePlaylistsUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.RemoveSongFromPlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.RenamePlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.ReorderPlaylistUseCase
+import com.hamgar.soundvibe.domain.usecase.social.AcceptFriendRequestUseCase
+import com.hamgar.soundvibe.domain.usecase.social.CanBroadcastUseCase
+import com.hamgar.soundvibe.domain.usecase.social.ObserveBroadcastErrorUseCase
+import com.hamgar.soundvibe.domain.usecase.social.ObserveBroadcastStateUseCase
+import com.hamgar.soundvibe.domain.usecase.social.StartBroadcastUseCase
+import com.hamgar.soundvibe.domain.usecase.social.StopBroadcastUseCase
+import com.hamgar.soundvibe.domain.usecase.social.AddFriendByHandleUseCase
 import com.hamgar.soundvibe.domain.usecase.social.JoinListeningSessionUseCase
+import com.hamgar.soundvibe.domain.usecase.social.ObservePendingRequestsUseCase
+import com.hamgar.soundvibe.domain.usecase.social.RefreshFriendsUseCase
+import com.hamgar.soundvibe.domain.usecase.social.RejectFriendRequestUseCase
+import com.hamgar.soundvibe.domain.usecase.social.RemoveFriendUseCase
 import com.hamgar.soundvibe.domain.usecase.social.LeaveListeningSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveActiveSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
@@ -98,8 +112,12 @@ val appModule = module {
     single<PlaybackSessionRepository> { PlaybackSessionRepositoryImpl(get()) }
     // Holds a collector for the life of the process, so it must not be a factory.
     single { PlaybackSessionRecorder(get(), get()) }
-    single { FriendsRealtimeSource() }
-    single<FriendsRepository> { FriendsRepositoryImpl(get()) }
+    // The access token is fetched per call rather than held: they last ~15 minutes and a
+    // friends screen stays open longer than that.
+    single { FriendsApi(get(), Server.CORE_BASE_URL, get()) }
+    single { ActiveHostsApi(get(), get()) }
+    single<FriendsRepository> { FriendsRepositoryImpl(get(), get(), get()) }
+    single<BroadcastRepository> { BroadcastRepositoryImpl(get(), get()) }
 
     // Auth is only reached for by the social features; the rest of the app works signed out.
     single { soundvibeHttpClient() }
@@ -136,7 +154,19 @@ val appModule = module {
     factory { RemoveSongFromPlaylistUseCase(get()) }
     factory { ReorderPlaylistUseCase(get()) }
 
+    factory { ObserveBroadcastStateUseCase(get()) }
+    factory { ObserveBroadcastErrorUseCase(get()) }
+    factory { StartBroadcastUseCase(get()) }
+    factory { StopBroadcastUseCase(get()) }
+    factory { CanBroadcastUseCase(get()) }
+
     factory { ObserveFriendsUseCase(get()) }
+    factory { ObservePendingRequestsUseCase(get()) }
+    factory { RefreshFriendsUseCase(get()) }
+    factory { AddFriendByHandleUseCase(get()) }
+    factory { AcceptFriendRequestUseCase(get()) }
+    factory { RejectFriendRequestUseCase(get()) }
+    factory { RemoveFriendUseCase(get()) }
     factory { ObserveActiveSessionUseCase(get()) }
     factory { JoinListeningSessionUseCase(get()) }
     factory { LeaveListeningSessionUseCase(get()) }

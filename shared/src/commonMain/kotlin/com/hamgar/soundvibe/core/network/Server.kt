@@ -16,10 +16,14 @@ import kotlinx.serialization.json.Json
  */
 object Server {
 
-    // TODO: point these at the VPS before shipping. Left as localhost so a debug build cannot
-    //  quietly talk to production, and so the emulator's 10.0.2.2 alias is the obvious edit.
-    const val CORE_BASE_URL = "http://10.0.2.2:8091"
-    private const val SIGNALING_BASE_URL = "http://10.0.2.2:8092"
+    // HTTPS, not plain HTTP: Android blocks cleartext traffic by default since API 28, so an
+    // http:// host would need a network-security exception — and a bearer token has no
+    // business crossing the network in the clear anyway.
+    //
+    // One environment for now, so debug builds talk to the same backend as everything else.
+    // Worth splitting per build type once there is a staging deployment to split towards.
+    const val CORE_BASE_URL = "https://sv-api.combiyki.lat"
+    private const val SIGNALING_BASE_URL = "https://sv-signaling.combiyki.lat"
 
     /** Where a host pushes its encoded audio. See signaling's `GET /rooms/broadcast`. */
     val broadcastUrl: String
@@ -27,6 +31,9 @@ object Server {
             "/rooms/broadcast"
 
     val joinUrl: String get() = "$SIGNALING_BASE_URL/rooms/join"
+
+    /** Friends broadcasting right now, already filtered by who is allowed to hear them. */
+    val activeUrl: String get() = "$SIGNALING_BASE_URL/rooms/active"
 }
 
 /**

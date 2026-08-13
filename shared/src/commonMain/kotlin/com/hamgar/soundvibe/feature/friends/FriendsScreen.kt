@@ -18,6 +18,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +47,7 @@ import com.hamgar.soundvibe.core.designsystem.component.VinylRecord
 import com.hamgar.soundvibe.core.designsystem.component.placeholderAvatarColor
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.domain.model.Friend
+import com.hamgar.soundvibe.domain.model.FriendRequest
 import org.koin.compose.viewmodel.koinViewModel
 
 private val PageMargin = 22.dp
@@ -86,7 +93,26 @@ fun FriendsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     Column(modifier = modifier.fillMaxSize().padding(contentPadding)) {
-        FriendsHeader(onBack = onBack, onAddFriend = onAddFriend)
+        FriendsHeader(
+            onBack = onBack,
+            onAddFriend = {
+                onAddFriend()
+                viewModel.onAddFriendClick()
+            },
+        )
+
+        if (uiState.addSheetOpen) {
+            AddFriendDialog(
+                handle = uiState.handleInput,
+                isSubmitting = uiState.isSubmitting,
+                canSubmit = uiState.canSubmitHandle,
+                message = uiState.addMessage,
+                failed = uiState.addFailed,
+                onHandleChange = viewModel::onHandleChange,
+                onSubmit = viewModel::onSubmitHandle,
+                onDismiss = viewModel::onAddSheetDismiss,
+            )
+        }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -107,6 +133,28 @@ fun FriendsScreen(
                         onLeaveClick = viewModel::onLeaveClick,
                     )
                 }
+            }
+
+            if (uiState.requests.isNotEmpty()) {
+                item {
+                    SectionLabel(
+                        "Wants to be friends",
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                }
+                items(uiState.requests, key = FriendRequest::friendshipId) { request ->
+                    FriendRequestRow(
+                        request = request,
+                        onAccept = { viewModel.onAcceptRequest(request.friendshipId) },
+                        onReject = { viewModel.onRejectRequest(request.friendshipId) },
+                    )
+                }
+            }
+
+            // Nobody yet, and nothing pending: say how to fix that rather than showing a blank
+            // page. The handle is the whole mechanism, so it is what the copy points at.
+            if (!uiState.hasAnybody && uiState.requests.isEmpty() && !uiState.isLoading) {
+                item { EmptyFriends(onAddFriend = viewModel::onAddFriendClick) }
             }
 
             if (uiState.online.isNotEmpty()) {
@@ -439,4 +487,117 @@ private fun RowDivider(alpha: Float) {
             .height(1.dp)
             .background(SoundvibeColors.Overlay.copy(alpha = alpha)),
     )
+}
+
+/**
+ * Adding someone by handle.
+ *
+ * A handle is the only way in: there is no directory to browse and no search by name, so the
+ * flow is deliberately "ask your friend what theirs is". That also means a typo is the most
+ * likely outcome, which is why the error for an unknown handle is spelled out rather than
+ * generic.
+ */
+@Composable
+private fun AddFriendDialog(
+    handle: String,
+    isSubmitting: Boolean,
+    canSubmit: Boolean,
+    message: String?,
+    failed: Boolean,
+    onHandleChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add a friend") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = handle,
+                    onValueChange = onHandleChange,
+                    label = { Text("Handle") },
+                    prefix = { Text("@") },
+                    singleLine = true,
+                    enabled = !isSubmitting,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                message?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        // Success stays in the dialog too, so sending several requests in a
+                        // row does not feel like nothing happened.
+                        color = if (failed) MaterialTheme.colorScheme.error else SoundvibeColors.TextSecondary,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onSubmit, enabled = canSubmit) {
+                Text(if (isSubmitting) "Sending…" else "Send request")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isSubmitting) { Text("Close") }
+        },
+    )
+}
+
+/** An incoming request, with the two answers it can have. */
+@Composable
+private fun FriendRequestRow(
+    request: FriendRequest,
+    onAccept: () -> Unit,
+    onReject: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = request.displayName,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = SoundvibeColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = request.handle,
+                style = MaterialTheme.typography.bodySmall,
+                color = SoundvibeColors.TextMuted,
+            )
+        }
+        TextButton(onClick = onReject) { Text("Ignore", color = SoundvibeColors.TextMuted) }
+        TextButton(onClick = onAccept) { Text("Accept", color = SoundvibeColors.Accent) }
+    }
+}
+
+/** Shown when there is nobody yet — which is everybody's first visit. */
+@Composable
+private fun EmptyFriends(onAddFriend: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 60.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = "No friends yet",
+            style = MaterialTheme.typography.titleMedium,
+            color = SoundvibeColors.TextPrimary,
+        )
+        Text(
+            text = "Ask a friend for their handle — it looks like @hamer — and add them here. " +
+                "Yours is in Settings.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = SoundvibeColors.TextSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp, start = 24.dp, end = 24.dp),
+        )
+        TextButton(onClick = onAddFriend, modifier = Modifier.padding(top = 12.dp)) {
+            Text("Add a friend", color = SoundvibeColors.Accent)
+        }
+    }
 }

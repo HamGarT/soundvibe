@@ -1,5 +1,7 @@
 package com.hamgar.soundvibe.feature.settings
 
+import com.hamgar.soundvibe.domain.model.Account
+
 import com.hamgar.soundvibe.domain.model.AppSettings
 import com.hamgar.soundvibe.domain.model.PlayBucket
 
@@ -12,6 +14,8 @@ data class SettingsUiState(
     /** Total size of every track in the library, pre-formatted. */
     val storageUsed: String = "—",
     val scanState: ScanState = ScanState.IDLE,
+    /** Null when signed out, which hides the Account section entirely. */
+    val account: Account? = null,
 ) {
     val scanLabel: String
         get() = when (scanState) {

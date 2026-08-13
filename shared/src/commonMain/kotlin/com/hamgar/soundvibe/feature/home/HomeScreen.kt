@@ -14,6 +14,7 @@ import com.hamgar.soundvibe.core.designsystem.component.SongRow
 import com.hamgar.soundvibe.feature.home.component.ContinueListening
 import com.hamgar.soundvibe.feature.home.component.CratesGrid
 import com.hamgar.soundvibe.feature.home.component.HomeTopBar
+import com.hamgar.soundvibe.feature.home.component.FriendsRow
 import com.hamgar.soundvibe.feature.home.component.ListeningNowRow
 import com.hamgar.soundvibe.feature.home.component.NowSpinningDeck
 import com.hamgar.soundvibe.feature.home.component.TopSongsRow
@@ -85,20 +86,25 @@ fun HomeScreen(
 
         // Full-bleed and rule-separated, so the two read as one pair of doors. Only the first
         // of the pair draws a top rule — see HomeSummaryRow.showTopRule.
-        if (uiState.listeningNow.isNotEmpty()) {
-            item {
+        item {
+            // The richer row when there is someone to name, the plain door otherwise. Friends
+            // must always be reachable from Home: gating the only entrance on presence — which
+            // no server reports yet — hid the whole screen.
+            if (uiState.listeningNow.isNotEmpty()) {
                 ListeningNowRow(
                     friends = uiState.listeningNow,
                     onClick = onOpenFriends,
                     showTopRule = true,
                 )
+            } else {
+                FriendsRow(onClick = onOpenFriends, showTopRule = true)
             }
         }
         item {
             TopSongsRow(
                 onClick = onOpenTopSongs,
-                // Inherits the friends row's bottom rule when there is one above it.
-                showTopRule = uiState.listeningNow.isEmpty(),
+                // Inherits the friends row's bottom rule — there is always one above it now.
+                showTopRule = false,
             )
         }
 

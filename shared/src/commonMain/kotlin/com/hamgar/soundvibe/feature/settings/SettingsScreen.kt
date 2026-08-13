@@ -251,6 +251,36 @@ fun SettingsScreen(
                     }
                 }
 
+                // Only once there is an account. SoundVibe plays local files without one, so
+                // an "Account" heading over a permanent "Sign in" row would advertise a
+                // requirement that does not exist.
+                uiState.account?.let { account ->
+                    SectionLabel("Account", modifier = Modifier.padding(top = 28.dp, bottom = 12.dp))
+
+                    FlatCard {
+                        // The handle is here because it is the thing friends need in order to
+                        // add you — "tell me your @" only works if you can find your own.
+                        SettingsRow(title = "Handle") {
+                            Text(
+                                text = account.handle,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, letterSpacing = 0.sp),
+                                color = SettingsValue,
+                            )
+                        }
+                        SettingsRow(
+                            title = "Sign out",
+                            showDivider = false,
+                            onClick = viewModel::onSignOutClick,
+                        ) {
+                            Text(
+                                text = "SIGN OUT",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accent,
+                            )
+                        }
+                    }
+                }
+
                 Text(
                     text = AppVersion,
                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),

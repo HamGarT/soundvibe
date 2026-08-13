@@ -3,6 +3,8 @@ package com.hamgar.soundvibe.core.di
 import com.hamgar.soundvibe.data.auth.SessionStorage
 import com.hamgar.soundvibe.data.auth.SessionStore
 import com.hamgar.soundvibe.data.local.database.DatabaseDriverFactory
+import com.hamgar.soundvibe.data.streaming.BroadcastController
+import com.hamgar.soundvibe.data.streaming.TuneInController
 import com.hamgar.soundvibe.data.mediasource.MediaFileDeleter
 import com.hamgar.soundvibe.data.mediasource.MediaFileScanner
 import com.hamgar.soundvibe.data.mediasource.MediaMetadataWriter
@@ -24,4 +26,7 @@ actual val platformModule: Module = module {
     // In-memory only for now, so a session does not survive relaunch here — see
     // SessionStore.ios for why that is deliberate rather than unfinished.
     single<SessionStorage> { SessionStore() }
+    // Reports unsupported, which hides the share control — see BroadcastController.ios.
+    single { BroadcastController() }
+    single { TuneInController() }
 }

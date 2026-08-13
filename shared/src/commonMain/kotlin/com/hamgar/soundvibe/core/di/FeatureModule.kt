@@ -31,17 +31,17 @@ val featureModule = module {
         PlaylistDetailViewModel(params.get(), get(), get(), get(), get(), get(), get(), get())
     }
     viewModel { TopSongsViewModel(get(), get()) }
-    viewModel { FriendsViewModel(get(), get(), get(), get()) }
+    viewModel { FriendsViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { AuthViewModel(get(), get()) }
     viewModel {
         NowPlayingViewModel(
             get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
-            get(), get(), get(), get(), get(), get(), get(),
+            get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
         )
     }
     viewModel { NowPlayingLibraryViewModel(get(), get()) }
     viewModel { LyricsViewModel(get(), get(), get(), get()) }
     viewModel { LyricsEditorViewModel(get(), get(), get(), get(), get()) }
-    viewModel { SettingsViewModel(get(), get(), get(), get(), get()) }
+    viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { AdvancedAppearanceViewModel(get(), get(), get()) }
 }

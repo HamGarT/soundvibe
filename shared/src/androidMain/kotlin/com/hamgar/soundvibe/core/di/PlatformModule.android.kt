@@ -9,6 +9,8 @@ import com.hamgar.soundvibe.data.mediasource.MediaFileDeleter
 import com.hamgar.soundvibe.data.mediasource.MediaFileScanner
 import com.hamgar.soundvibe.data.mediasource.MediaMetadataWriter
 import com.hamgar.soundvibe.data.player.AudioPlayer
+import com.hamgar.soundvibe.data.streaming.BroadcastController
+import com.hamgar.soundvibe.data.streaming.TuneInController
 import org.koin.core.module.Module
 import org.koin.dsl.module
 
@@ -19,6 +21,10 @@ actual val platformModule: Module = module {
     // Bound as the interface, not the concrete class: AuthRepositoryImpl asks for
     // SessionStorage so it can be faked in tests, and Koin resolves by declared type.
     single<SessionStorage> { SessionStore(get()) }
+    // Taps the same AudioPlayer the user listens through — friends hear the decoded file, not
+    // a microphone.
+    single { BroadcastController(get(), get()) }
+    single { TuneInController(get()) }
 
     // Built here on the application context, not handed in from MainActivity. They each need
     // an Activity for a system dialog, but only for the moment the dialog is raised, and they

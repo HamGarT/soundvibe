@@ -2,6 +2,12 @@ package com.hamgar.soundvibe.feature.nowplaying
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.hamgar.soundvibe.domain.repository.BroadcastOutcome
+import com.hamgar.soundvibe.domain.usecase.social.CanBroadcastUseCase
+import com.hamgar.soundvibe.domain.usecase.social.ObserveBroadcastErrorUseCase
+import com.hamgar.soundvibe.domain.usecase.social.ObserveBroadcastStateUseCase
+import com.hamgar.soundvibe.domain.usecase.social.StartBroadcastUseCase
+import com.hamgar.soundvibe.domain.usecase.social.StopBroadcastUseCase
 import com.hamgar.soundvibe.core.navigation.NowPlayingTab
 import com.hamgar.soundvibe.domain.model.MetadataWriteResult
 import com.hamgar.soundvibe.domain.model.Playlist
@@ -58,6 +64,11 @@ class NowPlayingViewModel(
     private val createPlaylist: CreatePlaylistUseCase,
     private val addSongToPlaylist: AddSongToPlaylistUseCase,
     private val removeSongFromPlaylist: RemoveSongFromPlaylistUseCase,
+    observeBroadcastState: ObserveBroadcastStateUseCase,
+    private val startBroadcast: StartBroadcastUseCase,
+    private val stopBroadcast: StopBroadcastUseCase,
+    canBroadcast: CanBroadcastUseCase,
+    observeBroadcastError: ObserveBroadcastErrorUseCase,
 ) : ViewModel() {
 
     private val selectedTab = MutableStateFlow(NowPlayingTab.SONG)
@@ -65,6 +76,24 @@ class NowPlayingViewModel(
     private val isMoreSheetVisible = MutableStateFlow(false)
     private val isPlaylistPickerVisible = MutableStateFlow(false)
     private val editState = MutableStateFlow(EditInfoState())
+
+    /** Why sharing could not start, if it could not. Cleared on the next attempt. */
+    private val broadcastMessage = MutableStateFlow<String?>(null)
+
+    // Constant for the life of the process: it asks the device whether it has an Opus encoder.
+    private val deviceCanBroadcast = canBroadcast()
+
+    /**
+     * The tab and the share state, folded together for the same reason [sheets] exists: the
+     * outer [combine] has typed overloads only up to five flows.
+     */
+    private val screenState = combine(
+        selectedTab,
+        observeBroadcastState(),
+        broadcastMessage,
+    ) { tab, broadcasting, message ->
+        ScreenState(tab, broadcasting, message)
+    }
 
     /**
      * Every sheet's state as one flow.
@@ -90,14 +119,17 @@ class NowPlayingViewModel(
     val uiState: StateFlow<NowPlayingUiState> = combine(
         observePlaybackState(),
         observeQueue(),
-        selectedTab,
+        screenState,
         sheets,
         observeSettings(),
-    ) { playback, queue, tab, sheet, settings ->
+    ) { playback, queue, screen, sheet, settings ->
         NowPlayingUiState(
             playback = playback,
             queue = queue,
-            selectedTab = tab,
+            selectedTab = screen.tab,
+            isBroadcasting = screen.broadcasting,
+            broadcastMessage = screen.message,
+            canBroadcast = deviceCanBroadcast,
             isQueueSheetVisible = sheet.queueVisible,
             isMoreSheetVisible = sheet.moreVisible,
             isEditInfoSheetVisible = sheet.edit.visible,
@@ -110,6 +142,12 @@ class NowPlayingViewModel(
             showUtilityRow = settings.showUtilityRow,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowPlayingUiState())
+
+    private data class ScreenState(
+        val tab: NowPlayingTab,
+        val broadcasting: Boolean,
+        val message: String?,
+    )
 
     private data class SheetState(
         val queueVisible: Boolean,
@@ -124,6 +162,47 @@ class NowPlayingViewModel(
         val saving: Boolean = false,
         val error: String? = null,
     )
+
+    /**
+     * Starts or stops sharing what is playing.
+     *
+     * Deliberately a switch the user throws rather than something that follows playback:
+     * encoding and uploading run for as long as it is on, and that is battery and mobile data
+     * spent whether or not a friend is listening.
+     */
+    private fun observeStreamErrors(observeBroadcastError: ObserveBroadcastErrorUseCase) {
+        // A stream that drops after connecting reports itself here rather than only flipping
+        // the button back to SHARE, which on its own tells the user nothing.
+        viewModelScope.launch {
+            observeBroadcastError().collect { error ->
+                if (error != null) broadcastMessage.value = error
+            }
+        }
+    }
+
+    init {
+        observeStreamErrors(observeBroadcastError)
+    }
+
+    fun onLiveClick() {
+        if (uiState.value.isBroadcasting) {
+            stopBroadcast()
+            broadcastMessage.value = null
+            return
+        }
+
+        broadcastMessage.value = null
+        viewModelScope.launch {
+            broadcastMessage.value = when (val outcome = startBroadcast()) {
+                is BroadcastOutcome.Started -> null
+                // Friends need to know whose stream it is, so this is the third place an
+                // account is required — see AuthReason.Broadcast.
+                is BroadcastOutcome.NeedsAccount -> "Sign in from Friends to share what you're playing."
+                is BroadcastOutcome.Unsupported -> "This device can't share audio."
+                is BroadcastOutcome.Failed -> outcome.message
+            }
+        }
+    }
 
     fun onTabSelected(tab: NowPlayingTab) {
         selectedTab.value = tab

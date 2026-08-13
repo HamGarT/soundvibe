@@ -3,6 +3,7 @@ package com.hamgar.soundvibe.data.streaming
 import android.media.MediaCodec
 import android.media.MediaCodecList
 import android.media.MediaFormat
+import com.hamgar.soundvibe.core.common.logDebug
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -35,30 +36,49 @@ class OpusStreamEncoder(
 
     val isRunning: Boolean get() = running.get()
 
+    /** Why the encoder refused to start, for the UI to show. Null until one fails. */
+    var failure: String? = null
+        private set
+
     /**
      * Starts encoding, and tells the tap to begin capturing.
      *
      * Safe to call when already running, in which case it does nothing — a second listener
      * tuning in must not restart the stream underneath the first.
      */
-    fun start() {
-        if (!running.compareAndSet(false, true)) return
+    /**
+     * @return false when the encoder could not be configured, leaving nothing started. The
+     *   caller turns that into a message on screen — an exception thrown out of here would
+     *   cross a coroutine boundary and disappear, which is exactly how this failure hid the
+     *   first time: the button sat on LIVE while the codec had refused the format.
+     */
+    fun start(): Boolean {
+        if (!running.compareAndSet(false, true)) return true
 
+        // Deliberately minimal. An earlier version also set KEY_PCM_ENCODING and
+        // KEY_MAX_INPUT_SIZE; the Codec2 Opus encoder rejected the format outright
+        // ("We have a failed config" from media.swcodec) and configure() failed. Input
+        // encoding is implied for an audio encoder, and the codec sizes its own buffers.
         val format = MediaFormat.createAudioFormat(
             MediaFormat.MIMETYPE_AUDIO_OPUS,
             PlayerAudioTap.OUTPUT_SAMPLE_RATE,
             PlayerAudioTap.OUTPUT_CHANNELS,
         ).apply {
             setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
-            setInteger(MediaFormat.KEY_PCM_ENCODING, android.media.AudioFormat.ENCODING_PCM_16BIT)
-            // The encoder allocates its input buffers from this, so it has to be at least one
-            // frame or every queueInputBuffer would come back short.
-            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, FRAME_BYTES)
         }
 
-        val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
-        encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        encoder.start()
+        val encoder = try {
+            MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS).also {
+                it.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                it.start()
+                logDebug(LOG, "encoder ready: ${it.name} @ ${bitrate / 1000} kbps")
+            }
+        } catch (t: Throwable) {
+            logDebug(LOG, "encoder failed: ${t::class.simpleName}: ${t.message}")
+            failure = "${t::class.simpleName}: ${t.message}"
+            running.set(false)
+            return false
+        }
         codec = encoder
 
         tap.startCapturing()
@@ -69,6 +89,7 @@ class OpusStreamEncoder(
             priority = Thread.MAX_PRIORITY
             start()
         }
+        return true
     }
 
     /**
@@ -160,6 +181,8 @@ class OpusStreamEncoder(
     }
 
     companion object {
+        private const val LOG = "[soundvibe-broadcast]"
+
         /** Matches `AudioPresets.MUSIC_HIGH_QUALITY_STEREO` on the LiveKit side. */
         const val DEFAULT_BITRATE = 128_000
 

@@ -103,6 +103,10 @@ fun NowPlayingScreen(
                 onQueueClick = viewModel::onQueueClick,
                 onMoreClick = viewModel::onMoreClick,
                 showUtilityRow = uiState.showUtilityRow,
+                onLiveClick = viewModel::onLiveClick,
+                isBroadcasting = uiState.isBroadcasting,
+                canBroadcast = uiState.canBroadcast,
+                broadcastMessage = uiState.broadcastMessage,
             )
         }
 

@@ -1,5 +1,6 @@
 package com.hamgar.soundvibe.data.streaming
 
+import com.hamgar.soundvibe.core.common.logDebug
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.webSocketSession
 import io.ktor.client.request.header
@@ -72,21 +73,30 @@ class BroadcastClient(
         pump = scope.launch {
             var failure: Throwable? = null
             try {
+                // Logged because a broadcast that never connects is otherwise indistinguishable
+                // from one nobody happened to listen to.
+                logDebug(LOG, "opening $url")
                 val session = httpClient.webSocketSession(url) {
                     header(HttpHeaders.Authorization, "Bearer $accessToken")
                 }
+                logDebug(LOG, "connected")
                 try {
                     for (frame in frames) {
                         if (!isActive) break
                         session.send(Frame.Binary(fin = true, data = frame))
                         sent++
+                        // Every ~10s at 20ms frames: enough to confirm audio is flowing
+                        // without drowning the log.
+                        if (sent % 500L == 0L) logDebug(LOG, "sent $sent frames, dropped $dropped")
                     }
                 } finally {
                     session.close()
                 }
             } catch (t: Throwable) {
                 failure = t
+                logDebug(LOG, "failed: ${t::class.simpleName}: ${t.message}")
             } finally {
+                logDebug(LOG, "closed after $sent frames (dropped $dropped)")
                 onClosed(failure)
             }
         }
@@ -110,6 +120,9 @@ class BroadcastClient(
     }
 
     companion object {
+        /** Grep for this in logcat to see whether a broadcast actually reached signaling. */
+        private const val LOG = "[soundvibe-broadcast]"
+
         /**
          * Frames held while the socket drains, at 20 ms each — about a second of audio.
          *

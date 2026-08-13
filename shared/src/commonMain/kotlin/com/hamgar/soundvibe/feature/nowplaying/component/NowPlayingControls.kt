@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hamgar.soundvibe.core.common.formatDuration
@@ -102,6 +103,9 @@ fun NowPlayingControls(
     isLiked: Boolean = false,
     onLikeToggled: () -> Unit = {},
     onLiveClick: () -> Unit = {},
+    isBroadcasting: Boolean = false,
+    canBroadcast: Boolean = false,
+    broadcastMessage: String? = null,
     onEqClick: () -> Unit = {},
     onSpeedClick: () -> Unit = {},
     onMoreClick: () -> Unit = {},
@@ -121,6 +125,9 @@ fun NowPlayingControls(
         if (showUtilityRow) {
             UtilityRow(
                 onLiveClick = onLiveClick,
+                isBroadcasting = isBroadcasting,
+                canBroadcast = canBroadcast,
+                broadcastMessage = broadcastMessage,
                 onEqClick = onEqClick,
                 onSpeedClick = onSpeedClick,
                 onMoreClick = onMoreClick,
@@ -225,24 +232,36 @@ private fun HiResChip() {
 @Composable
 private fun UtilityRow(
     onLiveClick: () -> Unit,
+    isBroadcasting: Boolean,
+    canBroadcast: Boolean,
+    broadcastMessage: String?,
     onEqClick: () -> Unit,
     onSpeedClick: () -> Unit,
     onMoreClick: () -> Unit,
 ) {
     val caption = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 1.1.sp)
 
+    Column(modifier = Modifier.fillMaxWidth()) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 30.dp, end = 30.dp, top = 26.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.clickable(onClick = onLiveClick),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            SpatialAudioGlyph(size = 23.dp, color = UtilityGrey)
-            Text("SPATIAL", style = caption, color = UtilityGrey)
+        // Sharing what you are playing. Hidden outright when the device cannot encode Opus:
+        // a control that silently does nothing is worse than one that is not there.
+        if (canBroadcast) {
+            // Lit while live, because this one costs battery and data for as long as it runs
+            // and the user needs to be able to tell at a glance that it is still on.
+            val liveColor = if (isBroadcasting) SoundvibeColors.Accent else UtilityGrey
+
+            Row(
+                modifier = Modifier.clickable(onClick = onLiveClick),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                SpatialAudioGlyph(size = 23.dp, color = liveColor)
+                Text(if (isBroadcasting) "LIVE" else "SHARE", style = caption, color = liveColor)
+            }
         }
 
         EqualizerGlyph(
@@ -270,6 +289,19 @@ private fun UtilityRow(
             color = UtilityGrey,
             modifier = Modifier.clickable(onClick = onMoreClick),
         )
+    }
+
+    // Why sharing did not start. Without this the whole failure is invisible: the button
+    // simply stays grey and the user has no idea whether they missed it or it refused.
+    broadcastMessage?.let { message ->
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = UtilityGrey,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(start = 30.dp, end = 30.dp, top = 10.dp),
+        )
+    }
     }
 }
 

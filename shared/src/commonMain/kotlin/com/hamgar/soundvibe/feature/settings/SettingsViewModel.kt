@@ -2,6 +2,9 @@ package com.hamgar.soundvibe.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.hamgar.soundvibe.domain.model.AuthState
+import com.hamgar.soundvibe.domain.usecase.auth.LogoutUseCase
+import com.hamgar.soundvibe.domain.usecase.auth.ObserveAuthStateUseCase
 import com.hamgar.soundvibe.core.common.formatStorageSize
 import com.hamgar.soundvibe.domain.model.AccentChoice
 import com.hamgar.soundvibe.domain.model.AppSettings
@@ -35,6 +38,8 @@ class SettingsViewModel(
     observeListeningStats: ObserveListeningStatsUseCase,
     private val updateSettings: UpdateSettingsUseCase,
     private val scanLibrary: ScanLibraryUseCase,
+    observeAuthState: ObserveAuthStateUseCase,
+    private val logout: LogoutUseCase,
 ) : ViewModel() {
 
     private val scanState = MutableStateFlow(ScanState.IDLE)
@@ -44,14 +49,28 @@ class SettingsViewModel(
         observeSongs().map { songs -> formatStorageSize(songs.sumOf { it.sizeBytes }) },
         observeListeningStats(StatsPeriod.WEEKLY).map { it.toPlayTime() },
         scanState,
-    ) { settings, storage, playTime, scan ->
+        // Null unless signed in, which is what hides the whole Account section. Most of the
+        // app never needs an account, so Settings must not imply otherwise.
+        observeAuthState().map { (it as? AuthState.SignedIn)?.account },
+    ) { settings, storage, playTime, scan, account ->
         SettingsUiState(
             settings = settings,
             playTime = playTime,
             storageUsed = storage,
             scanState = scan,
+            account = account,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
+
+    /**
+     * Signs out, revoking the refresh token server-side where possible.
+     *
+     * No confirmation dialog: nothing is lost by signing out — the library, playlists and
+     * stats are all local and stay put — and signing back in is two fields away.
+     */
+    fun onSignOutClick() {
+        viewModelScope.launch { logout() }
+    }
 
     /* ── Appearance ───────────────────────────────────────────────────────── */
     fun onThemeModeSelected(mode: ThemeMode) = edit { it.copy(themeMode = mode) }

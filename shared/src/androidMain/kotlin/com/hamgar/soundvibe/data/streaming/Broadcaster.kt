@@ -19,6 +19,10 @@ class Broadcaster(
 
     private var encoder: OpusStreamEncoder? = null
 
+    /** Why the last [start] failed, if it did. */
+    var failureReason: String? = null
+        private set
+
     val isBroadcasting: Boolean get() = encoder?.isRunning == true
 
     /** Whether this device can broadcast at all — see [OpusStreamEncoder.isSupported]. */
@@ -38,15 +42,23 @@ class Broadcaster(
         if (isBroadcasting) return true
         if (!isSupported()) return false
 
-        broadcastClient.start(broadcastUrl, accessToken, onClosed)
-
-        encoder = OpusStreamEncoder(tap) { frame, _ ->
+        val started = OpusStreamEncoder(tap) { frame, _ ->
             // The presentation timestamp is dropped on purpose: frames are sent in order over
             // a single socket, and signaling paces them onto the track itself. Carrying our
             // own clock would only give the two ends something to disagree about.
             broadcastClient.sendFrame(frame)
-        }.also { it.start() }
+        }
 
+        // The encoder goes first: if it cannot be configured there is nothing to send, and
+        // opening the socket would leave signaling holding a room for a stream that never
+        // arrives.
+        if (!started.start()) {
+            failureReason = started.failure
+            return false
+        }
+
+        encoder = started
+        broadcastClient.start(broadcastUrl, accessToken, onClosed)
         return true
     }
 

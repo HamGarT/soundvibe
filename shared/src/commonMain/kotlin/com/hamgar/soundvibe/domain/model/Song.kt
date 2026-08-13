@@ -26,3 +26,21 @@ data class Song(
      */
     val dateAddedEpochMs: Long = 0L,
 )
+
+/**
+ * A stand-in for whatever a friend is broadcasting.
+ *
+ * The server reports *that* someone is live, not what they are playing — carrying titles needs
+ * the presence layer that would let a host announce them. Until then a friend who is live has
+ * to have some track attached, because that is what marks them online.
+ */
+fun liveNowPlayingSong(): Song = Song(
+    id = "live",
+    uri = "",
+    title = "Live now",
+    artist = "",
+    album = "",
+    durationMs = 0,
+    format = AudioFormat.OTHER,
+    sizeBytes = 0,
+)
