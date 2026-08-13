@@ -7,7 +7,14 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.audio.SonicAudioProcessor
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import com.hamgar.soundvibe.data.streaming.PlayerAudioTap
 import com.hamgar.soundvibe.domain.model.PlaybackState
 import com.hamgar.soundvibe.domain.model.Song
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +39,16 @@ actual class AudioPlayer(context: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private val exoPlayer = ExoPlayer.Builder(context)
+    /**
+     * Copies decoded audio out for broadcasting to friends who tune in.
+     *
+     * Android-only by nature, like [mediaPlayer], so it has no place on the `expect`
+     * declaration; nothing in `commonMain` can see it. Idle — and free — until something
+     * calls [PlayerAudioTap.startCapturing].
+     */
+    val audioTap = PlayerAudioTap()
+
+    private val exoPlayer = ExoPlayer.Builder(context, streamingRenderersFactory(context, audioTap))
         // handleAudioFocus lets the system duck or pause this player for calls, alarms and
         // other apps — required for anything that keeps playing outside the foreground.
         .setAudioAttributes(
@@ -132,6 +148,46 @@ actual class AudioPlayer(context: Context) {
         }
     }
 }
+
+/**
+ * Builds the renderers with two extra audio processors spliced in ahead of the speaker.
+ *
+ * Order matters, and it is the reason this exists rather than a bare `ExoPlayer.Builder`:
+ *
+ * 1. [SonicAudioProcessor] resamples to [PlayerAudioTap.OUTPUT_SAMPLE_RATE]. Music files are
+ *    usually 44.1 kHz and WebRTC runs at 48 kHz; sending 44.1 kHz audio to a 48 kHz pipeline
+ *    plays it back sharp and fast. ExoPlayer's own Sonic sits *after* the processors handed
+ *    in here, so relying on it would leave the tap reading the original rate.
+ * 2. [TeeAudioProcessor] copies the now-48 kHz audio to [tap] and passes it through
+ *    unmodified. Being a pass-through is what keeps a fault in the tap from taking the user's
+ *    own playback down with it.
+ *
+ * The trade-off: the speaker now gets 48 kHz too, whether or not anyone is listening. On
+ * Android that is close to free — the audio HAL is typically running at 48 kHz anyway, so
+ * this usually replaces a resample rather than adding one.
+ *
+ * By this point the pipeline has already converted to 16-bit PCM, which is what Sonic
+ * requires and what the tap assumes.
+ */
+private fun streamingRenderersFactory(context: Context, tap: PlayerAudioTap): RenderersFactory =
+    object : DefaultRenderersFactory(context) {
+        override fun buildAudioSink(
+            context: Context,
+            enableFloatOutput: Boolean,
+            enableAudioTrackPlaybackParams: Boolean,
+        ): AudioSink = DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .setAudioProcessors(
+                arrayOf(
+                    SonicAudioProcessor().apply {
+                        setOutputSampleRateHz(PlayerAudioTap.OUTPUT_SAMPLE_RATE)
+                    },
+                    TeeAudioProcessor(tap),
+                ),
+            )
+            .build()
+    }
 
 /**
  * Carries the track's metadata into the player.

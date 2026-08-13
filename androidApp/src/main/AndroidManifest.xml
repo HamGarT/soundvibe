@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission
@@ -14,6 +15,21 @@
          foreground service posts. Without it playback continues but nothing appears in the
          shade, which is the visible half of the feature. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- The LiveKit SDK declares RECORD_AUDIO, CAMERA and the screen-capture foreground
+         service type in its own manifest, because the same library also does video calls and
+         screen sharing. Manifest merger would fold all three into this app, and the store
+         listing would then tell users a music player wants their microphone and camera.
+
+         None of them are used here. This app only ever *subscribes* to audio: broadcasting
+         goes out as Opus over a WebSocket precisely so the phone never has to open the mic
+         (see docs/ARCHITECTURE.md). Removing them keeps the manifest honest about what the
+         app can actually do — and makes it fail loudly at build time if that ever changes. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+    <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"
+        tools:node="remove" />
 
     <application
         android:name=".SoundvibeApplication"

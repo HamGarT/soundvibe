@@ -1,6 +1,15 @@
 package com.hamgar.soundvibe.core.di
 
+import com.hamgar.soundvibe.core.network.Server
+import com.hamgar.soundvibe.core.network.soundvibeHttpClient
 import com.hamgar.soundvibe.data.local.database.DatabaseDriverFactory
+import com.hamgar.soundvibe.data.remote.auth.AuthApi
+import com.hamgar.soundvibe.data.repository.AuthRepositoryImpl
+import com.hamgar.soundvibe.data.streaming.BroadcastClient
+import com.hamgar.soundvibe.domain.repository.AuthRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import com.hamgar.soundvibe.data.local.database.SoundvibeDatabase
 import com.hamgar.soundvibe.data.player.PlaybackSessionRecorder
 import com.hamgar.soundvibe.data.player.QueueManager
@@ -21,6 +30,12 @@ import com.hamgar.soundvibe.domain.repository.PlaybackRepository
 import com.hamgar.soundvibe.domain.repository.PlaybackSessionRepository
 import com.hamgar.soundvibe.domain.repository.PlaylistRepository
 import com.hamgar.soundvibe.domain.repository.SettingsRepository
+import com.hamgar.soundvibe.domain.usecase.auth.AccessTokenUseCase
+import com.hamgar.soundvibe.domain.usecase.auth.LoginUseCase
+import com.hamgar.soundvibe.domain.usecase.auth.LogoutUseCase
+import com.hamgar.soundvibe.domain.usecase.auth.ObserveAuthStateUseCase
+import com.hamgar.soundvibe.domain.usecase.auth.RegisterUseCase
+import com.hamgar.soundvibe.domain.usecase.auth.RestoreSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.library.DeleteSongUseCase
 import com.hamgar.soundvibe.domain.usecase.library.DeleteSongsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ObserveAlbumsUseCase
@@ -86,6 +101,12 @@ val appModule = module {
     single { FriendsRealtimeSource() }
     single<FriendsRepository> { FriendsRepositoryImpl(get()) }
 
+    // Auth is only reached for by the social features; the rest of the app works signed out.
+    single { soundvibeHttpClient() }
+    single { AuthApi(get(), Server.CORE_BASE_URL) }
+    single<AuthRepository> { AuthRepositoryImpl(get(), get()) }
+    single { BroadcastClient(get(), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
+
     factory { ObserveSongsUseCase(get()) }
     factory { ObserveAlbumsUseCase(get()) }
     factory { ScanLibraryUseCase(get()) }
@@ -127,6 +148,13 @@ val appModule = module {
     factory { GetLyricsUseCase(get()) }
     factory { SaveLyricsUseCase(get()) }
     factory { ObserveLyricsUseCase(get()) }
+
+    factory { ObserveAuthStateUseCase(get()) }
+    factory { RestoreSessionUseCase(get()) }
+    factory { LoginUseCase(get()) }
+    factory { RegisterUseCase(get()) }
+    factory { LogoutUseCase(get()) }
+    factory { AccessTokenUseCase(get()) }
 
     factory { ObserveSettingsUseCase(get()) }
     factory { UpdateSettingsUseCase(get()) }

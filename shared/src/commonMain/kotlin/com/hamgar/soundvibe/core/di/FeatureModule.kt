@@ -1,6 +1,7 @@
 package com.hamgar.soundvibe.core.di
 
 import com.hamgar.soundvibe.AppViewModel
+import com.hamgar.soundvibe.feature.auth.AuthViewModel
 import com.hamgar.soundvibe.feature.friends.FriendsViewModel
 import com.hamgar.soundvibe.feature.home.HomeViewModel
 import com.hamgar.soundvibe.feature.lyricseditor.LyricsEditorViewModel
@@ -18,7 +19,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val featureModule = module {
-    viewModel { AppViewModel(get(), get(), get(), get()) }
+    viewModel { AppViewModel(get(), get(), get(), get(), get()) }
     viewModel { PlayerViewModel(get(), get(), get()) }
     viewModel { HomeViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { SongsViewModel(get(), get(), get(), get(), get()) }
@@ -31,6 +32,7 @@ val featureModule = module {
     }
     viewModel { TopSongsViewModel(get(), get()) }
     viewModel { FriendsViewModel(get(), get(), get(), get()) }
+    viewModel { AuthViewModel(get(), get()) }
     viewModel {
         NowPlayingViewModel(
             get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),

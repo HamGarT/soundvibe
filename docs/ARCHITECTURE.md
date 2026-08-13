@@ -20,6 +20,7 @@ folders like this:
 | 7. Top songs | `feature/topsongs` | Period toggle over `ListeningStatsRepository`. |
 | 8. Friends | `feature/friends` | Real-time presence; backed by a stub `FriendsRealtimeSource` (no server yet). |
 | 9. Queue (sheet) | `feature/queue` | A modal overlay owned by `NowPlayingViewModel`'s state, not a `Route` — see §3 `core/navigation`. |
+| — Sign in / register | `feature/auth` | Not a destination anyone navigates to on purpose: it interrupts a social action and names which one (`AuthReason`). Sign-in and registration share one screen because they differ by a single field. |
 
 `Route` (`core/navigation/Route.kt`) covers destinations 1, 2, 5, 6, 7, 8 — a small
 hand-rolled back stack (`var route by remember { mutableStateOf<Route>(Route.Home) }`
@@ -119,6 +120,8 @@ soundvibe/
 │   │       │   ├── remote/friends/      # FriendsRealtimeSource — the seam a real presence backend
 │   │       │   │                        # (WebSocket/Firestore/etc.) plugs into later
 │   │       │   ├── mediasource/         # expect MediaFileScanner — enumerates on-device audio
+│   │       │   ├── streaming/           # androidMain only so far: PlayerAudioTap + PcmRingBuffer —
+│   │       │   │                        # copies decoded audio out for broadcasting (see §4)
 │   │       │   └── player/
 │   │       │       ├── AudioPlayer.kt   # expect: play/pause/seek, state Flow (single-track only)
 │   │       │       └── QueueManager.kt  # common: order/shuffle/repeat bookkeeping, no platform types
@@ -202,6 +205,98 @@ auto-advance yet — nothing calls `skipNext()` when a track ends — because `A
 doesn't expose an end-of-track event across both actuals; that's the next seam to add
 before `RepeatMode` is fully real. Android's foreground service lives in `androidApp`
 because its lifecycle is Android-specific; it would drive the same shared `AudioPlayer` actual.
+
+**Broadcasting your own playback.** `data/streaming/` holds the source of the outgoing audio
+stream for the "tune in" feature: friends hear the user's own downloaded file, decoded by the
+same ExoPlayer that feeds their speaker. Nothing is uploaded — the PCM is picked up after the
+decoder and re-encoded live.
+
+`AudioPlayer.android` builds its renderers with two processors spliced in ahead of the
+speaker: a `SonicAudioProcessor` resampling to 48 kHz (music files are usually 44.1 kHz, WebRTC
+runs at 48 kHz, and ExoPlayer's own Sonic sits *after* user processors so it is too late to
+rely on), then a `TeeAudioProcessor` feeding `PlayerAudioTap`. The tee passes audio through
+untouched, so a fault in the tap cannot break the user's own playback. `PcmRingBuffer` absorbs
+the mismatch between ExoPlayer's decode bursts and WebRTC's steady 10 ms pull — it drops the
+*oldest* audio on overflow and pads with silence on underrun, because this is a live broadcast
+rather than a download.
+
+There is deliberately **no microphone anywhere in this path**, and so no `RECORD_AUDIO`
+permission: that would read as spying in a music app, and mic capture would drag in the echo
+cancellation, noise suppression and gain control that are tuned for speech and wreck music.
+
+That constraint is also why **the phone never speaks WebRTC**. Android's LiveKit SDK can only
+publish audio through an `AudioDeviceModule`, and its `JavaAudioDeviceModule` always creates a
+`WebRtcAudioRecord` — it opens the mic, with no option to disable it. Writing one that does
+not is impossible in Kotlin, since `getNativeAudioDeviceModulePointer()` has to return a
+pointer to a C++ `webrtc::AudioDeviceModule`. So the pipeline is:
+
+```
+TeeAudioProcessor → PlayerAudioTap → OpusStreamEncoder (MediaCodec, 128 kbps)
+                                            ↓ BroadcastClient, WebSocket
+                          signaling GET /rooms/broadcast
+                                            ↓ forwarded, never re-encoded
+                                    LiveKit room → listeners
+```
+
+`Broadcaster` owns those pieces together. `BroadcastClient` is in `commonMain` — it is plain
+Ktor with no platform types, and the engine is injected — while the tap and encoder are
+Android-only. Everything is idle until `Broadcaster.start()`, so a host with no listeners
+spends no battery, data or CPU.
+
+`minSdk` is **29** because `MediaCodec` gained its Opus encoder in Android 10; the alternative
+was bundling libopus through the NDK for the sake of Android 7-9.
+
+The listening half is `TuneInSession`, an ordinary LiveKit subscriber that joins the friend's
+room with a token from signaling's `/rooms/join`. It exposes a small state machine rather than
+a boolean because *the host stopping* and *the app being broken* both sound like silence, and
+the user deserves to be told which one happened.
+
+**The LiveKit SDK declares `RECORD_AUDIO`, `CAMERA` and the screen-capture foreground service
+type in its own manifest** — it is the same library used for video calls. Manifest merger
+would fold those into this app and the store listing would announce that a music player wants
+your microphone and camera. `androidApp`'s manifest strips all three with `tools:node="remove"`.
+Verify with:
+
+```bash
+./gradlew :androidApp:processDebugMainManifest
+grep -E "RECORD_AUDIO|permission.CAMERA" \
+  androidApp/build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml
+```
+
+That should print nothing. `MODIFY_AUDIO_SETTINGS` does come in, from audioswitch's audio
+routing; it is a normal permission, so it prompts for nothing and shows no scary label.
+
+**Accounts are optional, and deferred.** The library, player and stats all work on files
+already on the phone, so the app never asks anyone to sign in at install. An account only buys
+the social half, and `AuthState` is consulted at exactly three places: opening Friends, adding
+a friend, and starting a broadcast. `AuthState.Unknown` exists so nothing is gated before
+stored credentials have been read — treating "not checked yet" as "signed out" would flash a
+login prompt at users who are signed in.
+
+`AuthGate` is how that gating is expressed: it wraps the content instead of redirecting to a
+login route. With a one-level back stack, redirecting would mean remembering where the user
+came from and where to put them afterwards; wrapping keeps the destination correct, so signing
+in simply reveals it. `Route.Friends` is wrapped today; adding a friend and broadcasting use
+the same gate with a different `AuthReason`. `RestoreSessionUseCase` runs in `AppViewModel` at
+startup, in its own coroutine ahead of the library scan — chained behind it, a full device
+would leave `AuthState` at `Unknown` for seconds.
+
+`AuthRepository` owns the session. Access tokens last ~15 minutes and are reused for 12 before
+refreshing, so ordinary use costs no extra round trips; a session restored from disk always
+refreshes first, since there is no way to know how long the app was closed. The refresh is
+behind a `Mutex` because tuning in and broadcasting can ask for a token at the same moment,
+and two concurrent refreshes would spend the same token and sign the user out for no reason.
+
+The distinction that matters: a **rejected** refresh token (expired, revoked, signed out
+elsewhere) signs the user out and wipes storage, while an **unreachable** server keeps the
+session — otherwise every subway tunnel would log people out.
+
+Storage is `SessionStorage`, an interface, with `SessionStore` as the platform implementation:
+`EncryptedSharedPreferences` behind an Android Keystore key on Android, because a 30-day
+refresh token has no business sitting in plaintext preferences. **iOS keeps it in memory
+only** — a deliberate gap documented in `SessionStore.ios`, since the social features are
+Android-only today, and falling back to `NSUserDefaults` would leak a standing credential into
+unencrypted backups.
 
 **Library scanning.** `ScanLibraryUseCase` calls `MusicLibraryRepository.scan()`, which
 asks the platform `MediaFileScanner` to enumerate files and replaces the in-memory song

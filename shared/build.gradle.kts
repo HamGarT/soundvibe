@@ -2,6 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
+    alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
@@ -58,9 +59,13 @@ kotlin {
             implementation(libs.sqldelight.driver.android)
             // Writes the tags MediaStore refuses to update — see MediaMetadataWriter.android.
             implementation(libs.jaudiotagger)
+            implementation(libs.ktor.client.okhttp)
+            implementation(libs.livekit.android)
+            implementation(libs.androidx.security.crypto)
         }
         iosMain.dependencies {
             implementation(libs.sqldelight.driver.native)
+            implementation(libs.ktor.client.darwin)
         }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
@@ -80,10 +85,24 @@ kotlin {
             implementation(libs.sqldelight.coroutines)
             implementation(libs.androidx.media3.exoplayer)
             implementation(libs.androidx.media3.common)
-
+            // The engine is supplied per platform; only the WebSocket client itself is here,
+            // so BroadcastClient stays free of platform types.
+            implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.websockets)
+            implementation(libs.ktor.client.contentNegotiation)
+            implementation(libs.ktor.serialization.kotlinxJson)
+        }
+        // Not `androidHostTest.dependencies` — the KMP Android plugin does not expose an
+        // accessor for it, so the source set is looked up by name.
+        getByName("androidHostTest").dependencies {
+            // Verifies the Koin graph resolves — see DiGraphTest.
+            implementation(libs.koin.test)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+            // Lets BroadcastClient be built in tests without standing up a real engine.
+            implementation(libs.ktor.client.mock)
+            implementation(libs.kotlinx.coroutines.test)
         }
     }
 }

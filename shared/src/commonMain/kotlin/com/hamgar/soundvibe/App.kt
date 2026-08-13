@@ -31,6 +31,8 @@ import com.hamgar.soundvibe.core.designsystem.theme.ambientGlow
 import com.hamgar.soundvibe.core.navigation.Route
 import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
 import org.koin.compose.koinInject
+import com.hamgar.soundvibe.feature.auth.AuthGate
+import com.hamgar.soundvibe.feature.auth.AuthReason
 import com.hamgar.soundvibe.feature.friends.FriendsScreen
 import com.hamgar.soundvibe.feature.home.HomeScreen
 import com.hamgar.soundvibe.feature.lyricseditor.LyricsEditorScreen
@@ -216,11 +218,19 @@ fun App() {
                         onBack = { route = Route.Home },
                         modifier = contentModifier,
                     )
-                    Route.Friends -> FriendsScreen(
-                        onBack = { route = Route.Home },
-                        contentPadding = contentPadding,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    // The one destination behind an account. Dismissing goes Home rather than
+                    // leaving the user on an empty Friends screen they cannot use.
+                    Route.Friends -> AuthGate(
+                        reason = AuthReason.SeeFriends,
+                        onDismiss = { route = Route.Home },
+                        modifier = Modifier.fillMaxSize().padding(contentPadding),
+                    ) {
+                        FriendsScreen(
+                            onBack = { route = Route.Home },
+                            contentPadding = contentPadding,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                     // Padding handed over separately so its sheets can reach the physical
                     // bottom edge instead of stopping at the navigation bar.
                     Route.NowPlaying -> NowPlayingScreen(

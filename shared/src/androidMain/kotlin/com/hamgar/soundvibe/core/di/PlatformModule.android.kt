@@ -2,6 +2,8 @@ package com.hamgar.soundvibe.core.di
 
 import com.hamgar.soundvibe.core.background.BackgroundImagePicker
 import com.hamgar.soundvibe.core.permissions.PermissionController
+import com.hamgar.soundvibe.data.auth.SessionStorage
+import com.hamgar.soundvibe.data.auth.SessionStore
 import com.hamgar.soundvibe.data.local.database.DatabaseDriverFactory
 import com.hamgar.soundvibe.data.mediasource.MediaFileDeleter
 import com.hamgar.soundvibe.data.mediasource.MediaFileScanner
@@ -14,6 +16,9 @@ actual val platformModule: Module = module {
     single { MediaFileScanner(get()) }
     single { AudioPlayer(get()) }
     single { DatabaseDriverFactory(get()) }
+    // Bound as the interface, not the concrete class: AuthRepositoryImpl asks for
+    // SessionStorage so it can be faked in tests, and Koin resolves by declared type.
+    single<SessionStorage> { SessionStore(get()) }
 
     // Built here on the application context, not handed in from MainActivity. They each need
     // an Activity for a system dialog, but only for the moment the dialog is raised, and they
