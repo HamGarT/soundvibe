@@ -35,9 +35,10 @@ val featureModule = module {
     viewModel { AuthViewModel(get(), get()) }
     viewModel {
         NowPlayingViewModel(
-            get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
-            get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
-            get(),
+            get(), get(), get(), get(), get(), get(), get(), get(),
+            get(), get(), get(), get(), get(), get(), get(), get(),
+            get(), get(), get(), get(), get(), get(), get(), get(),
+            get(), get(), get(), get(), get(), get(), get(), get(),
         )
     }
     viewModel { NowPlayingLibraryViewModel(get(), get()) }

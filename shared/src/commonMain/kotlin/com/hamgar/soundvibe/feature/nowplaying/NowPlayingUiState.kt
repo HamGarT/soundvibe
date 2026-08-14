@@ -2,6 +2,8 @@ package com.hamgar.soundvibe.feature.nowplaying
 
 import com.hamgar.soundvibe.core.navigation.NowPlayingTab
 import com.hamgar.soundvibe.domain.model.AudioFormat
+import com.hamgar.soundvibe.domain.model.Friend
+import com.hamgar.soundvibe.domain.model.ShareAudience
 import com.hamgar.soundvibe.domain.model.PlaybackState
 import com.hamgar.soundvibe.domain.model.Playlist
 import com.hamgar.soundvibe.domain.model.Queue
@@ -41,12 +43,36 @@ data class NowPlayingUiState(
      * this for itself; the server says so over the presence socket.
      */
     val listeners: List<String> = emptyList(),
+    /** Who may hear this user, as chosen in the audience sheet. */
+    val audience: ShareAudience = ShareAudience.Everyone,
+    val isAudienceSheetVisible: Boolean = false,
+    /** The friend list the audience sheet toggles, and who is currently allowed. */
+    val audienceFriends: List<Friend> = emptyList(),
+    val audienceAllowed: Set<String> = emptySet(),
     /** False when the device has no Opus encoder — the share control hides entirely. */
     val canBroadcast: Boolean = false,
     /** Why sharing could not start. Null while nothing is wrong. */
     val broadcastMessage: String? = null,
     val showUtilityRow: Boolean = true,
 ) {
+    /** What the "Who can listen" row shows without opening the sheet. */
+    val audienceLabel: String
+        get() = when (audience) {
+            ShareAudience.Everyone -> if (audienceAllowed.size < audienceFriends.size) {
+                // Naming the count matters: "Everyone" on a row where somebody is blocked
+                // would be a quiet lie, and this is the setting where that costs most.
+                "Everyone but ${audienceFriends.size - audienceAllowed.size}"
+            } else {
+                "Everyone"
+            }
+            ShareAudience.Chosen -> when (audienceAllowed.size) {
+                0 -> "No one chosen"
+                1 -> "1 person"
+                else -> "${audienceAllowed.size} people"
+            }
+            ShareAudience.NoOne -> "Only me"
+        }
+
     val isHiRes: Boolean
         get() = playback.currentSong?.format.let { it == AudioFormat.FLAC || it == AudioFormat.WAV }
 

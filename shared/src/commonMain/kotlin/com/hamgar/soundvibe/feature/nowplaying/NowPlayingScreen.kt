@@ -28,6 +28,7 @@ import com.hamgar.soundvibe.core.designsystem.component.ShareGlyph
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.navigation.NowPlayingTab
 import com.hamgar.soundvibe.feature.nowplaying.component.EditInfoSheet
+import com.hamgar.soundvibe.feature.nowplaying.component.AudienceSheet
 import com.hamgar.soundvibe.feature.nowplaying.component.MoreSheet
 import com.hamgar.soundvibe.feature.nowplaying.component.PlaylistPickerSheet
 import com.hamgar.soundvibe.feature.nowplaying.component.NowPlayingControls
@@ -132,6 +133,20 @@ fun NowPlayingScreen(
             playlistLabel = uiState.playlistLabel,
             onAddToPlaylist = viewModel::onAddToPlaylistClick,
             listenerIds = uiState.listeners,
+            audienceLabel = uiState.audienceLabel,
+            onOpenAudience = viewModel::onAudienceClick,
+        )
+
+        // After MoreSheet in the Box so it draws over it: opening this one closes that one,
+        // but the overflow sheet is still sliding out as this arrives.
+        AudienceSheet(
+            visible = uiState.isAudienceSheetVisible,
+            audience = uiState.audience,
+            friends = uiState.audienceFriends,
+            canListen = { uiState.audienceAllowed.contains(it.id) },
+            onDismiss = viewModel::onAudienceDismiss,
+            onAudienceChange = viewModel::onAudienceChange,
+            onFriendToggle = viewModel::onAudienceFriendToggle,
         )
 
         // After MoreSheet in the Box, so it draws over it — the two are never both open, but

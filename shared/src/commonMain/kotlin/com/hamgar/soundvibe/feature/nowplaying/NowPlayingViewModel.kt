@@ -6,7 +6,17 @@ import com.hamgar.soundvibe.domain.repository.BroadcastOutcome
 import com.hamgar.soundvibe.domain.usecase.social.CanBroadcastUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveBroadcastErrorUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveBroadcastStateUseCase
+import com.hamgar.soundvibe.domain.model.Friend
+import com.hamgar.soundvibe.domain.model.ShareAudience
+import com.hamgar.soundvibe.domain.usecase.social.ObserveAudienceUseCase
+import com.hamgar.soundvibe.domain.usecase.social.ObserveAudienceExceptionsUseCase
+import com.hamgar.soundvibe.domain.usecase.social.ObserveFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveListenersUseCase
+import com.hamgar.soundvibe.domain.usecase.social.RefreshAudienceUseCase
+import com.hamgar.soundvibe.domain.usecase.social.RefreshFriendsUseCase
+import com.hamgar.soundvibe.domain.usecase.social.SetAudienceUseCase
+import com.hamgar.soundvibe.domain.usecase.social.SetFriendCanListenUseCase
+import com.hamgar.soundvibe.domain.usecase.social.CanFriendListenUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveSharingUseCase
 import com.hamgar.soundvibe.domain.usecase.social.SetSharingUseCase
 import com.hamgar.soundvibe.core.navigation.NowPlayingTab
@@ -68,6 +78,14 @@ class NowPlayingViewModel(
     observeBroadcastState: ObserveBroadcastStateUseCase,
     observeSharing: ObserveSharingUseCase,
     observeListeners: ObserveListenersUseCase,
+    observeAudience: ObserveAudienceUseCase,
+    observeAudienceExceptions: ObserveAudienceExceptionsUseCase,
+    observeFriends: ObserveFriendsUseCase,
+    private val refreshAudience: RefreshAudienceUseCase,
+    private val refreshFriends: RefreshFriendsUseCase,
+    private val setAudience: SetAudienceUseCase,
+    private val setFriendCanListen: SetFriendCanListenUseCase,
+    private val canFriendListen: CanFriendListenUseCase,
     private val setSharing: SetSharingUseCase,
     canBroadcast: CanBroadcastUseCase,
     observeBroadcastError: ObserveBroadcastErrorUseCase,
@@ -99,6 +117,29 @@ class NowPlayingViewModel(
         ScreenState(tab, broadcasting, sharing, listeners, message)
     }
 
+    private val isAudienceSheetVisible = MutableStateFlow(false)
+
+    /**
+     * The audience setting plus the list it applies to.
+     *
+     * Its own group for the same reason as [sheets]: `combine` is only typed up to five flows.
+     * `exceptions` is in here purely so a toggle redraws — the allowed set is derived through
+     * [canFriendListen], which is the one place the mode and the exceptions are read together.
+     */
+    private val audienceState = combine(
+        observeAudience(),
+        observeAudienceExceptions(),
+        observeFriends(),
+        isAudienceSheetVisible,
+    ) { audience, _, friends, sheetVisible ->
+        AudienceState(
+            audience = audience,
+            friends = friends,
+            allowed = friends.filter { canFriendListen(it.id) }.map(Friend::id).toSet(),
+            sheetVisible = sheetVisible,
+        )
+    }
+
     /**
      * Every sheet's state as one flow.
      *
@@ -125,8 +166,9 @@ class NowPlayingViewModel(
         observeQueue(),
         screenState,
         sheets,
-        observeSettings(),
-    ) { playback, queue, screen, sheet, settings ->
+        combine(observeSettings(), audienceState) { settings, audience -> settings to audience },
+    ) { playback, queue, screen, sheet, settingsAndAudience ->
+        val (settings, audienceState) = settingsAndAudience
         NowPlayingUiState(
             playback = playback,
             queue = queue,
@@ -134,6 +176,10 @@ class NowPlayingViewModel(
             isBroadcasting = screen.broadcasting,
             isSharing = screen.sharing,
             listeners = screen.listeners,
+            audience = audienceState.audience,
+            isAudienceSheetVisible = audienceState.sheetVisible,
+            audienceFriends = audienceState.friends,
+            audienceAllowed = audienceState.allowed,
             broadcastMessage = screen.message,
             canBroadcast = deviceCanBroadcast,
             isQueueSheetVisible = sheet.queueVisible,
@@ -158,6 +204,13 @@ class NowPlayingViewModel(
         /** Who is tuned in, as reported by signaling. */
         val listeners: List<String>,
         val message: String?,
+    )
+
+    private data class AudienceState(
+        val audience: ShareAudience,
+        val friends: List<Friend>,
+        val allowed: Set<String>,
+        val sheetVisible: Boolean,
     )
 
     private data class SheetState(
@@ -193,6 +246,38 @@ class NowPlayingViewModel(
 
     init {
         observeStreamErrors(observeBroadcastError)
+        // The setting lives on the server, so the screen starts out showing core's default
+        // until this lands. Failing quietly is right: an audience that could not be read is
+        // not a reason to block the player, and the sheet reads it again when opened.
+        viewModelScope.launch { runCatching { refreshAudience() } }
+    }
+
+    /** Opens the audience sheet, re-reading the setting in case it changed on another device. */
+    fun onAudienceClick() {
+        isAudienceSheetVisible.value = true
+        isMoreSheetVisible.value = false
+        viewModelScope.launch {
+            runCatching { refreshAudience() }
+            // The roster too: it is only loaded by the Friends screen, so opening this from
+            // the player without having been there would show an empty picker and read as
+            // "you have no friends" rather than "these have not been fetched".
+            runCatching { refreshFriends() }
+        }
+    }
+
+    fun onAudienceDismiss() {
+        isAudienceSheetVisible.value = false
+    }
+
+    fun onAudienceChange(audience: ShareAudience) {
+        // Written through before anything moves on screen: the switch has to show what the
+        // server actually thinks, not what was asked for. Getting this backwards on a
+        // privacy control would show somebody as blocked while they could still listen.
+        viewModelScope.launch { runCatching { setAudience(audience) } }
+    }
+
+    fun onAudienceFriendToggle(friend: Friend, canListen: Boolean) {
+        viewModelScope.launch { runCatching { setFriendCanListen(friend.id, canListen) } }
     }
 
     /**

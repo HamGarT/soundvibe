@@ -17,6 +17,9 @@ import com.hamgar.soundvibe.data.player.PlaybackSessionRecorder
 import com.hamgar.soundvibe.data.player.QueueManager
 import com.hamgar.soundvibe.data.remote.friends.ActiveHostsApi
 import com.hamgar.soundvibe.data.remote.friends.ActiveHostsSocket
+import com.hamgar.soundvibe.data.remote.friends.ShareSettingsApi
+import com.hamgar.soundvibe.data.repository.ShareSettingsRepositoryImpl
+import com.hamgar.soundvibe.domain.repository.ShareSettingsRepository
 import com.hamgar.soundvibe.data.remote.friends.FriendsApi
 import com.hamgar.soundvibe.data.repository.BroadcastRepositoryImpl
 import com.hamgar.soundvibe.data.repository.FriendsRepositoryImpl
@@ -88,7 +91,13 @@ import com.hamgar.soundvibe.domain.usecase.social.ObserveActiveSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
 import com.hamgar.soundvibe.domain.usecase.settings.UpdateSettingsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveFriendsUseCase
+import com.hamgar.soundvibe.domain.usecase.social.CanFriendListenUseCase
+import com.hamgar.soundvibe.domain.usecase.social.ObserveAudienceExceptionsUseCase
+import com.hamgar.soundvibe.domain.usecase.social.ObserveAudienceUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveListenersUseCase
+import com.hamgar.soundvibe.domain.usecase.social.RefreshAudienceUseCase
+import com.hamgar.soundvibe.domain.usecase.social.SetAudienceUseCase
+import com.hamgar.soundvibe.domain.usecase.social.SetFriendCanListenUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveSharingUseCase
 import com.hamgar.soundvibe.domain.usecase.social.SetSharingUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveLiveFriendsUseCase
@@ -124,6 +133,8 @@ val appModule = module {
     single { FriendsApi(get(), Server.CORE_BASE_URL, get()) }
     single { ActiveHostsApi(get(), get()) }
     single { ActiveHostsSocket(get(), get()) }
+    single { ShareSettingsApi(get(), Server.CORE_BASE_URL, get()) }
+    single<ShareSettingsRepository> { ShareSettingsRepositoryImpl(get()) }
     single<FriendsRepository> { FriendsRepositoryImpl(get(), get(), get(), get()) }
     single<BroadcastRepository> { BroadcastRepositoryImpl(get(), get()) }
 
@@ -176,6 +187,12 @@ val appModule = module {
     factory { ObserveLiveFriendsUseCase(get()) }
     factory { ObserveSharingUseCase(get()) }
     factory { ObserveListenersUseCase(get()) }
+    factory { ObserveAudienceUseCase(get()) }
+    factory { ObserveAudienceExceptionsUseCase(get()) }
+    factory { RefreshAudienceUseCase(get()) }
+    factory { CanFriendListenUseCase(get()) }
+    factory { SetAudienceUseCase(get()) }
+    factory { SetFriendCanListenUseCase(get()) }
     factory { SetSharingUseCase(get()) }
     factory { ObservePendingRequestsUseCase(get()) }
     factory { RefreshFriendsUseCase(get()) }
