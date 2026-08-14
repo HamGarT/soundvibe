@@ -158,6 +158,7 @@ fun App() {
                                     onTogglePlayPause = playerViewModel::onTogglePlayPause,
                                     artworkUri = song.albumArtUri,
                                     onClick = { route = Route.NowPlaying },
+                                    insetBottom = route.navDestination == null,
                                 )
                             }
 
@@ -174,6 +175,7 @@ fun App() {
                                             NavDestination.SONGS -> Route.Songs
                                             NavDestination.PLAYLISTS -> Route.Playlists
                                             NavDestination.FRIENDS -> Route.Friends
+                                            NavDestination.SETTINGS -> Route.Settings
                                         }
                                     },
                                 )
@@ -196,7 +198,6 @@ fun App() {
                         onOpenTopSongs = { route = Route.TopSongs },
                         onOpenNowPlaying = { route = Route.NowPlaying },
                         onOpenFriends = { route = Route.Friends },
-                        onOpenSettings = { route = Route.Settings },
                         modifier = contentModifier,
                     )
                     Route.Songs -> SongsScreen(
@@ -258,7 +259,8 @@ fun App() {
                     // Given the raw size and the padding separately: its background is
                     // full-bleed while its content stays inside the safe area.
                     Route.Settings -> SettingsScreen(
-                        onBack = { route = Route.Home },
+                        // A tab now, reached from the bar rather than pushed over Home.
+                        onBack = null,
                         onOpenSongs = { route = Route.Songs },
                         onOpenAdvancedAppearance = { route = Route.AdvancedAppearance },
                         contentPadding = contentPadding,
@@ -297,6 +299,7 @@ private val Route.navDestination: NavDestination?
         Route.Songs -> NavDestination.SONGS
         Route.Playlists -> NavDestination.PLAYLISTS
         Route.Friends -> NavDestination.FRIENDS
+        Route.Settings -> NavDestination.SETTINGS
         else -> null
     }
 

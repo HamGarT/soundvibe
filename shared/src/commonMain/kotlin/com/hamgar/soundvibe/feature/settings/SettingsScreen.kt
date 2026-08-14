@@ -74,7 +74,7 @@ private const val AppVersion = "SOUNDVIBE · 3.0.1"
  */
 @Composable
 fun SettingsScreen(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     /**
      * Applied to the content, not to this screen's background.
@@ -301,7 +301,7 @@ fun SettingsScreen(
  * enough that the spacer does the same job without the extra layer.
  */
 @Composable
-private fun SettingsHeader(onBack: () -> Unit) {
+private fun SettingsHeader(onBack: (() -> Unit)?) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -309,7 +309,12 @@ private fun SettingsHeader(onBack: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        ChevronLeft(modifier = Modifier.clickable(onClick = onBack))
+        // No chevron on a tab; the spacer keeps the title centred where it balanced it.
+        if (onBack != null) {
+            ChevronLeft(modifier = Modifier.clickable(onClick = onBack))
+        } else {
+            Box(modifier = Modifier.size(24.dp))
+        }
         Text(
             text = "Settings",
             style = MaterialTheme.typography.titleMedium,

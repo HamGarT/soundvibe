@@ -21,7 +21,7 @@ import com.hamgar.soundvibe.domain.model.Song
  * Home's headline: the track you were last on, at display size.
  *
  * This replaced the fixed "Put something on the platter" slogan that used to sit in
- * [HomeTopBar]. The page now opens on real content — the largest type on the screen names
+ * the header that used to sit above it. The page now opens on real content — the largest type on the screen names
  * something you can actually resume, and [NowSpinningDeck] directly below is the way back
  * into it.
  *

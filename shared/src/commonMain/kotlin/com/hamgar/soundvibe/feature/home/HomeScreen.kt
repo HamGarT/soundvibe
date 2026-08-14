@@ -13,7 +13,6 @@ import com.hamgar.soundvibe.core.designsystem.component.SectionHeader
 import com.hamgar.soundvibe.core.designsystem.component.SongRow
 import com.hamgar.soundvibe.feature.home.component.ContinueListening
 import com.hamgar.soundvibe.feature.home.component.CratesGrid
-import com.hamgar.soundvibe.feature.home.component.HomeTopBar
 import com.hamgar.soundvibe.feature.home.component.FriendsRow
 import com.hamgar.soundvibe.feature.home.component.ListeningNowRow
 import com.hamgar.soundvibe.feature.home.component.NowSpinningDeck
@@ -40,25 +39,16 @@ fun HomeScreen(
     onOpenNowPlaying: () -> Unit,
     onOpenFriends: () -> Unit,
     modifier: Modifier = Modifier, // Modifier lets me customize the appearance, layout, and behavior of a composable, similar to how CSS styles HTML elements.
-    onOpenSettings: () -> Unit = {},
     // No signed-in user to show yet; the avatar is present so the layout is final.
-    onOpenProfile: () -> Unit = {},
     viewModel: HomeViewModel = koinViewModel(), // koinViewModel is used for dependency injection
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle() //collectAsStateWithLifecycle() listens to those updates and automatically recomposes the UI when the state changes.
 
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+        // Was 8dp under the header that used to sit here; now it is the top of the page.
+        contentPadding = PaddingValues(top = 18.dp, bottom = 24.dp),
     ) {
-        item {
-            HomeTopBar(
-                onOpenSettings = onOpenSettings,
-                onOpenProfile = onOpenProfile,
-                modifier = Modifier.padding(horizontal = PageMargin),
-            )
-        }
-
         // The headline and the deck are one unit: the title names the track, the deck is the
         // way back into it. Neither appears with nothing playing and nothing played — there is
         // no track to continue, and a deck with an empty platter would just be decoration.

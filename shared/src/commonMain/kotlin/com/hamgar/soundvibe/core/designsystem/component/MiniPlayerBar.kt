@@ -42,6 +42,14 @@ fun MiniPlayerBar(
     modifier: Modifier = Modifier,
     artworkUri: String? = null,
     onClick: () -> Unit = {},
+    /**
+     * Whether to hold itself clear of the gesture pill.
+     *
+     * False when a nav bar sits underneath, because that one takes the inset instead. With both
+     * taking it the bar floated a whole navigation-bar height above its neighbour, which is
+     * where the gap between them came from.
+     */
+    insetBottom: Boolean = true,
 ) {
     val shape = RoundedCornerShape(16.dp)
     Row(
@@ -51,9 +59,19 @@ fun MiniPlayerBar(
             // the bars, so a bar composable has to keep itself clear of the gesture pill or
             // navigation buttons. Horizontal too, for the cutout in landscape.
             .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                WindowInsets.safeDrawing.only(
+                    if (insetBottom) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                    else WindowInsetsSides.Horizontal,
+                ),
             )
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            // Snug against the bar below when there is one: the two read as one block, and the
+            // 10dp that separated them was measured back when this floated alone.
+            .padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = 10.dp,
+                bottom = if (insetBottom) 10.dp else 4.dp,
+            )
             .clip(shape)
             .background(SoundvibeColors.Overlay.copy(alpha = 0.07f))
             // The bar floats over the page rather than sitting on a card, and a 7% wash alone

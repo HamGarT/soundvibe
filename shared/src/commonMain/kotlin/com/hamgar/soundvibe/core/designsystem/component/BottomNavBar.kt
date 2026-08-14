@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 
 /** The destinations the bar offers, in the order they are drawn. */
-enum class NavDestination { HOME, SONGS, PLAYLISTS, FRIENDS }
+enum class NavDestination { HOME, SONGS, PLAYLISTS, FRIENDS, SETTINGS }
 
 private val BarHeight = 58.dp
 
@@ -48,9 +48,10 @@ private val BarHeight = 58.dp
  * persists turns those into siblings you can reach from anywhere, which is what they always
  * were.
  *
- * Four destinations, not five. The other two places Home used to link to are still one tap
- * away from its own content — Top songs and Friends each have a section there — and a bar
- * wide enough for everything stops reading as a set of primary places.
+ * Five destinations. Settings joined them when Home's header was emptied out: the gear used
+ * to be a circle up there, and with nothing left at the top it needed somewhere to live that
+ * was reachable from everywhere. Top songs keeps its way in through Home's own section for it,
+ * which is a better door anyway — it shows the ranking rather than just naming it.
  *
  * Drawn rather than taken from `NavigationBar`: Material's sits on a filled surface of its own
  * and this one has to stay transparent, because the ambient glow behind the whole app is
@@ -102,17 +103,23 @@ private fun NavItem(
     Column(
         modifier = Modifier
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            // Tighter than it was: with five across, 14dp a side overflowed a narrow phone.
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        NavGlyph(destination = destination, color = color, selected = selected)
+        if (destination == NavDestination.SETTINGS) {
+            SettingsGlyph(size = 22.dp, color = color)
+        } else {
+            NavGlyph(destination = destination, color = color, selected = selected)
+        }
         Text(
             text = when (destination) {
                 NavDestination.HOME -> "Home"
                 NavDestination.SONGS -> "Songs"
                 NavDestination.PLAYLISTS -> "Crates"
                 NavDestination.FRIENDS -> "Friends"
+                NavDestination.SETTINGS -> "Settings"
             },
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.2.sp),
             color = color,
@@ -139,6 +146,10 @@ private fun NavGlyph(destination: NavDestination, color: Color, selected: Boolea
             NavDestination.SONGS -> drawNote(color, stroke, selected)
             NavDestination.PLAYLISTS -> drawCrate(color, stroke, selected)
             NavDestination.FRIENDS -> drawPeople(color, stroke, selected)
+            // The gear is the one taken from the shared set rather than drawn here: it already
+            // existed for the header this bar replaced, and redrawing it would leave two gears
+            // in the app that could drift apart.
+            NavDestination.SETTINGS -> Unit
         }
     }
 }
