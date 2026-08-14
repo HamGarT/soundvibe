@@ -40,6 +40,15 @@ object Server {
      */
     val presenceUrl: String get() = "$signalingWebSocketBase/rooms/presence"
 
+    /**
+     * Where a listener receives who is active, pushed as it changes. See `GET /rooms/subscribe`.
+     *
+     * The other half of [presenceUrl]: hosts announce there, listeners are told here. Both
+     * directions are permission-filtered server-side, so this carries the same content as
+     * [activeUrl] without the client having to ask for it.
+     */
+    val subscribeUrl: String get() = "$signalingWebSocketBase/rooms/subscribe"
+
     val joinUrl: String get() = "$SIGNALING_BASE_URL/rooms/join"
 
     /** Friends listening right now, already filtered by who is allowed to hear them. */

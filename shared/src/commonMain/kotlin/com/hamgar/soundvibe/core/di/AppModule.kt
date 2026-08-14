@@ -16,6 +16,7 @@ import com.hamgar.soundvibe.data.local.database.SoundvibeDatabase
 import com.hamgar.soundvibe.data.player.PlaybackSessionRecorder
 import com.hamgar.soundvibe.data.player.QueueManager
 import com.hamgar.soundvibe.data.remote.friends.ActiveHostsApi
+import com.hamgar.soundvibe.data.remote.friends.ActiveHostsSocket
 import com.hamgar.soundvibe.data.remote.friends.FriendsApi
 import com.hamgar.soundvibe.data.repository.BroadcastRepositoryImpl
 import com.hamgar.soundvibe.data.repository.FriendsRepositoryImpl
@@ -87,6 +88,7 @@ import com.hamgar.soundvibe.domain.usecase.social.ObserveActiveSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
 import com.hamgar.soundvibe.domain.usecase.settings.UpdateSettingsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveFriendsUseCase
+import com.hamgar.soundvibe.domain.usecase.social.ObserveLiveFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveListeningStatsUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveRecentlyPlayedUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.RecordPlayUseCase
@@ -118,7 +120,8 @@ val appModule = module {
     // friends screen stays open longer than that.
     single { FriendsApi(get(), Server.CORE_BASE_URL, get()) }
     single { ActiveHostsApi(get(), get()) }
-    single<FriendsRepository> { FriendsRepositoryImpl(get(), get(), get()) }
+    single { ActiveHostsSocket(get(), get()) }
+    single<FriendsRepository> { FriendsRepositoryImpl(get(), get(), get(), get()) }
     single<BroadcastRepository> { BroadcastRepositoryImpl(get(), get()) }
 
     // Auth is only reached for by the social features; the rest of the app works signed out.
@@ -167,6 +170,7 @@ val appModule = module {
     factory { CanBroadcastUseCase(get()) }
 
     factory { ObserveFriendsUseCase(get()) }
+    factory { ObserveLiveFriendsUseCase(get()) }
     factory { ObservePendingRequestsUseCase(get()) }
     factory { RefreshFriendsUseCase(get()) }
     factory { AddFriendByHandleUseCase(get()) }

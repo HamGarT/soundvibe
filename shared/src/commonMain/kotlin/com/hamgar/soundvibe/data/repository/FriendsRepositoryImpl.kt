@@ -2,6 +2,8 @@ package com.hamgar.soundvibe.data.repository
 
 import com.hamgar.soundvibe.data.remote.friends.ActiveHostDto
 import com.hamgar.soundvibe.data.remote.friends.ActiveHostsApi
+import com.hamgar.soundvibe.data.remote.friends.ActiveHostsSocket
+import com.hamgar.soundvibe.data.remote.friends.FriendDto
 import com.hamgar.soundvibe.data.remote.friends.FriendsApi
 import com.hamgar.soundvibe.data.streaming.TuneInController
 import com.hamgar.soundvibe.domain.model.AudioFormat
@@ -10,27 +12,37 @@ import com.hamgar.soundvibe.domain.model.FriendRequest
 import com.hamgar.soundvibe.domain.model.ListeningSession
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.repository.FriendsRepository
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
 /**
- * Friendships from soundvibe-core, crossed with who is broadcasting right now from signaling.
+ * Friendships from soundvibe-core, crossed with who is listening right now from signaling.
  *
  * The two come from different services on purpose: core owns identity and permissions, while
- * only signaling knows who currently holds a live socket. `GET /rooms/active` already filters
- * by permission, so a friend who excluded this user simply never appears as live — the same
- * gate that guards their audio also guards the fact that they are listening at all.
- *
- * There is still no *track* metadata: the server knows somebody is broadcasting, not what they
- * are playing. So a live friend shows as online with no title yet.
+ * only signaling holds the sockets that say who is listening and to what. Both the polled
+ * endpoint and the pushed socket filter by permission server-side, so a friend who excluded
+ * this user simply never appears as active — the same gate that guards their audio also guards
+ * the fact that they are listening at all.
  */
 class FriendsRepositoryImpl(
     private val api: FriendsApi,
     private val activeHosts: ActiveHostsApi,
+    private val activeHostsSocket: ActiveHostsSocket,
     private val tuneIn: TuneInController,
 ) : FriendsRepository {
+
+    /**
+     * The roster as core last described it, before presence is layered on.
+     *
+     * Kept so a push can re-mark the friend list without another round trip to core: who is
+     * listening changes every few minutes, who your friends are changes almost never, and
+     * re-fetching friendships on every push would put that traffic on core for nothing.
+     */
+    private var roster: List<FriendDto> = emptyList()
 
     private val _friends = MutableStateFlow<List<Friend>>(emptyList())
     override val friends: StateFlow<List<Friend>> = _friends.asStateFlow()
@@ -41,6 +53,13 @@ class FriendsRepositoryImpl(
     private val _activeSession = MutableStateFlow<ListeningSession?>(null)
     override val activeSession: StateFlow<ListeningSession?> = _activeSession.asStateFlow()
 
+    override fun liveUpdates(): Flow<Unit> = activeHostsSocket.updates().map { hosts ->
+        // The push carries presence only. Crossing it with the roster core last gave us is what
+        // turns it into rows on screen, and it is why `roster` is kept: the alternative is a
+        // friendships round trip per push.
+        applyActiveHosts(hosts.associateBy { it.hostId })
+    }
+
     override suspend fun refresh() {
         // Who is live, so the roster can be marked up as it is built. A failure here leaves
         // everyone looking offline rather than failing the whole refresh: the friend list is
@@ -48,19 +67,8 @@ class FriendsRepositoryImpl(
         val live = runCatching { activeHosts.activeHosts().associateBy { it.hostId } }
             .getOrDefault(emptyMap())
 
-        _friends.value = api.listFriends().map { dto ->
-            Friend(
-                id = dto.userId,
-                // Falls back to the handle so a row is never blank: display_name is optional
-                // on the server and plenty of accounts will never set one.
-                displayName = dto.displayName?.takeIf { it.isNotBlank() } ?: dto.username,
-                avatarUrl = dto.avatarUrl,
-                username = dto.username,
-                friendshipId = dto.friendshipId,
-                nowPlaying = live[dto.userId]?.toNowPlaying(),
-            )
-        }
-        syncActiveSession()
+        roster = api.listFriends()
+        applyActiveHosts(live)
         _requests.value = api.pendingRequests().map { dto ->
             FriendRequest(
                 friendshipId = dto.friendshipId,
@@ -114,6 +122,28 @@ class FriendsRepositoryImpl(
     override suspend fun leaveSession() {
         tuneIn.stop()
         _activeSession.value = null
+    }
+
+    /**
+     * Rebuilds the friend list from the cached roster plus whoever is currently listening.
+     *
+     * The single place presence lands, whether it arrived by poll or by push, so the two paths
+     * cannot drift into showing different things.
+     */
+    private fun applyActiveHosts(live: Map<String, ActiveHostDto>) {
+        _friends.value = roster.map { dto ->
+            Friend(
+                id = dto.userId,
+                // Falls back to the handle so a row is never blank: display_name is optional
+                // on the server and plenty of accounts will never set one.
+                displayName = dto.displayName?.takeIf { it.isNotBlank() } ?: dto.username,
+                avatarUrl = dto.avatarUrl,
+                username = dto.username,
+                friendshipId = dto.friendshipId,
+                nowPlaying = live[dto.userId]?.toNowPlaying(),
+            )
+        }
+        syncActiveSession()
     }
 
     /**

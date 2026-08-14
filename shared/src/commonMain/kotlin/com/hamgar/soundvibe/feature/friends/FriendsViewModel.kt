@@ -11,6 +11,7 @@ import com.hamgar.soundvibe.domain.usecase.social.JoinListeningSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.social.LeaveListeningSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveActiveSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveFriendsUseCase
+import com.hamgar.soundvibe.domain.usecase.social.ObserveLiveFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObservePendingRequestsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.RefreshFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.RejectFriendRequestUseCase
@@ -19,8 +20,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -28,14 +32,16 @@ import kotlinx.coroutines.launch
 /**
  * How often the roster is re-read while the friends screen is open.
  *
- * Matches the interval a host announces itself on, so polling faster would mostly re-fetch an
- * answer that had not changed — and each poll costs signaling a permission check per active
- * friend against core.
+ * A fallback, not the main path: signaling pushes changes as they happen, so this only has to
+ * catch the case where the socket is down and reconnecting. Slow on purpose — every poll costs
+ * signaling a permission check per active friend against core, and the push already covers the
+ * cases a user would notice.
  */
-private const val PRESENCE_POLL_MS = 15_000L
+private const val PRESENCE_POLL_MS = 60_000L
 
 class FriendsViewModel(
     observeFriends: ObserveFriendsUseCase,
+    observeLiveFriends: ObserveLiveFriendsUseCase,
     observeActiveSession: ObserveActiveSessionUseCase,
     observePendingRequests: ObservePendingRequestsUseCase,
     private val refreshFriends: RefreshFriendsUseCase,
@@ -50,21 +56,34 @@ class FriendsViewModel(
     private val local = MutableStateFlow(FriendsUiState())
 
     /**
-     * Re-reads who is listening, on a timer, for as long as the screen is on show.
+     * Keeps the roster current while the screen is on show.
      *
      * Presence changes on someone else's phone, so nothing local can announce it: without this
      * the roster was whatever it happened to be when the screen was first constructed, and
      * since the ViewModel outlives navigation, only killing the app refreshed it.
      *
-     * Polling rather than a push socket. Signaling would have to fan every change out to each
-     * friend *and* re-check permissions per recipient before doing it, and the answer here is
-     * already coarse — a host announces every [PRESENCE_POLL_MS] anyway, and stale entries
-     * expire server-side on their own. A socket would carry the same news no sooner.
+     * Two mechanisms, and the slow one exists because the fast one can be down:
      *
-     * It lives inside the combine so the sharing policy below governs it too: ticking stops a
-     * few seconds after the last subscriber leaves, and nothing polls while the user is
-     * elsewhere in the app.
+     * - [liveFriends] is a socket signaling pushes to as things change. It is what makes a
+     *   friend appear or vanish within a second or so of it actually happening.
+     * - [presencePolls] re-reads everything once a minute regardless. It covers the socket
+     *   being disconnected or mid-reconnect, and it is slow precisely because it is not the
+     *   path that has to feel quick.
+     *
+     * Both live inside the combine so the sharing policy below governs them: the socket closes
+     * and the timer stops a few seconds after the last subscriber leaves, and neither runs
+     * while the user is elsewhere in the app.
      */
+    private val liveFriends: Flow<Unit> = observeLiveFriends()
+        // The combine cannot produce anything until every input has emitted, and the socket
+        // emits nothing until the server has something to say — which, with no friends
+        // listening, is never. Without this the screen would sit empty rather than showing an
+        // empty roster.
+        .onStart { emit(Unit) }
+        // A socket that dies for good must not take the screen down with it. The poll below
+        // keeps the roster fed either way.
+        .catch { emit(Unit) }
+
     private val presencePolls: Flow<Unit> = flow {
         // Ahead of the first delay so the combine can produce a value immediately; the initial
         // load is `init`'s job, and this must not make the screen wait for a round trip.
@@ -78,12 +97,15 @@ class FriendsViewModel(
         }
     }
 
+    /** Merged, not combined: either mechanism producing is reason enough to re-read. */
+    private val rosterUpdates: Flow<Unit> = merge(liveFriends, presencePolls)
+
     val uiState: StateFlow<FriendsUiState> = combine(
         observeFriends(),
         observeActiveSession(),
         observePendingRequests(),
         local,
-        presencePolls,
+        rosterUpdates,
     ) { friends, session, requests, own, _ ->
         own.copy(
             activeSession = session,

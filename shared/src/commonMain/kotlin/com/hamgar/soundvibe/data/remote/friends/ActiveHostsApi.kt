@@ -89,5 +89,6 @@ data class RoomTokenDto(
 @Serializable
 private data class JoinBody(@SerialName("host_id") val hostId: String)
 
+/** Shared with [ActiveHostsSocket]: the polled endpoint and the pushed one send the same shape. */
 @Serializable
-private data class ActiveHostsEnvelope(val hosts: List<ActiveHostDto> = emptyList())
+internal data class ActiveHostsEnvelope(val hosts: List<ActiveHostDto> = emptyList())
