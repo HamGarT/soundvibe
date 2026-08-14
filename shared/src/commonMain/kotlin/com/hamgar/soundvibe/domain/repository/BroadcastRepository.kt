@@ -38,6 +38,24 @@ interface BroadcastRepository {
     /** Whether audio is leaving the phone right now, because somebody is listening. */
     val isBroadcasting: StateFlow<Boolean>
 
+    /**
+     * Who is listening, as user ids, straight from signaling.
+     *
+     * The phone cannot work this out for itself — it never joins the room, it only pushes audio
+     * at it — so this is whatever the server last said. Empty while nobody is tuned in.
+     */
+    val listeners: StateFlow<List<String>>
+
+    /**
+     * Records the audience signaling just reported.
+     *
+     * An inbound setter on a repository is unusual, and it is here because the audience is
+     * pushed rather than fetched: it arrives on the presence socket, which
+     * [com.hamgar.soundvibe.data.streaming.PresenceAnnouncer] owns. Without this the state
+     * would have to live in the announcer, where the screens cannot reach it.
+     */
+    fun onListenersChanged(ids: List<String>)
+
     /** False when the device cannot encode Opus — the control should hide entirely. */
     val isSupported: Boolean
 

@@ -18,7 +18,14 @@ class BroadcastRepositoryImpl(
     private val _isSharing = MutableStateFlow(false)
     override val isSharing: StateFlow<Boolean> = _isSharing.asStateFlow()
 
+    private val _listeners = MutableStateFlow<List<String>>(emptyList())
+    override val listeners: StateFlow<List<String>> = _listeners.asStateFlow()
+
     override val isBroadcasting: StateFlow<Boolean> = controller.isBroadcasting
+
+    override fun onListenersChanged(ids: List<String>) {
+        _listeners.value = ids
+    }
 
     override val isSupported: Boolean get() = controller.isSupported()
 
@@ -32,6 +39,9 @@ class BroadcastRepositoryImpl(
             // left somebody listening.
             logDebug(LOG, "sharing off — stopping any broadcast")
             controller.stop()
+            // Nobody can be listening to something that is not being shared, and leaving a
+            // stale count on screen would say otherwise.
+            _listeners.value = emptyList()
             return BroadcastOutcome.Started
         }
 

@@ -88,6 +88,7 @@ import com.hamgar.soundvibe.domain.usecase.social.ObserveActiveSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
 import com.hamgar.soundvibe.domain.usecase.settings.UpdateSettingsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveFriendsUseCase
+import com.hamgar.soundvibe.domain.usecase.social.ObserveListenersUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveSharingUseCase
 import com.hamgar.soundvibe.domain.usecase.social.SetSharingUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveLiveFriendsUseCase
@@ -174,6 +175,7 @@ val appModule = module {
     factory { ObserveFriendsUseCase(get()) }
     factory { ObserveLiveFriendsUseCase(get()) }
     factory { ObserveSharingUseCase(get()) }
+    factory { ObserveListenersUseCase(get()) }
     factory { SetSharingUseCase(get()) }
     factory { ObservePendingRequestsUseCase(get()) }
     factory { RefreshFriendsUseCase(get()) }

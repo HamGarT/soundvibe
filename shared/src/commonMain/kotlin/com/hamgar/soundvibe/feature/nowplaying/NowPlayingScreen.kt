@@ -131,6 +131,7 @@ fun NowPlayingScreen(
             onEditInfo = viewModel::onEditInfoClick,
             playlistLabel = uiState.playlistLabel,
             onAddToPlaylist = viewModel::onAddToPlaylistClick,
+            listenerIds = uiState.listeners,
         )
 
         // After MoreSheet in the Box, so it draws over it — the two are never both open, but

@@ -34,6 +34,13 @@ data class NowPlayingUiState(
      * phone stays quiet until somebody is actually listening.
      */
     val isSharing: Boolean = false,
+    /**
+     * Who is listening right now, as user ids, reported by signaling.
+     *
+     * The phone never joins its own room — it only pushes audio at it — so it cannot count
+     * this for itself; the server says so over the presence socket.
+     */
+    val listeners: List<String> = emptyList(),
     /** False when the device has no Opus encoder — the share control hides entirely. */
     val canBroadcast: Boolean = false,
     /** Why sharing could not start. Null while nothing is wrong. */

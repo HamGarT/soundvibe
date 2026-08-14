@@ -40,26 +40,36 @@ data class PresenceUpdate(
  * somebody is actually listening, and only the server knows when that happens. This is how it
  * says so — over the connection that is already open because the user is sharing.
  */
-enum class PresenceCommand {
+sealed interface PresenceCommand {
     /** Somebody tuned in. Start publishing audio. */
-    StartBroadcast,
+    data object StartBroadcast : PresenceCommand
 
     /** The last listener left. Stop, and stop paying for the uplink. */
-    StopBroadcast,
+    data object StopBroadcast : PresenceCommand
 
-    ;
+    /**
+     * Who is listening right now, as user ids.
+     *
+     * Always the whole audience, never a delta: it is a handful of ids, and a client applying
+     * differences would drift the first time one went missing with no way to notice.
+     */
+    data class Listeners(val ids: List<String>) : PresenceCommand
 
     companion object {
-        fun from(type: String): PresenceCommand? = when (type) {
+        fun from(envelope: CommandEnvelope): PresenceCommand? = when (envelope.type) {
             "start_broadcast" -> StartBroadcast
             "stop_broadcast" -> StopBroadcast
+            "listeners" -> Listeners(envelope.listeners)
             else -> null
         }
     }
 }
 
 @Serializable
-private data class CommandEnvelope(val type: String = "")
+data class CommandEnvelope(
+    val type: String = "",
+    val listeners: List<String> = emptyList(),
+)
 
 /**
  * Tells `signaling` what this user is listening to, so friends can see it and tune in.
@@ -122,7 +132,7 @@ class PresenceClient(
                                 json.decodeFromString<CommandEnvelope>(frame.readText())
                             }.getOrNull() ?: continue
 
-                            val parsed = PresenceCommand.from(command.type)
+                            val parsed = PresenceCommand.from(command)
                             if (parsed == null) {
                                 // An order this build does not know about. Ignored on purpose:
                                 // the server may be newer than the app, and that is not a

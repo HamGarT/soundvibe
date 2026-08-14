@@ -9,6 +9,15 @@ class ObserveBroadcastStateUseCase(private val repository: BroadcastRepository) 
     operator fun invoke(): StateFlow<Boolean> = repository.isBroadcasting
 }
 
+/**
+ * Who is listening right now, as user ids.
+ *
+ * Pushed by signaling rather than counted locally: the phone never joins its own room.
+ */
+class ObserveListenersUseCase(private val repository: BroadcastRepository) {
+    operator fun invoke(): StateFlow<List<String>> = repository.listeners
+}
+
 /** Whether the user has chosen to let friends see and join — what the SHARE button reflects. */
 class ObserveSharingUseCase(private val repository: BroadcastRepository) {
     operator fun invoke(): StateFlow<Boolean> = repository.isSharing

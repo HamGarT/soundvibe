@@ -6,6 +6,7 @@ import com.hamgar.soundvibe.domain.repository.BroadcastOutcome
 import com.hamgar.soundvibe.domain.usecase.social.CanBroadcastUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveBroadcastErrorUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveBroadcastStateUseCase
+import com.hamgar.soundvibe.domain.usecase.social.ObserveListenersUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveSharingUseCase
 import com.hamgar.soundvibe.domain.usecase.social.SetSharingUseCase
 import com.hamgar.soundvibe.core.navigation.NowPlayingTab
@@ -66,6 +67,7 @@ class NowPlayingViewModel(
     private val removeSongFromPlaylist: RemoveSongFromPlaylistUseCase,
     observeBroadcastState: ObserveBroadcastStateUseCase,
     observeSharing: ObserveSharingUseCase,
+    observeListeners: ObserveListenersUseCase,
     private val setSharing: SetSharingUseCase,
     canBroadcast: CanBroadcastUseCase,
     observeBroadcastError: ObserveBroadcastErrorUseCase,
@@ -91,9 +93,10 @@ class NowPlayingViewModel(
         selectedTab,
         observeBroadcastState(),
         observeSharing(),
+        observeListeners(),
         broadcastMessage,
-    ) { tab, broadcasting, sharing, message ->
-        ScreenState(tab, broadcasting, sharing, message)
+    ) { tab, broadcasting, sharing, listeners, message ->
+        ScreenState(tab, broadcasting, sharing, listeners, message)
     }
 
     /**
@@ -130,6 +133,7 @@ class NowPlayingViewModel(
             selectedTab = screen.tab,
             isBroadcasting = screen.broadcasting,
             isSharing = screen.sharing,
+            listeners = screen.listeners,
             broadcastMessage = screen.message,
             canBroadcast = deviceCanBroadcast,
             isQueueSheetVisible = sheet.queueVisible,
@@ -151,6 +155,8 @@ class NowPlayingViewModel(
         val broadcasting: Boolean,
         /** The user's choice to be visible and joinable. */
         val sharing: Boolean,
+        /** Who is tuned in, as reported by signaling. */
+        val listeners: List<String>,
         val message: String?,
     )
 

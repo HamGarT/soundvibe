@@ -85,12 +85,17 @@ class PresenceAnnouncer(
         }
 
         when (command) {
-            PresenceCommand.StartBroadcast -> commandScope.launch {
+            is PresenceCommand.Listeners -> {
+                logDebug(LOG, "audience: ${command.ids.size}")
+                broadcast.onListenersChanged(command.ids)
+            }
+
+            is PresenceCommand.StartBroadcast -> commandScope.launch {
                 logDebug(LOG, "somebody tuned in — starting to broadcast")
                 broadcast.start()
             }
 
-            PresenceCommand.StopBroadcast -> {
+            is PresenceCommand.StopBroadcast -> {
                 logDebug(LOG, "no listeners left — stopping the broadcast")
                 broadcast.stop()
             }
