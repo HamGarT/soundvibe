@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -108,11 +110,7 @@ private fun NavItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (destination == NavDestination.SETTINGS) {
-            SettingsGlyph(size = 22.dp, color = color)
-        } else {
-            NavGlyph(destination = destination, color = color, selected = selected)
-        }
+        NavGlyph(destination = destination, color = color, selected = selected)
         Text(
             text = when (destination) {
                 NavDestination.HOME -> "Home"
@@ -128,7 +126,7 @@ private fun NavItem(
 }
 
 /**
- * The four icons.
+ * The five icons.
  *
  * Drawn here rather than in `Glyphs.kt` because they only make sense as a set: they share a
  * stroke weight and an optical size, and that consistency is what makes a nav bar read as one
@@ -146,10 +144,7 @@ private fun NavGlyph(destination: NavDestination, color: Color, selected: Boolea
             NavDestination.SONGS -> drawNote(color, stroke, selected)
             NavDestination.PLAYLISTS -> drawCrate(color, stroke, selected)
             NavDestination.FRIENDS -> drawPeople(color, stroke, selected)
-            // The gear is the one taken from the shared set rather than drawn here: it already
-            // existed for the header this bar replaced, and redrawing it would leave two gears
-            // in the app that could drift apart.
-            NavDestination.SETTINGS -> Unit
+            NavDestination.SETTINGS -> drawGear(color, stroke, selected)
         }
     }
 }
@@ -287,4 +282,52 @@ private fun DrawScope.drawPeople(color: Color, stroke: Stroke, selected: Boolean
         size = Size(w * 0.40f, h * 0.36f),
         style = stroke,
     )
+}
+
+/**
+ * A gear.
+ *
+ * The shared [SettingsGlyph] was tried here first and read as a *sun*: its teeth are straight
+ * lines radiating from a small ring, and lines that leave a gap before the body are rays. What
+ * makes a gear a gear is that the teeth are stubby blocks growing straight out of a solid rim,
+ * with a hole through the middle.
+ *
+ * The body is a thick ring rather than a filled disc even when selected, because the hole has
+ * to survive: punching one out of a fill would mean either a clearing blend layer or painting
+ * the background colour into it, and the bar sits on a translucent wash over the glow, so
+ * there is no background colour to paint.
+ */
+private fun DrawScope.drawGear(color: Color, stroke: Stroke, selected: Boolean) {
+    val centre = Offset(size.width / 2f, size.height / 2f)
+    val radius = size.minDimension / 2f
+
+    val toothWidth = radius * 0.30f
+    val toothHeight = radius * 0.36f
+    repeat(8) { index ->
+        rotate(degrees = index * 45f, pivot = centre) {
+            drawRoundRect(
+                color = color,
+                // Overlapping the rim on purpose: a tooth that merely touches it leaves a
+                // seam at this size, and a seam is what made the other one look like rays.
+                topLeft = Offset(centre.x - toothWidth / 2f, centre.y - radius * 0.96f),
+                size = Size(toothWidth, toothHeight),
+                cornerRadius = CornerRadius(toothWidth * 0.28f),
+            )
+        }
+    }
+
+    // The rim. Its stroke width is what carries selection — heavy enough to read as solid when
+    // selected, a plain outline when not.
+    val rimRadius = radius * 0.52f
+    drawCircle(
+        color = color,
+        radius = rimRadius,
+        center = centre,
+        style = Stroke(width = if (selected) radius * 0.40f else stroke.width * 1.15f),
+    )
+
+    if (!selected) {
+        // The bore, which the heavy rim already implies once filled.
+        drawCircle(color = color, radius = radius * 0.24f, center = centre, style = stroke)
+    }
 }

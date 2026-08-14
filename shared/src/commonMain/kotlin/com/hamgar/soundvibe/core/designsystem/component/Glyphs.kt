@@ -189,38 +189,6 @@ fun PlayPauseGlyph(
  * as a hub and eight radial teeth, which reads identically at this size and stays legible if
  * it is ever scaled up.
  */
-@Composable
-fun SettingsGlyph(
-    modifier: Modifier = Modifier,
-    size: Dp = 19.dp,
-    color: Color = Color(0xFFC3C3CD),
-    toothCount: Int = 8,
-) {
-    Canvas(modifier = modifier.size(size)) {
-        val radius = this.size.minDimension / 2f
-        val center = Offset(this.size.width / 2f, this.size.height / 2f)
-        val stroke = radius * 0.155f
-
-        drawCircle(
-            color = color,
-            radius = radius * 0.30f,
-            center = center,
-            style = Stroke(width = stroke),
-        )
-        repeat(toothCount) { index ->
-            val angle = (index * 360f / toothCount) * (kotlin.math.PI / 180f).toFloat()
-            val inner = radius * 0.52f
-            val outer = radius * 0.92f
-            drawLine(
-                color = color,
-                start = Offset(center.x + cos(angle) * inner, center.y + sin(angle) * inner),
-                end = Offset(center.x + cos(angle) * outer, center.y + sin(angle) * outer),
-                strokeWidth = stroke * 1.5f,
-                cap = StrokeCap.Round,
-            )
-        }
-    }
-}
 
 /** A head and shoulders with a plus beside it — "invite someone". */
 @Composable
