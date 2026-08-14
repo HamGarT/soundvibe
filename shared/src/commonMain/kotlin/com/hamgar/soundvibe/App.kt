@@ -1,6 +1,7 @@
 package com.hamgar.soundvibe
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
@@ -24,7 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hamgar.soundvibe.core.designsystem.component.BottomNavBar
 import com.hamgar.soundvibe.core.designsystem.component.MiniPlayerBar
+import com.hamgar.soundvibe.core.designsystem.component.NavDestination
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeTheme
 import com.hamgar.soundvibe.core.designsystem.theme.GlowAnchor
 import com.hamgar.soundvibe.core.designsystem.theme.ambientGlow
@@ -137,40 +140,44 @@ fun App() {
                 // Screens that edit text in their own body now take the IME themselves — see
                 // LyricsEditorScreen. The sheets already did.
                 contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
-                topBar = {
-                    // Screens that draw their own header get no app bar: Home has its nav row
-                    // and headline inside the scrolling content, and Songs uses ScreenHeader.
-                    // The rest still fall back to this bar until they get their own design.
-                    if (!route.hasOwnHeader) {
-                        TopAppBar(
-                            title = { Text(titleFor(route)) },
-                            navigationIcon = {
-                                IconButton(onClick = { route = Route.Home }) { Text("‹") }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = Color.Transparent,
-                            ),
-                            // Defaults to the status bar only; widened for the same
-                            // landscape-cutout reason as contentWindowInsets.
-                            windowInsets = WindowInsets.safeDrawing
-                                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
-                        )
-                    }
-                },
                 bottomBar = {
                     // Not on the full player, and not in the lyrics editor: that screen owns
                     // the transport itself, and a second title-and-play-button bar under its
                     // own controls was one play button too many.
                     if (route != Route.NowPlaying && route != Route.LyricsEditor && !modalOpen) {
-                        playbackState.currentSong?.let { song ->
-                            MiniPlayerBar(
-                                title = song.title,
-                                artist = song.artist,
-                                isPlaying = playbackState.isPlaying,
-                                onTogglePlayPause = playerViewModel::onTogglePlayPause,
-                                artworkUri = song.albumArtUri,
-                                onClick = { route = Route.NowPlaying },
-                            )
+                        Column {
+                            // Above the nav bar, not below it. The player is about what is
+                            // sounding now and the bar is about where you are; stacked the
+                            // other way the transport would sit under the destination you
+                            // just tapped, which reads as belonging to it.
+                            playbackState.currentSong?.let { song ->
+                                MiniPlayerBar(
+                                    title = song.title,
+                                    artist = song.artist,
+                                    isPlaying = playbackState.isPlaying,
+                                    onTogglePlayPause = playerViewModel::onTogglePlayPause,
+                                    artworkUri = song.albumArtUri,
+                                    onClick = { route = Route.NowPlaying },
+                                )
+                            }
+
+                            // Only on the top-level destinations. On a pushed page — a crate,
+                            // advanced appearance — the way out is that page's own back
+                            // affordance, and a nav bar offering four sideways jumps would
+                            // bury it.
+                            route.navDestination?.let { current ->
+                                BottomNavBar(
+                                    current = current,
+                                    onSelect = { destination ->
+                                        route = when (destination) {
+                                            NavDestination.HOME -> Route.Home
+                                            NavDestination.SONGS -> Route.Songs
+                                            NavDestination.PLAYLISTS -> Route.Playlists
+                                            NavDestination.FRIENDS -> Route.Friends
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 },
@@ -195,7 +202,8 @@ fun App() {
                     Route.Songs -> SongsScreen(
                         currentSongId = playbackState.currentSong?.id,
                         isPlaying = playbackState.isPlaying,
-                        onBack = { route = Route.Home },
+                        // A tab, not a page pushed over Home: the way elsewhere is the bar.
+                        onBack = null,
                         modifier = contentModifier,
                     )
                     Route.Playlists -> PlaylistsScreen(
@@ -276,13 +284,20 @@ fun App() {
  *
  *  A `when` rather than a set, so that a route carrying arguments is matched on its type —
  *  `Route.PlaylistDetail("42") in setOf(...)` can only ever be false. */
-private val Route.hasOwnHeader: Boolean
+/**
+ * Which tab of the bottom bar a route belongs to, or null for pages that are not one.
+ *
+ * A pushed page returns null on purpose: a crate is reached *from* Crates, and lighting that
+ * tab up while offering three sideways jumps would compete with the back arrow that is the
+ * real way out.
+ */
+private val Route.navDestination: NavDestination?
     get() = when (this) {
-        Route.Home, Route.Songs, Route.TopSongs, Route.NowPlaying, Route.Settings,
-        Route.LyricsEditor, Route.AdvancedAppearance, Route.Friends,
-        -> true
-        is Route.PlaylistDetail -> true
-        Route.Playlists -> false
+        Route.Home -> NavDestination.HOME
+        Route.Songs -> NavDestination.SONGS
+        Route.Playlists -> NavDestination.PLAYLISTS
+        Route.Friends -> NavDestination.FRIENDS
+        else -> null
     }
 
 private fun titleFor(route: Route): String = when (route) {

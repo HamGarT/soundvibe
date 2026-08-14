@@ -61,7 +61,7 @@ private val PageMargin = 22.dp
 fun SongsScreen(
     currentSongId: String?,
     isPlaying: Boolean,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     viewModel: SongsViewModel = koinViewModel(),
 ) {

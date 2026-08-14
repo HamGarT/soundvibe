@@ -36,6 +36,7 @@ import com.hamgar.soundvibe.core.designsystem.component.ArtworkFill
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkImage
 import com.hamgar.soundvibe.core.designsystem.component.StripedArtwork
 import com.hamgar.soundvibe.core.designsystem.component.diagonalStripes
+import com.hamgar.soundvibe.core.designsystem.component.ScreenHeader
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.designsystem.theme.readableOn
 import com.hamgar.soundvibe.domain.model.Playlist
@@ -92,27 +93,34 @@ fun PlaylistsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    Box(modifier = modifier.fillMaxSize()) {
-        if (uiState.playlists.isEmpty()) {
-            Text(
-                text = "No crates yet.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = SoundvibeColors.TextSecondary,
-                modifier = Modifier.align(Alignment.Center).padding(24.dp),
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 24.dp),
-            ) {
-                uiState.playlists.chunked(BlockSize).forEach { block ->
-                    item(key = block.first().id) {
-                        // Padded to a whole block, so a short list still lays out as a
-                        // complete mosaic — the empty cells become outlines. See GhostTile.
-                        CrateBlock(
-                            crates = List(BlockSize) { block.getOrNull(it) },
-                            onClick = onPlaylistClick,
-                        )
+    Column(modifier = modifier.fillMaxSize()) {
+        // Its own header, like every other screen. This was the last one falling back to the
+        // generic app bar — and that bar was also the last thing drawing a back arrow on what
+        // is now a top-level tab.
+        ScreenHeader(title = "Crates", onBack = null)
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (uiState.playlists.isEmpty()) {
+                Text(
+                    text = "No crates yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SoundvibeColors.TextSecondary,
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
+                    uiState.playlists.chunked(BlockSize).forEach { block ->
+                        item(key = block.first().id) {
+                            // Padded to a whole block, so a short list still lays out as a
+                            // complete mosaic — the empty cells become outlines. See GhostTile.
+                            CrateBlock(
+                                crates = List(BlockSize) { block.getOrNull(it) },
+                                onClick = onPlaylistClick,
+                            )
+                        }
                     }
                 }
             }

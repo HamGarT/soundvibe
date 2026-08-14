@@ -30,7 +30,7 @@ import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 @Composable
 fun ScreenHeader(
     title: String,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -49,7 +49,14 @@ fun ScreenHeader(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ChevronLeft(modifier = Modifier.clickable(onClick = onBack))
+            // No chevron on a top-level tab: there is nothing behind it to go back to, and
+            // an arrow that only ever lands on Home would invite the reading that Songs sits
+            // *inside* Home rather than beside it.
+            if (onBack != null) {
+                ChevronLeft(modifier = Modifier.clickable(onClick = onBack))
+            } else {
+                Box(modifier = Modifier.size(24.dp))
+            }
             Box(modifier = Modifier.weight(1f))
             if (trailing != null) {
                 trailing()

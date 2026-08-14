@@ -1,0 +1,279 @@
+package com.hamgar.soundvibe.core.designsystem.component
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
+
+/** The destinations the bar offers, in the order they are drawn. */
+enum class NavDestination { HOME, SONGS, PLAYLISTS, FRIENDS }
+
+private val BarHeight = 58.dp
+
+/**
+ * The app's primary navigation, along the bottom.
+ *
+ * It used to be a row of text links at the top of Home, which meant navigation only existed on
+ * one screen: from Songs or Playlists the only way across was back to Home first. A bar that
+ * persists turns those into siblings you can reach from anywhere, which is what they always
+ * were.
+ *
+ * Four destinations, not five. The other two places Home used to link to are still one tap
+ * away from its own content — Top songs and Friends each have a section there — and a bar
+ * wide enough for everything stops reading as a set of primary places.
+ *
+ * Drawn rather than taken from `NavigationBar`: Material's sits on a filled surface of its own
+ * and this one has to stay transparent, because the ambient glow behind the whole app is
+ * painted at the root and a solid bar would cut a rectangle out of it.
+ */
+@Composable
+fun BottomNavBar(
+    current: NavDestination?,
+    onSelect: (NavDestination) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            // A wash rather than a solid fill, for the glow: enough separation that content
+            // scrolling underneath does not collide with the labels.
+            .background(SoundvibeColors.Surface.copy(alpha = 0.94f))
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(BarHeight),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NavDestination.entries.forEach { destination ->
+                NavItem(
+                    destination = destination,
+                    selected = destination == current,
+                    onClick = { onSelect(destination) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavItem(
+    destination: NavDestination,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val color = if (selected) SoundvibeColors.TextPrimary else SoundvibeColors.TextMuted
+
+    // No ripple: the bar sits on a translucent wash over the glow, and Material's indication
+    // paints a hard circle that reads as a smudge against it. The icon and label lighting up
+    // is the feedback.
+    val interaction = remember { MutableInteractionSource() }
+
+    Column(
+        modifier = Modifier
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        NavGlyph(destination = destination, color = color, selected = selected)
+        Text(
+            text = when (destination) {
+                NavDestination.HOME -> "Home"
+                NavDestination.SONGS -> "Songs"
+                NavDestination.PLAYLISTS -> "Crates"
+                NavDestination.FRIENDS -> "Friends"
+            },
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.2.sp),
+            color = color,
+        )
+    }
+}
+
+/**
+ * The four icons.
+ *
+ * Drawn here rather than in `Glyphs.kt` because they only make sense as a set: they share a
+ * stroke weight and an optical size, and that consistency is what makes a nav bar read as one
+ * control rather than four unrelated marks.
+ *
+ * The selected one is filled, not merely tinted. Colour alone is a weak signal at this size
+ * and disappears entirely for anyone who cannot separate the two greys.
+ */
+@Composable
+private fun NavGlyph(destination: NavDestination, color: Color, selected: Boolean, size: Dp = 22.dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val stroke = Stroke(width = this.size.minDimension * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        when (destination) {
+            NavDestination.HOME -> drawHouse(color, stroke, selected)
+            NavDestination.SONGS -> drawNote(color, stroke, selected)
+            NavDestination.PLAYLISTS -> drawCrate(color, stroke, selected)
+            NavDestination.FRIENDS -> drawPeople(color, stroke, selected)
+        }
+    }
+}
+
+private fun DrawScope.drawHouse(color: Color, stroke: Stroke, selected: Boolean) {
+    val w = size.width
+    val h = size.height
+    val roof = Path().apply {
+        moveTo(w * 0.10f, h * 0.46f)
+        lineTo(w * 0.50f, h * 0.12f)
+        lineTo(w * 0.90f, h * 0.46f)
+        lineTo(w * 0.90f, h * 0.88f)
+        lineTo(w * 0.10f, h * 0.88f)
+        close()
+    }
+    drawPath(roof, color = color, style = if (selected) androidx.compose.ui.graphics.drawscope.Fill else stroke)
+    if (!selected) {
+        // The doorway, only on the outline: filled, the shape reads as a house already and a
+        // hole in it would just look like a notch.
+        drawLine(
+            color = color,
+            start = Offset(w * 0.40f, h * 0.88f),
+            end = Offset(w * 0.40f, h * 0.60f),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = color,
+            start = Offset(w * 0.60f, h * 0.88f),
+            end = Offset(w * 0.60f, h * 0.60f),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = color,
+            start = Offset(w * 0.40f, h * 0.60f),
+            end = Offset(w * 0.60f, h * 0.60f),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+private fun DrawScope.drawNote(color: Color, stroke: Stroke, selected: Boolean) {
+    val w = size.width
+    val h = size.height
+    // Stem and flag.
+    drawLine(
+        color = color,
+        start = Offset(w * 0.40f, h * 0.72f),
+        end = Offset(w * 0.40f, h * 0.16f),
+        strokeWidth = stroke.width,
+        cap = StrokeCap.Round,
+    )
+    drawPath(
+        Path().apply {
+            moveTo(w * 0.40f, h * 0.16f)
+            lineTo(w * 0.82f, h * 0.26f)
+            lineTo(w * 0.82f, h * 0.44f)
+            lineTo(w * 0.40f, h * 0.34f)
+        },
+        color = color,
+        style = if (selected) androidx.compose.ui.graphics.drawscope.Fill else stroke,
+    )
+    // The head.
+    val headRadius = w * 0.17f
+    if (selected) {
+        drawCircle(color = color, radius = headRadius, center = Offset(w * 0.26f, h * 0.72f))
+    } else {
+        drawCircle(
+            color = color,
+            radius = headRadius,
+            center = Offset(w * 0.26f, h * 0.72f),
+            style = stroke,
+        )
+    }
+}
+
+private fun DrawScope.drawCrate(color: Color, stroke: Stroke, selected: Boolean) {
+    val w = size.width
+    val h = size.height
+    // Three stacked records seen edge-on, which is what a crate of them looks like.
+    val ys = listOf(h * 0.26f, h * 0.50f, h * 0.74f)
+    ys.forEachIndexed { index, y ->
+        val inset = w * (0.12f + index * 0.02f)
+        if (selected && index == ys.lastIndex) {
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(inset, y - h * 0.07f),
+                size = Size(w - inset * 2f, h * 0.14f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(h * 0.07f),
+            )
+        } else {
+            drawLine(
+                color = color,
+                start = Offset(inset, y),
+                end = Offset(w - inset, y),
+                strokeWidth = stroke.width * if (selected) 1.6f else 1f,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawPeople(color: Color, stroke: Stroke, selected: Boolean) {
+    val w = size.width
+    val h = size.height
+    val fill = androidx.compose.ui.graphics.drawscope.Fill
+
+    // Front figure.
+    if (selected) {
+        drawCircle(color = color, radius = w * 0.15f, center = Offset(w * 0.40f, h * 0.32f))
+    } else {
+        drawCircle(color = color, radius = w * 0.15f, center = Offset(w * 0.40f, h * 0.32f), style = stroke)
+    }
+    drawArc(
+        color = color,
+        startAngle = 180f,
+        sweepAngle = 180f,
+        useCenter = selected,
+        topLeft = Offset(w * 0.14f, h * 0.56f),
+        size = Size(w * 0.52f, h * 0.42f),
+        style = if (selected) fill else stroke,
+    )
+
+    // The one behind, drawn lighter so the pair has depth rather than reading as one blob.
+    val behind = color.copy(alpha = 0.55f)
+    drawCircle(color = behind, radius = w * 0.12f, center = Offset(w * 0.72f, h * 0.34f), style = stroke)
+    drawArc(
+        color = behind,
+        startAngle = 200f,
+        sweepAngle = 140f,
+        useCenter = false,
+        topLeft = Offset(w * 0.56f, h * 0.58f),
+        size = Size(w * 0.40f, h * 0.36f),
+        style = stroke,
+    )
+}

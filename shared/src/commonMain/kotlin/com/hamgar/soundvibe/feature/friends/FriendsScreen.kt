@@ -84,7 +84,7 @@ private const val OfflineAlpha = 0.55f
  */
 @Composable
 fun FriendsScreen(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onAddFriend: () -> Unit = {},
@@ -192,7 +192,7 @@ fun FriendsScreen(
 }
 
 @Composable
-private fun FriendsHeader(onBack: () -> Unit, onAddFriend: () -> Unit) {
+private fun FriendsHeader(onBack: (() -> Unit)?, onAddFriend: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -200,7 +200,13 @@ private fun FriendsHeader(onBack: () -> Unit, onAddFriend: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        ChevronLeft(modifier = Modifier.clickable(onClick = onBack))
+        // No chevron on a tab. The spacer keeps "Friends" optically centred against the
+        // person glyph on the other side, which is what the arrow used to balance.
+        if (onBack != null) {
+            ChevronLeft(modifier = Modifier.clickable(onClick = onBack))
+        } else {
+            Box(modifier = Modifier.size(22.dp))
+        }
         Text(
             text = "Friends",
             style = MaterialTheme.typography.titleMedium.copy(

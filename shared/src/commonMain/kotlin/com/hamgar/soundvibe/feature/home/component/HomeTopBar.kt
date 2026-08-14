@@ -22,22 +22,21 @@ import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 private val ActionSize = 40.dp
 
 /**
- * The top block of Home: three text destinations on the left, the settings gear and account
- * avatar on the right.
+ * The top block of Home: the wordmark on the left, the settings gear and account avatar on
+ * the right.
  *
- * The standing headline that used to live here is gone — Home now leads with the track you
- * were last on ([ContinueListening]), so a fixed slogan above it would be a second headline
- * competing with the real one.
+ * It used to carry the app's only navigation — text links to Songs, Playlists and Top. Those
+ * moved to [com.hamgar.soundvibe.core.designsystem.component.BottomNavBar], because sitting
+ * here they existed on Home alone: from Songs the only way to Playlists was back through
+ * Home first. Top songs kept its way in through Home's own section for it, which is a
+ * better door anyway — it shows the ranking rather than just naming it.
  *
- * Destinations are letterspaced labels rather than `TextButton`s so they sit flush with the
- * screen's left margin — Material's button insets would push them inward and break the
- * alignment with everything below.
+ * The standing headline that used to live here is gone too — Home now leads with the track
+ * you were last on ([ContinueListening]), so a fixed slogan above it would be a second
+ * headline competing with the real one.
  */
 @Composable
 fun HomeTopBar(
-    onOpenSongs: () -> Unit,
-    onOpenPlaylists: () -> Unit,
-    onOpenTopSongs: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier,
@@ -50,26 +49,13 @@ fun HomeTopBar(
         // line of labels left, top-alignment strands them against the top of the 40dp circles.
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        // The wordmark takes the space the links used to, so the gear and avatar stay put
+        // rather than sliding left onto the screen's centre line.
+        SectionLabel(
+            "SOUNDVIBE",
+            color = SoundvibeColors.TextSecondary,
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            SectionLabel(
-                "Songs",
-                color = SoundvibeColors.TextSecondary,
-                modifier = Modifier.clickable(onClick = onOpenSongs),
-            )
-            SectionLabel(
-                "Playlists",
-                color = SoundvibeColors.TextSecondary,
-                modifier = Modifier.clickable(onClick = onOpenPlaylists),
-            )
-            SectionLabel(
-                "Top",
-                color = SoundvibeColors.TextSecondary,
-                modifier = Modifier.clickable(onClick = onOpenTopSongs),
-            )
-        }
+        )
 
         Box(
             modifier = Modifier

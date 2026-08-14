@@ -53,9 +53,6 @@ fun HomeScreen(
     ) {
         item {
             HomeTopBar(
-                onOpenSongs = onOpenSongs,
-                onOpenPlaylists = onOpenPlaylists,
-                onOpenTopSongs = onOpenTopSongs,
                 onOpenSettings = onOpenSettings,
                 onOpenProfile = onOpenProfile,
                 modifier = Modifier.padding(horizontal = PageMargin),
