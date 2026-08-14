@@ -346,8 +346,14 @@ private fun LiveFriendRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    // "LISTENING", not "LIVE": the host is not broadcasting anything yet and
+                    // will not until somebody taps Tune in — publishing continuously would
+                    // cost them battery and data for an audience that may never arrive. So
+                    // this badge means "has music on, you can join them", and calling it LIVE
+                    // read as "streaming to me right now", which made a friend who simply kept
+                    // playing their own music look like a stream that refused to stop.
                     Text(
-                        text = if (friend.isInSync) "IN SYNC" else "LIVE",
+                        text = if (friend.isInSync) "IN SYNC" else "LISTENING",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 9.sp,
                             letterSpacing = 0.9.sp,

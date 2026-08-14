@@ -13,6 +13,7 @@ import com.hamgar.soundvibe.domain.repository.FriendsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Friendships from soundvibe-core, crossed with who is broadcasting right now from signaling.
@@ -59,6 +60,7 @@ class FriendsRepositoryImpl(
                 nowPlaying = live[dto.userId]?.toNowPlaying(),
             )
         }
+        syncActiveSession()
         _requests.value = api.pendingRequests().map { dto ->
             FriendRequest(
                 friendshipId = dto.friendshipId,
@@ -113,6 +115,28 @@ class FriendsRepositoryImpl(
         tuneIn.stop()
         _activeSession.value = null
     }
+
+    /**
+     * Carries a fresh roster through to the session the user is listening to.
+     *
+     * [joinSession] copies the host's track in as it was at the moment of the tap, and without
+     * this it stays that way for the whole session: the audio moved on to the next song while
+     * the card kept naming the one that was playing when you tuned in.
+     *
+     * A host who has dropped off the active list keeps their last known track on screen rather
+     * than blanking it. Presence lapses for boring reasons — a missed heartbeat, a lift, a
+     * tunnel — and the audio usually keeps playing straight through; emptying the card every
+     * time would make a working stream look broken. When the host really has gone, that is
+     * [com.hamgar.soundvibe.data.streaming.TuneInSession]'s news to break, and it hears it
+     * from the room itself rather than from a poll.
+     */
+    private fun syncActiveSession() {
+        _activeSession.update { session ->
+            if (session == null) return@update null
+            val host = _friends.value.find { it.id == session.id } ?: return@update session
+            session.copy(host = host, currentSong = host.nowPlaying ?: session.currentSong)
+        }
+    }
 }
 
 /**
@@ -131,10 +155,9 @@ private fun ActiveHostDto.toNowPlaying(): Song = Song(
     // whatever keys a list on the id.
     id = "live:$hostId",
     uri = "",
-    // A host whose presence socket dropped while their audio kept flowing arrives with no
-    // title. They are still listed, because being active is what enables the button, so the
-    // card needs something to say.
-    title = title.ifBlank { "Live now" },
+    // Near-unreachable now that the active list comes from presence, which never stores a
+    // blank title. Kept as a floor because an empty row would read as a rendering fault.
+    title = title.ifBlank { "Listening" },
     artist = artist,
     album = album,
     durationMs = durationMs,

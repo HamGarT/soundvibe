@@ -14,13 +14,25 @@ import com.hamgar.soundvibe.domain.usecase.social.ObserveFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObservePendingRequestsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.RefreshFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.RejectFriendRequestUseCase
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/**
+ * How often the roster is re-read while the friends screen is open.
+ *
+ * Matches the interval a host announces itself on, so polling faster would mostly re-fetch an
+ * answer that had not changed — and each poll costs signaling a permission check per active
+ * friend against core.
+ */
+private const val PRESENCE_POLL_MS = 15_000L
 
 class FriendsViewModel(
     observeFriends: ObserveFriendsUseCase,
@@ -37,12 +49,42 @@ class FriendsViewModel(
     /** State the screen owns rather than the repository: sheet visibility, the typed handle. */
     private val local = MutableStateFlow(FriendsUiState())
 
+    /**
+     * Re-reads who is listening, on a timer, for as long as the screen is on show.
+     *
+     * Presence changes on someone else's phone, so nothing local can announce it: without this
+     * the roster was whatever it happened to be when the screen was first constructed, and
+     * since the ViewModel outlives navigation, only killing the app refreshed it.
+     *
+     * Polling rather than a push socket. Signaling would have to fan every change out to each
+     * friend *and* re-check permissions per recipient before doing it, and the answer here is
+     * already coarse — a host announces every [PRESENCE_POLL_MS] anyway, and stale entries
+     * expire server-side on their own. A socket would carry the same news no sooner.
+     *
+     * It lives inside the combine so the sharing policy below governs it too: ticking stops a
+     * few seconds after the last subscriber leaves, and nothing polls while the user is
+     * elsewhere in the app.
+     */
+    private val presencePolls: Flow<Unit> = flow {
+        // Ahead of the first delay so the combine can produce a value immediately; the initial
+        // load is `init`'s job, and this must not make the screen wait for a round trip.
+        emit(Unit)
+        while (true) {
+            delay(PRESENCE_POLL_MS)
+            // Silent, unlike the pull-to-refresh path: a background tick that failed should
+            // leave the last good roster alone, not flash a spinner or an error over it.
+            runCatching { refreshFriends() }
+            emit(Unit)
+        }
+    }
+
     val uiState: StateFlow<FriendsUiState> = combine(
         observeFriends(),
         observeActiveSession(),
         observePendingRequests(),
         local,
-    ) { friends, session, requests, own ->
+        presencePolls,
+    ) { friends, session, requests, own, _ ->
         own.copy(
             activeSession = session,
             // `isOnline` is "has something playing right now", which signaling reports and
