@@ -105,6 +105,7 @@ fun NowPlayingScreen(
                 showUtilityRow = uiState.showUtilityRow,
                 onLiveClick = viewModel::onLiveClick,
                 isBroadcasting = uiState.isBroadcasting,
+                isSharing = uiState.isSharing,
                 canBroadcast = uiState.canBroadcast,
                 broadcastMessage = uiState.broadcastMessage,
             )

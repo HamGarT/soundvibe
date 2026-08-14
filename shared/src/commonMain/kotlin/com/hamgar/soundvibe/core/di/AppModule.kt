@@ -88,6 +88,8 @@ import com.hamgar.soundvibe.domain.usecase.social.ObserveActiveSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
 import com.hamgar.soundvibe.domain.usecase.settings.UpdateSettingsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveFriendsUseCase
+import com.hamgar.soundvibe.domain.usecase.social.ObserveSharingUseCase
+import com.hamgar.soundvibe.domain.usecase.social.SetSharingUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveLiveFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveListeningStatsUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveRecentlyPlayedUseCase
@@ -132,7 +134,7 @@ val appModule = module {
     single { PresenceClient(get(), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
     // Like PlaybackSessionRecorder, holds a collector for the life of the process; AppViewModel
     // resolves it purely to start it.
-    single { PresenceAnnouncer(get(), get(), get()) }
+    single { PresenceAnnouncer(get(), get(), get(), get()) }
 
     factory { ObserveSongsUseCase(get()) }
     factory { ObserveAlbumsUseCase(get()) }
@@ -171,6 +173,8 @@ val appModule = module {
 
     factory { ObserveFriendsUseCase(get()) }
     factory { ObserveLiveFriendsUseCase(get()) }
+    factory { ObserveSharingUseCase(get()) }
+    factory { SetSharingUseCase(get()) }
     factory { ObservePendingRequestsUseCase(get()) }
     factory { RefreshFriendsUseCase(get()) }
     factory { AddFriendByHandleUseCase(get()) }

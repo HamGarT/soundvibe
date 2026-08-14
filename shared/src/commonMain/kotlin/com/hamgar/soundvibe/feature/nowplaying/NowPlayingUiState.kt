@@ -25,8 +25,15 @@ data class NowPlayingUiState(
     /** From [com.hamgar.soundvibe.domain.model.AppSettings] — the two preferences this
      *  screen honours. */
     val spinRecord: Boolean = true,
-    /** True while this phone is sharing its audio for friends to tune into. */
+    /** True while audio is actually leaving the phone, which happens only once a friend tunes in. */
     val isBroadcasting: Boolean = false,
+    /**
+     * True when the user has chosen to let friends see this and join.
+     *
+     * Separate from [isBroadcasting] because being visible is cheap and being heard is not: the
+     * phone stays quiet until somebody is actually listening.
+     */
+    val isSharing: Boolean = false,
     /** False when the device has no Opus encoder — the share control hides entirely. */
     val canBroadcast: Boolean = false,
     /** Why sharing could not start. Null while nothing is wrong. */

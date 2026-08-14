@@ -6,8 +6,8 @@ import com.hamgar.soundvibe.domain.repository.BroadcastOutcome
 import com.hamgar.soundvibe.domain.usecase.social.CanBroadcastUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveBroadcastErrorUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveBroadcastStateUseCase
-import com.hamgar.soundvibe.domain.usecase.social.StartBroadcastUseCase
-import com.hamgar.soundvibe.domain.usecase.social.StopBroadcastUseCase
+import com.hamgar.soundvibe.domain.usecase.social.ObserveSharingUseCase
+import com.hamgar.soundvibe.domain.usecase.social.SetSharingUseCase
 import com.hamgar.soundvibe.core.navigation.NowPlayingTab
 import com.hamgar.soundvibe.domain.model.MetadataWriteResult
 import com.hamgar.soundvibe.domain.model.Playlist
@@ -65,8 +65,8 @@ class NowPlayingViewModel(
     private val addSongToPlaylist: AddSongToPlaylistUseCase,
     private val removeSongFromPlaylist: RemoveSongFromPlaylistUseCase,
     observeBroadcastState: ObserveBroadcastStateUseCase,
-    private val startBroadcast: StartBroadcastUseCase,
-    private val stopBroadcast: StopBroadcastUseCase,
+    observeSharing: ObserveSharingUseCase,
+    private val setSharing: SetSharingUseCase,
     canBroadcast: CanBroadcastUseCase,
     observeBroadcastError: ObserveBroadcastErrorUseCase,
 ) : ViewModel() {
@@ -90,9 +90,10 @@ class NowPlayingViewModel(
     private val screenState = combine(
         selectedTab,
         observeBroadcastState(),
+        observeSharing(),
         broadcastMessage,
-    ) { tab, broadcasting, message ->
-        ScreenState(tab, broadcasting, message)
+    ) { tab, broadcasting, sharing, message ->
+        ScreenState(tab, broadcasting, sharing, message)
     }
 
     /**
@@ -128,6 +129,7 @@ class NowPlayingViewModel(
             queue = queue,
             selectedTab = screen.tab,
             isBroadcasting = screen.broadcasting,
+            isSharing = screen.sharing,
             broadcastMessage = screen.message,
             canBroadcast = deviceCanBroadcast,
             isQueueSheetVisible = sheet.queueVisible,
@@ -145,7 +147,10 @@ class NowPlayingViewModel(
 
     private data class ScreenState(
         val tab: NowPlayingTab,
+        /** Audio actually going out, because somebody is listening. */
         val broadcasting: Boolean,
+        /** The user's choice to be visible and joinable. */
+        val sharing: Boolean,
         val message: String?,
     )
 
@@ -184,16 +189,20 @@ class NowPlayingViewModel(
         observeStreamErrors(observeBroadcastError)
     }
 
+    /**
+     * Toggles *sharing*, which is no longer the same as broadcasting.
+     *
+     * The button used to start and stop the audio itself, so switching it on uplinked ~128 kbps
+     * for as long as it stayed on — listeners or not, about 58 MB an hour. Now it only says
+     * "friends may see me and join". Signaling asks the phone to publish when somebody actually
+     * tunes in, and to stop when the last one leaves.
+     */
     fun onLiveClick() {
-        if (uiState.value.isBroadcasting) {
-            stopBroadcast()
-            broadcastMessage.value = null
-            return
-        }
-
         broadcastMessage.value = null
+        val enable = !uiState.value.isSharing
+
         viewModelScope.launch {
-            broadcastMessage.value = when (val outcome = startBroadcast()) {
+            broadcastMessage.value = when (val outcome = setSharing(enable)) {
                 is BroadcastOutcome.Started -> null
                 // Friends need to know whose stream it is, so this is the third place an
                 // account is required — see AuthReason.Broadcast.

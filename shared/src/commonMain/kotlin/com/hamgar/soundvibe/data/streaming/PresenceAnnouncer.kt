@@ -3,10 +3,12 @@ package com.hamgar.soundvibe.data.streaming
 import com.hamgar.soundvibe.core.common.logDebug
 import com.hamgar.soundvibe.core.network.Server
 import com.hamgar.soundvibe.domain.repository.AuthRepository
+import com.hamgar.soundvibe.domain.repository.BroadcastRepository
 import com.hamgar.soundvibe.domain.repository.PlaybackRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlin.time.TimeSource
 
@@ -27,22 +29,34 @@ private const val HEARTBEAT_MS = 15_000L
  * the UI has to remember to call. Presence that depended on a screen being open would be
  * wrong the moment the user backgrounded the app mid-song.
  *
- * **Pausing is how you disappear.** While playback is paused nothing is announced, and the
- * server's TTL quietly expires the entry — a friend who paused half an hour ago is not
+ * **Nothing is announced unless the user is sharing.** Presence used to follow playback alone,
+ * which meant that simply having music on told every friend what you were listening to, with no
+ * way to stop it — the SHARE button governed the audio and nothing governed this. Being visible
+ * is the thing a user needs a switch for, so it is the same switch: SHARE off, and there is no
+ * socket open and no entry on the server at all.
+ *
+ * **Pausing is how you disappear** while still sharing. Nothing is announced during a pause and
+ * the server's TTL quietly expires the entry — a friend who paused half an hour ago is not
  * listening to anything, and offering to tune into them would lead to silence. Resuming
- * announces immediately, so coming back is instant even though leaving is gradual. This reuses
- * the timeout that already had to exist for phones that lose signal, instead of inventing a
+ * announces immediately, so coming back is instant even though leaving is gradual. That reuses
+ * the timeout that had to exist anyway for phones that lose signal, instead of inventing a
  * second notion of "not really listening" that could disagree with it.
  */
 class PresenceAnnouncer(
     playbackRepository: PlaybackRepository,
+    private val broadcast: BroadcastRepository,
     private val auth: AuthRepository,
     private val client: PresenceClient,
-    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
 
     private var lastAnnouncedSongId: String? = null
     private var lastAnnouncedAtMs = 0L
+
+    private val isSharing: Boolean get() = broadcast.isSharing.value
+
+    /** Orders arrive on the socket's reader, which must not block while a broadcast starts. */
+    private val commandScope: CoroutineScope get() = scope
 
     /**
      * A monotonic clock, not the wall clock: the heartbeat measures an interval, and a
@@ -52,17 +66,55 @@ class PresenceAnnouncer(
 
     private fun elapsedMs(): Long = started.elapsedNow().inWholeMilliseconds
 
+    /**
+     * Acts on an order from signaling.
+     *
+     * This is what makes publish-on-demand possible from the phone's side: the server is the
+     * only party that knows when somebody actually tuned in, and this socket is already open
+     * because the user is sharing, so it is the natural way to be told.
+     *
+     * Runs on the socket's reader coroutine, so it must not block — starting a broadcast is
+     * launched rather than awaited.
+     */
+    private fun onCommand(command: PresenceCommand) {
+        // Sharing may have been switched off between the server deciding and this arriving.
+        // The user's choice wins: an order to broadcast is a request, not an instruction.
+        if (!isSharing) {
+            logDebug(LOG, "ignoring $command — not sharing")
+            return
+        }
+
+        when (command) {
+            PresenceCommand.StartBroadcast -> commandScope.launch {
+                logDebug(LOG, "somebody tuned in — starting to broadcast")
+                broadcast.start()
+            }
+
+            PresenceCommand.StopBroadcast -> {
+                logDebug(LOG, "no listeners left — stopping the broadcast")
+                broadcast.stop()
+            }
+        }
+    }
+
     init {
         scope.launch {
-            playbackRepository.playbackState.collect { state ->
+            combine(
+                playbackRepository.playbackState,
+                broadcast.isSharing,
+            ) { state, isSharing -> state to isSharing }.collect { (state, isSharing) ->
                 val song = state.currentSong
 
-                // Nothing loaded: no socket, and no entry on the server either. Closing rather
-                // than going quiet makes the user disappear from their friends' screens right
-                // away instead of after the TTL.
-                if (song == null) {
+                // Not sharing, or nothing loaded: no socket, and no entry on the server either.
+                //
+                // Closing rather than just going quiet is the point. Going quiet would leave
+                // the last announced track visible to friends for the whole TTL, so turning
+                // sharing off would take most of a minute to take effect — and a privacy
+                // switch that works in forty-five seconds is not one people can trust. The
+                // server drops the entry the moment the socket closes.
+                if (song == null || !isSharing) {
                     if (client.isRunning) {
-                        logDebug(LOG, "playback cleared — closing")
+                        logDebug(LOG, if (isSharing) "playback cleared — closing" else "sharing off — closing")
                         client.stop()
                         lastAnnouncedSongId = null
                     }
@@ -83,7 +135,12 @@ class PresenceAnnouncer(
                         return@collect
                     }
                     logDebug(LOG, "starting, url=${Server.presenceUrl}")
-                    client.start(Server.presenceUrl, token) { lastAnnouncedSongId = null }
+                    client.start(
+                        url = Server.presenceUrl,
+                        accessToken = token,
+                        onCommand = ::onCommand,
+                        onClosed = { lastAnnouncedSongId = null },
+                    )
                 }
 
                 val now = elapsedMs()

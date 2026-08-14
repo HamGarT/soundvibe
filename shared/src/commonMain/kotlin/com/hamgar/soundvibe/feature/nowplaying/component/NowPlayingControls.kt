@@ -104,6 +104,7 @@ fun NowPlayingControls(
     onLikeToggled: () -> Unit = {},
     onLiveClick: () -> Unit = {},
     isBroadcasting: Boolean = false,
+    isSharing: Boolean = false,
     canBroadcast: Boolean = false,
     broadcastMessage: String? = null,
     onEqClick: () -> Unit = {},
@@ -126,6 +127,7 @@ fun NowPlayingControls(
             UtilityRow(
                 onLiveClick = onLiveClick,
                 isBroadcasting = isBroadcasting,
+                isSharing = isSharing,
                 canBroadcast = canBroadcast,
                 broadcastMessage = broadcastMessage,
                 onEqClick = onEqClick,
@@ -233,6 +235,7 @@ private fun HiResChip() {
 private fun UtilityRow(
     onLiveClick: () -> Unit,
     isBroadcasting: Boolean,
+    isSharing: Boolean,
     canBroadcast: Boolean,
     broadcastMessage: String?,
     onEqClick: () -> Unit,
@@ -250,9 +253,19 @@ private fun UtilityRow(
         // Sharing what you are playing. Hidden outright when the device cannot encode Opus:
         // a control that silently does nothing is worse than one that is not there.
         if (canBroadcast) {
-            // Lit while live, because this one costs battery and data for as long as it runs
-            // and the user needs to be able to tell at a glance that it is still on.
-            val liveColor = if (isBroadcasting) SoundvibeColors.Accent else UtilityGrey
+            // Three states, not two, because sharing and broadcasting came apart:
+            //
+            //   SHARE   — off. Nobody can see what is playing.
+            //   ON      — friends can see this and tune in, but nothing is being sent yet.
+            //   LIVE    — somebody tuned in and audio is going out.
+            //
+            // Both "on" states are lit, since what the user needs at a glance is whether they
+            // are visible; LIVE is the accent because that is the one costing battery and data.
+            val liveColor = when {
+                isBroadcasting -> SoundvibeColors.Accent
+                isSharing -> SoundvibeColors.TextSecondary
+                else -> UtilityGrey
+            }
 
             Row(
                 modifier = Modifier.clickable(onClick = onLiveClick),
@@ -260,7 +273,15 @@ private fun UtilityRow(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 SpatialAudioGlyph(size = 23.dp, color = liveColor)
-                Text(if (isBroadcasting) "LIVE" else "SHARE", style = caption, color = liveColor)
+                Text(
+                    text = when {
+                        isBroadcasting -> "LIVE"
+                        isSharing -> "ON"
+                        else -> "SHARE"
+                    },
+                    style = caption,
+                    color = liveColor,
+                )
             }
         }
 

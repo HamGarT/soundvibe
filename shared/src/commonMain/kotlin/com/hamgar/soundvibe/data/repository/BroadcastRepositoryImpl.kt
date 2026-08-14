@@ -6,18 +6,51 @@ import com.hamgar.soundvibe.data.streaming.BroadcastController
 import com.hamgar.soundvibe.domain.repository.AuthRepository
 import com.hamgar.soundvibe.domain.repository.BroadcastOutcome
 import com.hamgar.soundvibe.domain.repository.BroadcastRepository
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 class BroadcastRepositoryImpl(
     private val controller: BroadcastController,
     private val auth: AuthRepository,
 ) : BroadcastRepository {
 
+    private val _isSharing = MutableStateFlow(false)
+    override val isSharing: StateFlow<Boolean> = _isSharing.asStateFlow()
+
     override val isBroadcasting: StateFlow<Boolean> = controller.isBroadcasting
 
     override val isSupported: Boolean get() = controller.isSupported()
 
     override val lastError: StateFlow<String?> = controller.lastError
+
+    override suspend fun setSharing(enabled: Boolean): BroadcastOutcome {
+        if (!enabled) {
+            _isSharing.value = false
+            // Sharing off has to take the audio with it. Leaving a broadcast running for
+            // whoever already tuned in would mean the switch that says "nobody can see me"
+            // left somebody listening.
+            logDebug(LOG, "sharing off — stopping any broadcast")
+            controller.stop()
+            return BroadcastOutcome.Started
+        }
+
+        // Checked when the switch is flipped, not when a listener finally turns up. Failing
+        // later would leave the user believing they were sharing, and the failure would arrive
+        // attached to an event they did not cause.
+        if (!controller.isSupported()) {
+            logDebug(LOG, "no Opus encoder on this device")
+            return BroadcastOutcome.Unsupported
+        }
+        if (auth.accessToken() == null) {
+            logDebug(LOG, "no access token — signed out or refresh failed")
+            return BroadcastOutcome.NeedsAccount
+        }
+
+        _isSharing.value = true
+        logDebug(LOG, "sharing on — waiting for somebody to tune in")
+        return BroadcastOutcome.Started
+    }
 
     override suspend fun start(): BroadcastOutcome {
         // Logged at every exit: the failures here happen *before* the socket opens, so

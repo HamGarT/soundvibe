@@ -7,6 +7,7 @@ import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
+import io.ktor.websocket.readText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
@@ -31,6 +32,34 @@ data class PresenceUpdate(
     @kotlinx.serialization.SerialName("duration_ms") val durationMs: Long = 0L,
     @kotlinx.serialization.SerialName("position_ms") val positionMs: Long = 0L,
 )
+
+/**
+ * An order from `signaling` to the host's phone.
+ *
+ * The socket carries traffic both ways for one reason: the phone must not uplink audio until
+ * somebody is actually listening, and only the server knows when that happens. This is how it
+ * says so — over the connection that is already open because the user is sharing.
+ */
+enum class PresenceCommand {
+    /** Somebody tuned in. Start publishing audio. */
+    StartBroadcast,
+
+    /** The last listener left. Stop, and stop paying for the uplink. */
+    StopBroadcast,
+
+    ;
+
+    companion object {
+        fun from(type: String): PresenceCommand? = when (type) {
+            "start_broadcast" -> StartBroadcast
+            "stop_broadcast" -> StopBroadcast
+            else -> null
+        }
+    }
+}
+
+@Serializable
+private data class CommandEnvelope(val type: String = "")
 
 /**
  * Tells `signaling` what this user is listening to, so friends can see it and tune in.
@@ -65,7 +94,12 @@ class PresenceClient(
      * before upgrading, so a bad token comes back as a plain 401 rather than a socket that
      * opens and closes immediately.
      */
-    fun start(url: String, accessToken: String, onClosed: (Throwable?) -> Unit = {}) {
+    fun start(
+        url: String,
+        accessToken: String,
+        onCommand: (PresenceCommand) -> Unit = {},
+        onClosed: (Throwable?) -> Unit = {},
+    ) {
         if (pump != null) return
 
         pump = scope.launch {
@@ -77,9 +111,37 @@ class PresenceClient(
                 }
                 logDebug(LOG, "connected")
                 try {
-                    for (update in updates) {
-                        if (!isActive) break
-                        session.send(Frame.Text(json.encodeToString(update)))
+                    // Reading runs alongside writing rather than after it: announcements go out
+                    // whenever the track changes, and an order to start broadcasting cannot
+                    // wait for the next one of those to be noticed. Somebody who taps Tune in
+                    // would sit on silence for up to a heartbeat.
+                    val reader = launch {
+                        for (frame in session.incoming) {
+                            if (frame !is Frame.Text) continue
+                            val command = runCatching {
+                                json.decodeFromString<CommandEnvelope>(frame.readText())
+                            }.getOrNull() ?: continue
+
+                            val parsed = PresenceCommand.from(command.type)
+                            if (parsed == null) {
+                                // An order this build does not know about. Ignored on purpose:
+                                // the server may be newer than the app, and that is not a
+                                // reason to drop a working connection.
+                                logDebug(LOG, "unknown command '${command.type}', ignoring")
+                                continue
+                            }
+                            logDebug(LOG, "command: ${command.type}")
+                            onCommand(parsed)
+                        }
+                    }
+
+                    try {
+                        for (update in updates) {
+                            if (!isActive) break
+                            session.send(Frame.Text(json.encodeToString(update)))
+                        }
+                    } finally {
+                        reader.cancel()
                     }
                 } finally {
                     session.close()
@@ -115,6 +177,9 @@ class PresenceClient(
         /** Grep for this in logcat to see whether presence actually reached signaling. */
         const val LOG = "[soundvibe-presence]"
 
-        val json = Json { encodeDefaults = true }
+        val json = Json {
+            encodeDefaults = true
+            ignoreUnknownKeys = true
+        }
     }
 }
