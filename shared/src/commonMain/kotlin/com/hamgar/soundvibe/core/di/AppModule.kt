@@ -6,6 +6,8 @@ import com.hamgar.soundvibe.data.local.database.DatabaseDriverFactory
 import com.hamgar.soundvibe.data.remote.auth.AuthApi
 import com.hamgar.soundvibe.data.repository.AuthRepositoryImpl
 import com.hamgar.soundvibe.data.streaming.BroadcastClient
+import com.hamgar.soundvibe.data.streaming.PresenceAnnouncer
+import com.hamgar.soundvibe.data.streaming.PresenceClient
 import com.hamgar.soundvibe.domain.repository.AuthRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -124,6 +126,10 @@ val appModule = module {
     single { AuthApi(get(), Server.CORE_BASE_URL) }
     single<AuthRepository> { AuthRepositoryImpl(get(), get()) }
     single { BroadcastClient(get(), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
+    single { PresenceClient(get(), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
+    // Like PlaybackSessionRecorder, holds a collector for the life of the process; AppViewModel
+    // resolves it purely to start it.
+    single { PresenceAnnouncer(get(), get(), get()) }
 
     factory { ObserveSongsUseCase(get()) }
     factory { ObserveAlbumsUseCase(get()) }

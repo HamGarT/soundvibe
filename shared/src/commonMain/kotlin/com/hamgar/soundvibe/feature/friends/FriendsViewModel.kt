@@ -45,9 +45,9 @@ class FriendsViewModel(
     ) { friends, session, requests, own ->
         own.copy(
             activeSession = session,
-            // Everyone lands in `offline` for now: nothing on the server reports what people
-            // are playing yet, so `nowPlaying` is always null. The split stays because the
-            // screen is built around it and presence is the next thing to land.
+            // `isOnline` is "has something playing right now", which signaling reports and
+            // expires on its own — a friend who paused half an hour ago drops to `offline`
+            // without anyone having to say so.
             online = friends.filter { it.isOnline },
             offline = friends.filterNot { it.isOnline },
             requests = requests,

@@ -25,14 +25,24 @@ object Server {
     const val CORE_BASE_URL = "https://sv-api.combiyki.lat"
     private const val SIGNALING_BASE_URL = "https://sv-signaling.combiyki.lat"
 
+    private val signalingWebSocketBase: String
+        get() = SIGNALING_BASE_URL.replace("https://", "wss://").replace("http://", "ws://")
+
     /** Where a host pushes its encoded audio. See signaling's `GET /rooms/broadcast`. */
-    val broadcastUrl: String
-        get() = SIGNALING_BASE_URL.replace("https://", "wss://").replace("http://", "ws://") +
-            "/rooms/broadcast"
+    val broadcastUrl: String get() = "$signalingWebSocketBase/rooms/broadcast"
+
+    /**
+     * Where a host announces what it is playing. See signaling's `GET /rooms/presence`.
+     *
+     * A separate socket from [broadcastUrl], and not an accident: audio is published only once
+     * somebody tunes in, so a host listening alone has no audio socket open at all. Presence
+     * riding that socket would leave exactly the people worth tuning into invisible.
+     */
+    val presenceUrl: String get() = "$signalingWebSocketBase/rooms/presence"
 
     val joinUrl: String get() = "$SIGNALING_BASE_URL/rooms/join"
 
-    /** Friends broadcasting right now, already filtered by who is allowed to hear them. */
+    /** Friends listening right now, already filtered by who is allowed to hear them. */
     val activeUrl: String get() = "$SIGNALING_BASE_URL/rooms/active"
 }
 

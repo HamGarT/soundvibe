@@ -3,13 +3,13 @@ package com.hamgar.soundvibe.domain.model
 /**
  * A friend: who they are, plus their presence when anything is known about it.
  *
- * Presence is entirely optional today because **no server reports it yet** — the WebSocket
- * layer that would carry "what is X playing" is not built. Friendships come from
- * soundvibe-core and are real; everyone simply shows as offline until presence exists.
+ * Friendships come from soundvibe-core; presence comes from signaling, which each host's phone
+ * keeps current over its own WebSocket while it plays. Presence stays optional because most
+ * friends are not listening at any given moment, and someone who never signs in never
+ * announces anything at all.
  *
- * Originally this modelled presence only. [nowPlaying] is non-null while they're "on the
- * turntable" (actively listening); when null, [lastPlayedAt] describes when they
- * last were.
+ * [nowPlaying] is non-null while they're "on the turntable" (actively listening); when null,
+ * [lastPlayedAt] describes when they last were.
  */
 data class Friend(
     val id: String,

@@ -63,6 +63,20 @@ data class ActiveHostDto(
     @SerialName("display_name") val displayName: String? = null,
     @SerialName("avatar_url") val avatarUrl: String? = null,
     val room: String,
+
+    /**
+     * What they are playing, when they have said so.
+     *
+     * Defaulted rather than required: a host whose audio is flowing but whose presence socket
+     * dropped is still listed — being active is what enables the button — and it arrives with
+     * these blank. Older builds of signaling omit them entirely, which the same defaults cover.
+     */
+    val title: String = "",
+    val artist: String = "",
+    val album: String = "",
+    @SerialName("duration_ms") val durationMs: Long = 0L,
+    /** Where the host was at their last announcement, not now: these arrive seconds apart. */
+    @SerialName("position_ms") val positionMs: Long = 0L,
 )
 
 @Serializable

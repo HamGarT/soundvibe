@@ -125,10 +125,20 @@ class OpusStreamEncoder(
     private fun encodeLoop(encoder: MediaCodec) {
         val pcm = ByteArray(FRAME_BYTES)
         val bufferInfo = MediaCodec.BufferInfo()
+
+        // The clock starts only once there is audio banked. Draining a jitter buffer that
+        // starts empty, at exactly the rate it fills, leaves its occupancy hovering at zero:
+        // every burst that arrives a little late underruns and gets padded with silence, and
+        // the listener hears the first seconds chopped up. It settles on its own once
+        // ExoPlayer's AudioTrack gets ahead of the speaker, which is why it only ever sounded
+        // broken at the start — but the buffer is there precisely to absorb that, and it
+        // cannot absorb anything while empty.
+        awaitPreroll()
         val startNs = System.nanoTime()
 
         var framesRead = 0L
         var presentationTimeUs = 0L
+        var lastStatsFrame = 0L
 
         while (running.get()) {
             val dueNs = startNs + framesRead * FRAME_DURATION_US * NANOS_PER_MICRO
@@ -145,6 +155,21 @@ class OpusStreamEncoder(
             tap.read(pcm, 0, FRAME_BYTES)
             framesRead++
 
+            // The tap has counted underruns and overflows since it was written, but nothing
+            // ever read them outside the tests, so a glitch on the listener's end could not be
+            // told apart from one introduced by the network. Silence climbing means the tap is
+            // starving; dropped climbing means the stream is not keeping up with playback.
+            // They point at opposite fixes, which is why they are worth separating.
+            if (framesRead - lastStatsFrame >= STATS_INTERVAL_FRAMES) {
+                lastStatsFrame = framesRead
+                logDebug(
+                    LOG,
+                    "buffer ${tap.bufferedBytes / STEREO_BYTES_PER_MS} ms, " +
+                        "silence ${tap.silenceBytes / STEREO_BYTES_PER_MS} ms, " +
+                        "dropped ${tap.droppedBytes / STEREO_BYTES_PER_MS} ms",
+                )
+            }
+
             val inputIndex = encoder.dequeueInputBuffer(DEQUEUE_TIMEOUT_US)
             if (inputIndex >= 0) {
                 encoder.getInputBuffer(inputIndex)?.apply {
@@ -157,6 +182,33 @@ class OpusStreamEncoder(
 
             drain(encoder, bufferInfo)
         }
+    }
+
+    /**
+     * Blocks until the tap holds [PREROLL_BYTES], or until [PREROLL_TIMEOUT_MS] gives up.
+     *
+     * The wait is bounded because a host who tunes in while paused would otherwise never
+     * reach the target: with playback stopped nothing fills the tap, and waiting for it would
+     * hang the stream instead of sending the silence that correctly represents a paused host.
+     * Starting late is only a delay; the buffered audio is what the listener wanted anyway.
+     */
+    private fun awaitPreroll() {
+        val deadlineNs = System.nanoTime() + PREROLL_TIMEOUT_MS * NANOS_PER_MILLI
+
+        while (running.get() && tap.bufferedBytes < PREROLL_BYTES) {
+            if (System.nanoTime() >= deadlineNs) {
+                logDebug(LOG, "preroll timed out at ${tap.bufferedBytes / STEREO_BYTES_PER_MS} ms; starting anyway")
+                return
+            }
+            try {
+                Thread.sleep(PREROLL_POLL_MS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return
+            }
+        }
+
+        logDebug(LOG, "preroll ${tap.bufferedBytes / STEREO_BYTES_PER_MS} ms buffered; starting")
     }
 
     private fun drain(encoder: MediaCodec, bufferInfo: MediaCodec.BufferInfo) {
@@ -195,6 +247,25 @@ class OpusStreamEncoder(
         /** 20 ms of 48 kHz 16-bit stereo. */
         const val FRAME_BYTES =
             (PlayerAudioTap.OUTPUT_SAMPLE_RATE / 1000) * 20 * PlayerAudioTap.STEREO_FRAME_BYTES
+
+        /** 20 ms of 48 kHz 16-bit stereo, per millisecond — for reporting byte counts as time. */
+        private const val STEREO_BYTES_PER_MS =
+            (PlayerAudioTap.OUTPUT_SAMPLE_RATE / 1000) * PlayerAudioTap.STEREO_FRAME_BYTES
+
+        /**
+         * How much audio to bank before the clock starts: half of the tap's capacity.
+         *
+         * Half leaves the buffer equal room to absorb a late burst and an early one. Filling
+         * it further would only add delay between what the host hears and what the listener
+         * does, which is the thing the buffer size was chosen to keep small.
+         */
+        private const val PREROLL_BYTES = 100 * STEREO_BYTES_PER_MS
+
+        private const val PREROLL_TIMEOUT_MS = 1_000L
+        private const val PREROLL_POLL_MS = 5L
+
+        /** Roughly every 5 s at 20 ms a frame. Often enough to see a trend, rare enough to read. */
+        private const val STATS_INTERVAL_FRAMES = 250L
 
         private const val DEQUEUE_TIMEOUT_US = 0L
         private const val STOP_TIMEOUT_MS = 1_000L

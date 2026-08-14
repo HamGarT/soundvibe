@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hamgar.soundvibe.core.permissions.PermissionController
 import com.hamgar.soundvibe.data.player.PlaybackSessionRecorder
+import com.hamgar.soundvibe.data.streaming.PresenceAnnouncer
 import com.hamgar.soundvibe.domain.usecase.auth.RestoreSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ScanLibraryUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.RestorePlaybackSessionUseCase
@@ -27,6 +28,8 @@ import kotlinx.coroutines.launch
  * @param recorder taken purely for its constructor side effect — resolving it starts the
  *   collector that keeps the stored session current. Koin builds singletons lazily, so
  *   something has to ask for it, and app start is when it needs to begin.
+ * @param presenceAnnouncer taken for the same reason: it watches playback and tells signaling
+ *   what this user is listening to, which has to work whatever screen is open — including none.
  */
 class AppViewModel(
     private val scanLibrary: ScanLibraryUseCase,
@@ -34,6 +37,7 @@ class AppViewModel(
     private val restorePlaybackSession: RestorePlaybackSessionUseCase,
     private val restoreSession: RestoreSessionUseCase,
     @Suppress("unused") private val recorder: PlaybackSessionRecorder,
+    @Suppress("unused") private val presenceAnnouncer: PresenceAnnouncer,
 ) : ViewModel() {
 
     init {

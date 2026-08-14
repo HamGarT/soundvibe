@@ -1,7 +1,12 @@
 package com.hamgar.soundvibe.data.streaming
 
 import android.content.Context
+import com.hamgar.soundvibe.core.common.logDebug
+import io.livekit.android.AudioOptions
+import io.livekit.android.AudioType
 import io.livekit.android.LiveKit
+import io.livekit.android.LiveKitOverrides
+import io.livekit.android.util.LoggingLevel
 import io.livekit.android.RoomOptions
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.events.collect
@@ -30,6 +35,10 @@ class TuneInSession(
     private val scope: CoroutineScope,
 ) {
 
+    private companion object {
+        const val LOG = "[soundvibe-tunein]"
+    }
+
     /** What the UI needs to distinguish "connecting…" from silence. */
     enum class State { Idle, Connecting, Listening, HostLeft, Failed }
 
@@ -50,6 +59,12 @@ class TuneInSession(
         if (room != null) return
         _state.value = State.Connecting
 
+        // El SDK no loguea nada por defecto, y sin esto un fallo de conexion o de
+        // ICE es indistinguible de un stream mudo.
+        LiveKit.loggingLevel = LoggingLevel.DEBUG
+
+        logDebug(LOG, "connecting to $roomName at $url")
+
         val session = LiveKit.create(
             appContext = context.applicationContext,
             options = RoomOptions(
@@ -58,13 +73,33 @@ class TuneInSession(
                 audioTrackCaptureDefaults = null,
                 videoTrackCaptureDefaults = null,
             ),
+            overrides = LiveKitOverrides(
+                audioOptions = AudioOptions(
+                    // The SDK defaults to CallAudioType, which puts the stream on
+                    // MODE_IN_COMMUNICATION / USAGE_VOICE_COMMUNICATION / STREAM_VOICE_CALL —
+                    // it tells Android this is a phone call, and Android obliges: the voice
+                    // pipeline narrows the sound, many devices fold it down to mono, and the
+                    // volume ends up on the call slider instead of the media one. That default
+                    // is right for the video calls this SDK usually carries and wrong for
+                    // music, and it undoes on the listener's speaker everything the 48 kHz
+                    // stereo path upstream is careful to preserve.
+                    //
+                    // This side only ever listens, which is the exact case MediaAudioType
+                    // documents itself for.
+                    audioOutputType = AudioType.MediaAudioType(),
+                ),
+            ),
         )
         room = session
 
         events = scope.launch {
             session.events.collect { event ->
+                logDebug(LOG, "room event: ${event::class.simpleName}")
                 when (event) {
-                    is RoomEvent.TrackSubscribed -> _state.value = State.Listening
+                    is RoomEvent.TrackSubscribed -> {
+                        logDebug(LOG, "subscribed to ${event.track.name} — audio should play now")
+                        _state.value = State.Listening
+                    }
 
                     // The host stopping is the common ending, and the one that used to be
                     // indistinguishable from a broken app: audio simply stopped. Saying so
@@ -85,7 +120,13 @@ class TuneInSession(
 
         scope.launch {
             runCatching { session.connect(url, token) }
-                .onFailure { _state.value = State.Failed }
+                .onSuccess { logDebug(LOG, "connected; waiting for the host's track") }
+                .onFailure {
+                    // Swallowed silently before, which made a refused connection look
+                    // identical to a host who simply was not sending anything.
+                    logDebug(LOG, "connect failed: ${it::class.simpleName}: ${it.message}")
+                    _state.value = State.Failed
+                }
         }
     }
 

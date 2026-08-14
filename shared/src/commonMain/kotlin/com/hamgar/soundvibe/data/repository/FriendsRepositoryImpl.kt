@@ -1,12 +1,14 @@
 package com.hamgar.soundvibe.data.repository
 
+import com.hamgar.soundvibe.data.remote.friends.ActiveHostDto
 import com.hamgar.soundvibe.data.remote.friends.ActiveHostsApi
 import com.hamgar.soundvibe.data.remote.friends.FriendsApi
 import com.hamgar.soundvibe.data.streaming.TuneInController
+import com.hamgar.soundvibe.domain.model.AudioFormat
 import com.hamgar.soundvibe.domain.model.Friend
 import com.hamgar.soundvibe.domain.model.FriendRequest
 import com.hamgar.soundvibe.domain.model.ListeningSession
-import com.hamgar.soundvibe.domain.model.liveNowPlayingSong
+import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.repository.FriendsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,10 +56,7 @@ class FriendsRepositoryImpl(
                 avatarUrl = dto.avatarUrl,
                 username = dto.username,
                 friendshipId = dto.friendshipId,
-                // A placeholder track: it is what makes `isOnline` true, and the screen keys
-                // its "on the turntable" section off that. The server does not report titles
-                // yet, so there is nothing truer to put here.
-                nowPlaying = live[dto.userId]?.let { liveNowPlayingSong() },
+                nowPlaying = live[dto.userId]?.toNowPlaying(),
             )
         }
         _requests.value = api.pendingRequests().map { dto ->
@@ -115,3 +114,30 @@ class FriendsRepositoryImpl(
         _activeSession.value = null
     }
 }
+
+/**
+ * The track a friend is broadcasting, as a [Song] the existing screens can render.
+ *
+ * Not a library song and deliberately shaped like one anyway: `nowPlaying` being non-null is
+ * what marks a friend as online, and the friends row, the turntable and the tune-in card all
+ * already know how to draw a [Song]. Giving presence its own type would mean teaching all
+ * three about a second one for no gain.
+ *
+ * [Song.uri] stays empty because there is nothing local to play — this describes a stream that
+ * arrives over LiveKit, and anything that tried to open it as a file would be wrong to.
+ */
+private fun ActiveHostDto.toNowPlaying(): Song = Song(
+    // Namespaced by host so two friends playing the same track are not the same Song to
+    // whatever keys a list on the id.
+    id = "live:$hostId",
+    uri = "",
+    // A host whose presence socket dropped while their audio kept flowing arrives with no
+    // title. They are still listed, because being active is what enables the button, so the
+    // card needs something to say.
+    title = title.ifBlank { "Live now" },
+    artist = artist,
+    album = album,
+    durationMs = durationMs,
+    format = AudioFormat.OTHER,
+    sizeBytes = 0,
+)
