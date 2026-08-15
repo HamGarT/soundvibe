@@ -9,14 +9,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.SectionHeader
 import com.hamgar.soundvibe.core.designsystem.component.SongRow
-import com.hamgar.soundvibe.feature.home.component.ContinueListening
-import com.hamgar.soundvibe.feature.home.component.CratesGrid
+import com.hamgar.soundvibe.feature.home.component.CratesRow
 import com.hamgar.soundvibe.feature.home.component.FriendsRow
+import com.hamgar.soundvibe.feature.home.component.HomeHeadline
 import com.hamgar.soundvibe.feature.home.component.ListeningNowRow
-import com.hamgar.soundvibe.feature.home.component.NowSpinningDeck
 import com.hamgar.soundvibe.feature.home.component.TopSongsRow
+import com.hamgar.soundvibe.feature.home.component.VisualizerPanel
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
@@ -46,33 +47,38 @@ fun HomeScreen(
 
     LazyColumn(
         modifier = modifier,
-        // Was 8dp under the header that used to sit here; now it is the top of the page.
-        contentPadding = PaddingValues(top = 18.dp, bottom = 24.dp),
+        // Was 8dp under the header that used to sit here; now it is the top of the page. The
+        // bottom carries room for the floating transport, which is drawn over this list rather
+        // than above it — see LocalMiniPlayerInset.
+        contentPadding = PaddingValues(
+            top = 18.dp,
+            bottom = 24.dp + LocalMiniPlayerInset.current,
+        ),
     ) {
-        // The headline and the deck are one unit: the title names the track, the deck is the
-        // way back into it. Neither appears with nothing playing and nothing played — there is
-        // no track to continue, and a deck with an empty platter would just be decoration.
-        uiState.nowSpinning.currentSong?.let { song ->
+        // Shown always, unlike everything below it: the slogan is an invitation, so it holds
+        // the top of the page hardest on the one visit where nothing has been played yet.
+        item {
+            HomeHeadline(modifier = Modifier.padding(horizontal = PageMargin))
+        }
+
+        if (uiState.visibleCrates.isNotEmpty()) {
             item {
-                ContinueListening(
-                    song = song,
+                SectionHeader(
+                    title = "Crates",
+                    actionLabel = "All playlists",
+                    onActionClick = onOpenPlaylists,
                     modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(top = 18.dp),
+                        .padding(horizontal = PageMargin)
+                        .padding(top = 8.dp, bottom = 14.dp),
                 )
             }
             item {
-                NowSpinningDeck(
-                    isPlaying = uiState.nowSpinning.isPlaying,
-                    onClick = onOpenNowPlaying,
-                    modifier = Modifier.padding(top = 18.dp),
-                    albumArtUri = song.albumArtUri,
+                CratesRow(
+                    crates = uiState.visibleCrates,
+                    onCrateClick = { onOpenCrate(it.id) },
                 )
             }
         }
-
-        // Full-bleed and rule-separated, so the two read as one pair of doors. Only the first
-        // of the pair draws a top rule — see HomeSummaryRow.showTopRule.
         item {
             // The richer row when there is someone to name, the plain door otherwise. Friends
             // must always be reachable from Home: gating the only entrance on presence — which
@@ -95,24 +101,17 @@ fun HomeScreen(
             )
         }
 
-        if (uiState.visibleCrates.isNotEmpty()) {
-            item {
-                SectionHeader(
-                    title = "Crates",
-                    actionLabel = "All playlists",
-                    onActionClick = onOpenPlaylists,
-                    modifier = Modifier
-                        .padding(horizontal = PageMargin)
-                        .padding(top = 26.dp, bottom = 14.dp),
-                )
-            }
-            item {
-                CratesGrid(
-                    crates = uiState.visibleCrates,
-                    onCrateClick = { onOpenCrate(it.id) },
-                )
-            }
+        // Under the headline rather than behind it, and full-bleed while the headline holds
+        // the page margin — the meter is its own band of the page, not a texture on the type.
+        item {
+            VisualizerPanel(isActive = uiState.nowSpinning.isPlaying)
         }
+
+        // Full-bleed and rule-separated, so the two read as one pair of doors. Only the first
+        // of the pair draws a top rule — see HomeSummaryRow.showTopRule.
+
+
+
 
         // Hidden until something has actually been played, like the sections above —
         // "Recently played" with nothing under it reads as broken rather than as empty.
@@ -124,7 +123,7 @@ fun HomeScreen(
                     onActionClick = onOpenSongs,
                     modifier = Modifier
                         .padding(horizontal = PageMargin)
-                        .padding(top = 28.dp, bottom = 6.dp),
+                        .padding(top = 10.dp, bottom = 6.dp),
                 )
             }
         }

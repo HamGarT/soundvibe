@@ -45,12 +45,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.BackgroundImage
 import com.hamgar.soundvibe.core.designsystem.component.ChevronLeft
 import com.hamgar.soundvibe.core.designsystem.component.SectionLabel
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.designsystem.theme.accentSpec
 import com.hamgar.soundvibe.core.designsystem.theme.ambientGlowOverlay
+import com.hamgar.soundvibe.core.designsystem.theme.colorFromHex
 import com.hamgar.soundvibe.core.designsystem.theme.contrastRatio
 import com.hamgar.soundvibe.core.designsystem.theme.customAccentSpec
 import com.hamgar.soundvibe.core.designsystem.theme.jetBrainsMonoFamily
@@ -114,9 +116,16 @@ fun AdvancedAppearanceScreen(
                         .background(
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.0f to SoundvibeColors.InkElevated,
-                                    0.6f to lerp(SoundvibeColors.InkElevated, SoundvibeColors.Ink, 0.7f),
-                                    1.0f to SoundvibeColors.Ink,
+                                    // Page rather than Ink: these follow a chosen background
+                                    // colour, which Ink deliberately does not. See
+                                    // SoundvibeColorScheme.page.
+                                    0.0f to SoundvibeColors.PageElevated,
+                                    0.6f to lerp(
+                                        SoundvibeColors.PageElevated,
+                                        SoundvibeColors.Page,
+                                        0.7f,
+                                    ),
+                                    1.0f to SoundvibeColors.Page,
                                 ),
                             ),
                         )
@@ -131,7 +140,14 @@ fun AdvancedAppearanceScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = PageMargin, end = PageMargin, top = 14.dp, bottom = 40.dp),
+                    // The bottom padding is inside the scroll container, so it scrolls:
+                    // room for the floating transport drawn over this screen.
+                    .padding(
+                        start = PageMargin,
+                        end = PageMargin,
+                        top = 14.dp,
+                        bottom = 40.dp + LocalMiniPlayerInset.current,
+                    ),
             ) {
                 SectionLabel("Custom accent", modifier = Modifier.padding(bottom = 12.dp))
 
@@ -178,11 +194,16 @@ fun AdvancedAppearanceScreen(
                 BackgroundImageCard(
                     path = uiState.backgroundImagePath,
                     scrim = uiState.backgroundScrim,
+                    appliedColor = uiState.colorApplied,
+                    colorDraft = uiState.colorDraft,
+                    colorNormalized = uiState.colorNormalized,
                     isPicking = uiState.isPickingImage,
                     accent = accent,
                     onPick = viewModel::onPickImage,
                     onRemove = viewModel::onRemoveImage,
                     onScrimChanged = viewModel::onScrimChanged,
+                    onColorDraftChanged = viewModel::onColorDraftChanged,
+                    onClearColor = viewModel::onClearColor,
                 )
 
                 SectionLabel("Fallback", modifier = Modifier.padding(top = 28.dp, bottom = 12.dp))
@@ -241,6 +262,15 @@ private fun HexField(
     isValid: Boolean,
     accent: Color,
     onValueChange: (String) -> Unit,
+    /**
+     * What the trailing chip shows.
+     *
+     * Defaults to [accent] because on the accent's own field the two are the same thing — the
+     * colour is applied as it is typed, so the app's accent *is* the entry. Any other field has
+     * to say what it is editing, or the chip reports the accent while the user types a
+     * background.
+     */
+    swatch: Color = accent,
 ) {
     val shape = RoundedCornerShape(14.dp)
     // The border is the validity indicator. An error message that appeared and vanished on
@@ -296,7 +326,7 @@ private fun HexField(
             modifier = Modifier
                 .size(26.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(if (isValid) accent else Color.Transparent)
+                .background(if (isValid) swatch else Color.Transparent)
                 .border(
                     1.dp,
                     SoundvibeColors.Overlay.copy(alpha = if (isValid) 0.18f else 0.10f),
@@ -418,11 +448,18 @@ private fun PreviewTile(
 private fun BackgroundImageCard(
     path: String?,
     scrim: Int,
+    /** The background colour in force, or null for the theme's own page. */
+    appliedColor: String?,
+    colorDraft: String,
+    /** The entry in canonical form, or null while it is not yet a colour. */
+    colorNormalized: String?,
     isPicking: Boolean,
     accent: Color,
     onPick: () -> Unit,
     onRemove: () -> Unit,
     onScrimChanged: (Int) -> Unit,
+    onColorDraftChanged: (String) -> Unit,
+    onClearColor: () -> Unit,
 ) {
     RaisedCard {
         Column {
@@ -458,6 +495,7 @@ private fun BackgroundImageCard(
                     onValueChange = onScrimChanged,
                     modifier = Modifier.padding(top = 10.dp),
                 )
+
             } else {
                 Text(
                     text = "No background image",
@@ -472,6 +510,39 @@ private fun BackgroundImageCard(
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
+
+            // Outside the branch, because it applies either way — with a photo it is what the
+            // dim fades toward, without one it is the page. Two fields for those would be two
+            // ways of answering one question.
+            Text(
+                text = "Background colour",
+                style = MaterialTheme.typography.titleSmall,
+                color = SettingsText,
+                modifier = Modifier.padding(top = 20.dp),
+            )
+            Text(
+                text = when {
+                    appliedColor == null && path != null ->
+                        "Empty dims toward the page itself, which follows the theme."
+                    appliedColor == null ->
+                        "Empty leaves the page the theme's own, under the glow."
+                    path != null -> "The dim fades toward #$appliedColor."
+                    else -> "The page is #$appliedColor, with the glow over it."
+                },
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                color = SoundvibeColors.TextMuted,
+                modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
+            )
+            HexField(
+                value = colorDraft,
+                isValid = colorNormalized != null,
+                accent = accent,
+                onValueChange = onColorDraftChanged,
+                // The entry itself, not the accent. Taken from the draft rather than from the
+                // stored setting so the chip lands on the keystroke that completes the colour
+                // rather than a frame behind it.
+                swatch = colorNormalized?.let(::colorFromHex) ?: accent,
+            )
 
             Row(
                 modifier = Modifier.padding(top = 16.dp),
@@ -489,6 +560,16 @@ private fun BackgroundImageCard(
                         color = SoundvibeColors.TextSecondary,
                         enabled = true,
                         onClick = onRemove,
+                    )
+                }
+                // Emptying the field cannot do this on its own: a blank entry is not a colour,
+                // so it never reaches the setting and the last good one would stay applied.
+                if (appliedColor != null) {
+                    CardButton(
+                        label = "Reset colour",
+                        color = SoundvibeColors.TextSecondary,
+                        enabled = true,
+                        onClick = onClearColor,
                     )
                 }
             }

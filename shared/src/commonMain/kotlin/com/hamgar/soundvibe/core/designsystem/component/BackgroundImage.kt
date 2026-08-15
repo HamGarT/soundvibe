@@ -17,10 +17,14 @@ import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
  * built to diffuse into flat ink reads as a stain over a photograph, so `App` paints one or
  * the other, never both.
  *
- * **The scrim dims toward [SoundvibeColors.Ink], not toward black.** On the light scheme the
- * page is white, and a black veil there would not be "less image", it would be a different
- * and much darker theme. Tinting toward whichever page is in force means the slider runs from
- * the photograph to the app as it looks with no image at all, in both directions.
+ * **The scrim dims toward [SoundvibeColors.Page], not toward black.** On the light
+ * scheme the page is white, and a black veil there would not be "less image", it would be a
+ * different and much darker theme. Tinting toward whichever page is in force means the slider
+ * runs from the photograph to the app as it looks with no image at all, in both directions.
+ *
+ * A user-chosen background colour replaces [SoundvibeColors.Page] in the theme, so it arrives
+ * here without this having to be told about it. It carries no alpha of its own — [scrimPercent]
+ * is still the only strength control, so the two remain one dial and one colour.
  *
  * Surfaces are left opaque on purpose for now: cards therefore cover the image wherever they
  * fall, and it shows through the margins and the gaps between sections.
@@ -44,7 +48,7 @@ fun BackgroundImage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(SoundvibeColors.Ink.copy(alpha = scrimPercent / 100f)),
+                .background(SoundvibeColors.Page.copy(alpha = scrimPercent / 100f)),
         )
     }
 }

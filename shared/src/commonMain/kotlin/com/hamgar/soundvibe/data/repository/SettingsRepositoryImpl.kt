@@ -31,6 +31,7 @@ private const val KEY_GLOW = "glow"
 private const val KEY_GLOW_STYLE = "glow_style"
 private const val KEY_BACKGROUND_IMAGE = "background_image_path"
 private const val KEY_BACKGROUND_SCRIM = "background_scrim"
+private const val KEY_BACKGROUND_COLOR_HEX = "background_color_hex"
 private const val KEY_CROSSFADE = "crossfade_seconds"
 private const val KEY_GAPLESS = "gapless_playback"
 private const val KEY_SPIN_RECORD = "spin_record"
@@ -92,6 +93,8 @@ class SettingsRepositoryImpl(
             backgroundScrim = stored[KEY_BACKGROUND_SCRIM]?.toIntOrNull()
                 ?.coerceIn(AppSettings.SCRIM_RANGE.first, AppSettings.SCRIM_RANGE.last)
                 ?: defaults.backgroundScrim,
+            // Re-validated on the way out for the same reason the accent is.
+            backgroundColorHex = stored[KEY_BACKGROUND_COLOR_HEX]?.let(AccentHex::normalize),
             crossfadeSeconds = stored[KEY_CROSSFADE]?.toIntOrNull()
                 ?.coerceIn(AppSettings.CROSSFADE_RANGE.first, AppSettings.CROSSFADE_RANGE.last)
                 ?: defaults.crossfadeSeconds,
@@ -118,6 +121,9 @@ class SettingsRepositoryImpl(
                 ?.let { queries.upsert(KEY_BACKGROUND_IMAGE, it) }
                 ?: queries.delete(KEY_BACKGROUND_IMAGE)
             queries.upsert(KEY_BACKGROUND_SCRIM, settings.backgroundScrim.toString())
+            settings.backgroundColorHex
+                ?.let { queries.upsert(KEY_BACKGROUND_COLOR_HEX, it) }
+                ?: queries.delete(KEY_BACKGROUND_COLOR_HEX)
             queries.upsert(KEY_CROSSFADE, settings.crossfadeSeconds.toString())
             queries.upsert(KEY_GAPLESS, settings.gaplessPlayback.toString())
             queries.upsert(KEY_SPIN_RECORD, settings.spinRecord.toString())

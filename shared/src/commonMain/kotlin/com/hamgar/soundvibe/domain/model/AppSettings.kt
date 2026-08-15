@@ -44,6 +44,28 @@ data class AppSettings(
      * makes most images work on the first try rather than the fifth.
      */
     val backgroundScrim: Int = 30,
+    /**
+     * The colour behind the app, or null for the page's own ink.
+     *
+     * One setting with two jobs, because they are the same job: with a [backgroundImagePath]
+     * set it is what [backgroundScrim] dims the photograph *toward*, and with no image it fills
+     * the page under the ambient glow. Either way it answers "what colour is the background",
+     * which is why it is not two preferences.
+     *
+     * Stored the same way as [customAccentHex] and parsed by the same [AccentHex] — six hex
+     * digits, no `#`, no alpha. Alpha is [backgroundScrim]'s job and always was, so a colour
+     * carrying its own would be a second strength control fighting the slider.
+     *
+     * Null is not the same as choosing black. The default follows whichever page is in force,
+     * which is what makes the scrim slider run from the photograph to the app-with-no-image on
+     * the light scheme as well as the dark one; a stored colour opts out and is used on both.
+     *
+     * **Only the page.** It deliberately does not become the scheme's ink: half the app reads
+     * that as a *contrast* colour — the check in the playlist picker, the ring around an
+     * avatar, text on an accent fill — and those would disappear against a page colour chosen
+     * for its own sake.
+     */
+    val backgroundColorHex: String? = null,
     /** Seconds of overlap between tracks; `0` disables it. See [CROSSFADE_RANGE]. */
     val crossfadeSeconds: Int = 0,
     val gaplessPlayback: Boolean = true,
@@ -70,12 +92,23 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
  * [com.hamgar.soundvibe.core.designsystem.theme.jetBrainsMonoFamily].
  *
  * [displayName] is what the settings picker shows and is deliberately not the file name.
- * [shortLabel] is the same thing trimmed to fit three across a segmented control.
+ * [shortLabel] is the same thing trimmed to fit four across a segmented control — the cells are
+ * even widths, so the longest label sets what all four can hold.
  */
 enum class DisplayFont(val displayName: String, val shortLabel: String) {
-    BRICOLAGE("Bricolage Grotesque", "Bricolage"),
+    BRICOLAGE("Bricolage Grotesque", "Bric"),
     ARCHIVO("Archivo", "Archivo"),
     HOST_GROTESK("Host Grotesk", "Host"),
+
+    /**
+     * The odd one out, and deliberately last: a bitmap face among three grotesques.
+     *
+     * It sets the app in something closer to a hardware readout than to a document, which is
+     * the same instinct the fixed mono serves — so unlike the other three it is a *look*
+     * rather than a shade of neutral. Kept in the same list anyway, because it answers the
+     * same question the picker asks.
+     */
+    PIXELIFY("Pixelify Sans", "Pixel"),
 }
 
 /** How strongly the ambient glow is painted behind a screen. */

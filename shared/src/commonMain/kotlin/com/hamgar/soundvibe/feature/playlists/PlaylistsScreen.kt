@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.ArrowUpRight
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkFill
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkImage
@@ -110,7 +111,8 @@ fun PlaylistsScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    // Room for the floating transport drawn over this list.
+                    contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerInset.current),
                 ) {
                     uiState.playlists.chunked(BlockSize).forEach { block ->
                         item(key = block.first().id) {

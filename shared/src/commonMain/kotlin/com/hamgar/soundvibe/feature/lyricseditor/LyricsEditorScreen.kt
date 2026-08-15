@@ -102,9 +102,16 @@ fun LyricsEditorScreen(
                         .background(
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.0f to SoundvibeColors.InkElevated,
-                                    0.6f to lerp(SoundvibeColors.InkElevated, SoundvibeColors.Ink, 0.7f),
-                                    1.0f to SoundvibeColors.Ink,
+                                    // Page rather than Ink: these follow a chosen background
+                                    // colour, which Ink deliberately does not. See
+                                    // SoundvibeColorScheme.page.
+                                    0.0f to SoundvibeColors.PageElevated,
+                                    0.6f to lerp(
+                                        SoundvibeColors.PageElevated,
+                                        SoundvibeColors.Page,
+                                        0.7f,
+                                    ),
+                                    1.0f to SoundvibeColors.Page,
                                 ),
                             ),
                         )

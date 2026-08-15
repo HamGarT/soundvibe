@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hamgar.soundvibe.core.common.formatDuration
+import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkImage
 import com.hamgar.soundvibe.core.designsystem.component.ChevronLeft
 import com.hamgar.soundvibe.core.designsystem.component.DialogTextField
@@ -130,7 +131,8 @@ fun PlaylistDetailScreen(
             // menu sheet stops short of the bottom, hovering above the mini player like a card
             // rather than sitting on the edge of the display.
             modifier = Modifier.fillMaxSize().padding(contentPadding),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            // Room for the floating transport drawn over this list.
+            contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerInset.current),
         ) {
             // Inside the list rather than pinned above it, as in the design: this page leads
             // with a headline, and a fixed bar over it would compete with that.

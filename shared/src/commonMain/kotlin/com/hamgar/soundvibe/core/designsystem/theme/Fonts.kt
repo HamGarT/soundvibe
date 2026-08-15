@@ -12,9 +12,10 @@ import soundvibe.shared.generated.resources.archivo
 import soundvibe.shared.generated.resources.bricolage_grotesque
 import soundvibe.shared.generated.resources.host_grotesk
 import soundvibe.shared.generated.resources.jetbrains_mono
+import soundvibe.shared.generated.resources.pixelify_sans
 
 /**
- * The faces the design runs on: one of three interchangeable display faces, plus the fixed
+ * The faces the design runs on: one of the interchangeable display faces, plus the fixed
  * mono.
  *
  * Every file is a **variable** font: one file covers the whole weight range rather than one
@@ -30,7 +31,7 @@ import soundvibe.shared.generated.resources.jetbrains_mono
 /**
  * The display face the user picked — headlines, track titles, body copy.
  *
- * All three carry the same four weights, so the type scale in [soundvibeTypography] does not
+ * Every one carries the same four weights, so the type scale in [soundvibeTypography] does not
  * change with the choice: only the shapes do. That is the whole reason the scale can name
  * weights rather than per-face constants.
  */
@@ -39,6 +40,7 @@ fun displayFamily(font: DisplayFont): FontFamily = when (font) {
     DisplayFont.BRICOLAGE -> variableFamily(Res.font.bricolage_grotesque)
     DisplayFont.ARCHIVO -> variableFamily(Res.font.archivo)
     DisplayFont.HOST_GROTESK -> variableFamily(Res.font.host_grotesk)
+    DisplayFont.PIXELIFY -> variableFamily(Res.font.pixelify_sans)
 }
 
 /**

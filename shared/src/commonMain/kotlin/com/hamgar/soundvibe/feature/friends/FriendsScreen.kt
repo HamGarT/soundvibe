@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hamgar.soundvibe.core.common.formatRelativeTime
+import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.ChevronLeft
 import com.hamgar.soundvibe.core.designsystem.component.PersonAddGlyph
 import com.hamgar.soundvibe.core.designsystem.component.SectionLabel
@@ -120,7 +121,8 @@ fun FriendsScreen(
                 start = PageMargin,
                 end = PageMargin,
                 top = 16.dp,
-                bottom = 40.dp,
+                // Room for the floating transport drawn over this list.
+                bottom = 40.dp + LocalMiniPlayerInset.current,
             ),
         ) {
             uiState.activeSession?.let { session ->

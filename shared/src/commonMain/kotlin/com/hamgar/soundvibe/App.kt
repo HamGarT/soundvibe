@@ -18,14 +18,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hamgar.soundvibe.core.designsystem.component.BottomNavBar
+import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.MiniPlayerBar
 import com.hamgar.soundvibe.core.designsystem.component.NavDestination
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeTheme
@@ -51,14 +60,15 @@ import com.hamgar.soundvibe.feature.topsongs.TopSongsScreen
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
- * Compose root: theme + a hand-rolled single-level back stack (see [Route]). Swap for
- * Compose Multiplatform Navigation if deep links or a real back stack are ever needed —
- * not worth the dependency for six flat destinations plus one sheet.
+ * Compose root: theme + a hand-rolled back stack (see [Route]). Swap for Compose Multiplatform
+ * Navigation if deep links or saved state across process death are ever needed — still not worth
+ * the dependency for a list of routes and three operations on it.
  *
  * The ambient glow is painted once here, behind a transparent [Scaffold], so it stays fixed
  * while each screen's content scrolls under it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@Suppress("DEPRECATION")
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun App() {
     // Resolved outside SoundvibeTheme because it is what configures the theme. Injected as a
@@ -72,17 +82,39 @@ fun App() {
         customAccentHex = settings.customAccentHex,
         themeMode = settings.themeMode,
         displayFont = settings.displayFont,
+        pageColorHex = settings.backgroundColorHex,
     ) {
-        var route by remember { mutableStateOf<Route>(Route.Home) }
+        // The whole trail, not just where we are: the system back button needs somewhere to go,
+        // and a crate reachable from two places needs to return to whichever one opened it.
+        // Never empty — Home is the floor, and popping stops there.
+        val backStack = remember { mutableStateListOf<Route>(Route.Home) }
+        val route = backStack.last()
 
-        // A crate is now reachable from two places, and the back stack is one level deep, so
-        // the way out has to be recorded on the way in. The alternative is a real back stack —
-        // see [Route], which already notes when that becomes worth the dependency.
-        var crateOrigin by remember { mutableStateOf<Route>(Route.Playlists) }
+        fun push(destination: Route) {
+            // Tapping the way you already came in should not stack a second copy to back out of.
+            if (backStack.last() != destination) backStack.add(destination)
+        }
+
+        fun pop() {
+            if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+        }
+
+        // A tab is a sideways move, not a push: the trail is reset to Home plus the tab, so back
+        // from any tab lands on Home and back from Home leaves the app. Stacking tabs instead
+        // would make back retrace every tap of the bar, which is not what the bar is for.
+        fun selectTab(destination: Route) {
+            backStack.clear()
+            backStack.add(Route.Home)
+            if (destination != Route.Home) backStack.add(destination)
+        }
+
+        // Disabled on Home with nothing behind it, which hands the press back to the platform —
+        // that is the one place where back is supposed to close the app.
+        BackHandler(enabled = backStack.size > 1) { pop() }
 
         // Screens report when they put up a modal, because the mini player would otherwise
-        // draw over it — the Scaffold places its bottomBar after the content slot, and a
-        // screen only ever gets the content slot. See PlaylistDetailScreen.
+        // draw over it: the bar is an overlay on top of the content, so it outranks anything
+        // a screen raises from inside its own slot. See PlaylistDetailScreen.
         var modalOpen by remember { mutableStateOf(false) }
         // Constructed for its side effect: loading the device library once per process, so no
         // screen depends on Songs having been visited first. See AppViewModel.
@@ -103,7 +135,7 @@ fun App() {
                 // One or the other, never both — see BackgroundImage. With a photograph in
                 // place the page fill would also be hidden behind it, so the modifier is
                 // dropped entirely rather than being handed GlowLevel.OFF, which still paints
-                // the ink underneath.
+                // the fill underneath.
                 .then(
                     if (backgroundImage == null) {
                         Modifier.ambientGlow(settings.glow, glowAnchor, settings.glowStyle)
@@ -141,27 +173,12 @@ fun App() {
                 // LyricsEditorScreen. The sheets already did.
                 contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
                 bottomBar = {
-                    // Not on the full player, and not in the lyrics editor: that screen owns
-                    // the transport itself, and a second title-and-play-button bar under its
-                    // own controls was one play button too many.
+                    // The nav bar alone. The mini player is *not* here: a bar in this slot has
+                    // the layout reserve a strip for it, and content stopping above the strip
+                    // means nothing ever passes behind the glass. It is drawn over the content
+                    // instead — see barShowing below.
                     if (route != Route.NowPlaying && route != Route.LyricsEditor && !modalOpen) {
                         Column {
-                            // Above the nav bar, not below it. The player is about what is
-                            // sounding now and the bar is about where you are; stacked the
-                            // other way the transport would sit under the destination you
-                            // just tapped, which reads as belonging to it.
-                            playbackState.currentSong?.let { song ->
-                                MiniPlayerBar(
-                                    title = song.title,
-                                    artist = song.artist,
-                                    isPlaying = playbackState.isPlaying,
-                                    onTogglePlayPause = playerViewModel::onTogglePlayPause,
-                                    artworkUri = song.albumArtUri,
-                                    onClick = { route = Route.NowPlaying },
-                                    insetBottom = route.navDestination == null,
-                                )
-                            }
-
                             // Only on the top-level destinations. On a pushed page — a crate,
                             // advanced appearance — the way out is that page's own back
                             // affordance, and a nav bar offering four sideways jumps would
@@ -170,13 +187,15 @@ fun App() {
                                 BottomNavBar(
                                     current = current,
                                     onSelect = { destination ->
-                                        route = when (destination) {
-                                            NavDestination.HOME -> Route.Home
-                                            NavDestination.SONGS -> Route.Songs
-                                            NavDestination.PLAYLISTS -> Route.Playlists
-                                            NavDestination.FRIENDS -> Route.Friends
-                                            NavDestination.SETTINGS -> Route.Settings
-                                        }
+                                        selectTab(
+                                            when (destination) {
+                                                NavDestination.HOME -> Route.Home
+                                                NavDestination.SONGS -> Route.Songs
+                                                NavDestination.PLAYLISTS -> Route.Playlists
+                                                NavDestination.FRIENDS -> Route.Friends
+                                                NavDestination.SETTINGS -> Route.Settings
+                                            },
+                                        )
                                     },
                                 )
                             }
@@ -185,96 +204,130 @@ fun App() {
                 },
             ) { contentPadding ->
                 val contentModifier = Modifier.fillMaxSize().padding(contentPadding)
-                // Captured into a local so the one route carrying an argument can be smart
-                // cast — `route` is a delegated property, which is never smart castable.
-                when (val current = route) {
-                    Route.Home -> HomeScreen(
-                        onOpenSongs = { route = Route.Songs },
-                        onOpenPlaylists = { route = Route.Playlists },
-                        onOpenCrate = {
-                            crateOrigin = Route.Home
-                            route = Route.PlaylistDetail(it)
-                        },
-                        onOpenTopSongs = { route = Route.TopSongs },
-                        onOpenNowPlaying = { route = Route.NowPlaying },
-                        onOpenFriends = { route = Route.Friends },
-                        modifier = contentModifier,
-                    )
-                    Route.Songs -> SongsScreen(
-                        currentSongId = playbackState.currentSong?.id,
-                        isPlaying = playbackState.isPlaying,
-                        // A tab, not a page pushed over Home: the way elsewhere is the bar.
-                        onBack = null,
-                        modifier = contentModifier,
-                    )
-                    Route.Playlists -> PlaylistsScreen(
-                        onPlaylistClick = {
-                            crateOrigin = Route.Playlists
-                            route = Route.PlaylistDetail(it.id)
-                        },
-                        modifier = contentModifier,
-                    )
-                    // Padding handed over separately, like Settings: its menu sheet has to
-                    // reach the physical bottom edge rather than stopping at the mini player.
-                    is Route.PlaylistDetail -> PlaylistDetailScreen(
-                        playlistId = current.playlistId,
-                        onBack = { route = crateOrigin },
-                        contentPadding = contentPadding,
-                        onModalVisibleChange = { modalOpen = it },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    Route.TopSongs -> TopSongsScreen(
-                        onBack = { route = Route.Home },
-                        modifier = contentModifier,
-                    )
-                    // The one destination behind an account. Dismissing goes Home rather than
-                    // leaving the user on an empty Friends screen they cannot use.
-                    Route.Friends -> AuthGate(
-                        reason = AuthReason.SeeFriends,
-                        onDismiss = { route = Route.Home },
-                        modifier = Modifier.fillMaxSize().padding(contentPadding),
+
+                // Not on the full player, and not in the lyrics editor: that screen owns the
+                // transport itself, and a second title-and-play-button bar under its own
+                // controls was one play button too many.
+                val song = playbackState.currentSong
+                val barShowing = song != null &&
+                    route != Route.NowPlaying && route != Route.LyricsEditor && !modalOpen
+
+                // Measured rather than assumed. The bar's height follows its text, which
+                // follows the user's font scale, and a hardcoded figure would leave the last
+                // row of every list either covered or floating above a gap.
+                var barHeight by remember { mutableStateOf(0.dp) }
+                val density = LocalDensity.current
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(
+                        LocalMiniPlayerInset provides if (barShowing) barHeight else 0.dp,
                     ) {
-                        FriendsScreen(
-                            onBack = { route = Route.Home },
-                            contentPadding = contentPadding,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        // Captured into a local so the one route carrying an argument can be smart
+                        // cast — `route` is a delegated property, which is never smart castable.
+                        when (val current = route) {
+                            Route.Home -> HomeScreen(
+                                onOpenSongs = { push(Route.Songs) },
+                                onOpenPlaylists = { push(Route.Playlists) },
+                                onOpenCrate = { push(Route.PlaylistDetail(it)) },
+                                onOpenTopSongs = { push(Route.TopSongs) },
+                                onOpenNowPlaying = { push(Route.NowPlaying) },
+                                onOpenFriends = { push(Route.Friends) },
+                                modifier = contentModifier,
+                            )
+                            Route.Songs -> SongsScreen(
+                                currentSongId = playbackState.currentSong?.id,
+                                isPlaying = playbackState.isPlaying,
+                                // A tab, not a page pushed over Home: the way elsewhere is the bar.
+                                onBack = null,
+                                modifier = contentModifier,
+                            )
+                            Route.Playlists -> PlaylistsScreen(
+                                onPlaylistClick = { push(Route.PlaylistDetail(it.id)) },
+                                modifier = contentModifier,
+                            )
+                            // Padding handed over separately, like Settings: its menu sheet has to
+                            // reach the physical bottom edge rather than stopping at the mini player.
+                            is Route.PlaylistDetail -> PlaylistDetailScreen(
+                                playlistId = current.playlistId,
+                                onBack = { pop() },
+                                contentPadding = contentPadding,
+                                onModalVisibleChange = { modalOpen = it },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            Route.TopSongs -> TopSongsScreen(
+                                onBack = { pop() },
+                                modifier = contentModifier,
+                            )
+                            // The one destination behind an account. Dismissing backs out rather than
+                            // leaving the user on an empty Friends screen they cannot use.
+                            Route.Friends -> AuthGate(
+                                reason = AuthReason.SeeFriends,
+                                onDismiss = { pop() },
+                                modifier = Modifier.fillMaxSize().padding(contentPadding),
+                            ) {
+                                FriendsScreen(
+                                    onBack = { pop() },
+                                    contentPadding = contentPadding,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            // Padding handed over separately so its sheets can reach the physical
+                            // bottom edge instead of stopping at the navigation bar.
+                            Route.NowPlaying -> NowPlayingScreen(
+                                onCollapse = { pop() },
+                                onOpenLyricsEditor = { push(Route.LyricsEditor) },
+                                contentPadding = contentPadding,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            // Same shape as Settings: full-bleed background, content inside the safe
+                            // area, so its own gradient reaches the screen edges.
+                            Route.LyricsEditor -> LyricsEditorScreen(
+                                onClose = { pop() },
+                                glowLevel = settings.glow,
+                                backgroundImagePath = backgroundImage,
+                                modifier = Modifier.fillMaxSize().padding(contentPadding),
+                            )
+                            // Given the raw size and the padding separately: its background is
+                            // full-bleed while its content stays inside the safe area.
+                            Route.Settings -> SettingsScreen(
+                                // A tab now, reached from the bar rather than pushed over Home.
+                                onBack = null,
+                                onOpenSongs = { push(Route.Songs) },
+                                onOpenAdvancedAppearance = { push(Route.AdvancedAppearance) },
+                                contentPadding = contentPadding,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            // Same full-bleed shape as Settings, and given the glow settings for the
+                            // same reason: it paints its own background over the app-root wash.
+                            Route.AdvancedAppearance -> AdvancedAppearanceScreen(
+                                onBack = { pop() },
+                                glowLevel = settings.glow,
+                                glowStyle = settings.glowStyle,
+                                contentPadding = contentPadding,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
-                    // Padding handed over separately so its sheets can reach the physical
-                    // bottom edge instead of stopping at the navigation bar.
-                    Route.NowPlaying -> NowPlayingScreen(
-                        onCollapse = { route = Route.Home },
-                        onOpenLyricsEditor = { route = Route.LyricsEditor },
-                        contentPadding = contentPadding,
-                        modifier = Modifier.fillMaxSize(),
+
+                // Over the content, not beside it. Placed clear of whatever the Scaffold has
+                // at the bottom — the nav bar on a tab, the gesture pill on a pushed page —
+                // which is what `contentPadding` measures.
+                if (barShowing && song != null) {
+                    MiniPlayerBar(
+                        title = song.title,
+                        artist = song.artist,
+                        isPlaying = playbackState.isPlaying,
+                        onTogglePlayPause = playerViewModel::onTogglePlayPause,
+                        artworkUri = song.albumArtUri,
+                        onClick = { push(Route.NowPlaying) },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = contentPadding.calculateBottomPadding())
+                            // Inside that padding, so what is reported is the bar itself
+                            // rather than the bar plus the gap it is held above.
+                            .onSizeChanged { barHeight = with(density) { it.height.toDp() } },
                     )
-                    // Same shape as Settings: full-bleed background, content inside the safe
-                    // area, so its own gradient reaches the screen edges.
-                    Route.LyricsEditor -> LyricsEditorScreen(
-                        onClose = { route = Route.NowPlaying },
-                        glowLevel = settings.glow,
-                        backgroundImagePath = backgroundImage,
-                        modifier = Modifier.fillMaxSize().padding(contentPadding),
-                    )
-                    // Given the raw size and the padding separately: its background is
-                    // full-bleed while its content stays inside the safe area.
-                    Route.Settings -> SettingsScreen(
-                        // A tab now, reached from the bar rather than pushed over Home.
-                        onBack = null,
-                        onOpenSongs = { route = Route.Songs },
-                        onOpenAdvancedAppearance = { route = Route.AdvancedAppearance },
-                        contentPadding = contentPadding,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    // Same full-bleed shape as Settings, and given the glow settings for the
-                    // same reason: it paints its own background over the app-root wash.
-                    Route.AdvancedAppearance -> AdvancedAppearanceScreen(
-                        onBack = { route = Route.Settings },
-                        glowLevel = settings.glow,
-                        glowStyle = settings.glowStyle,
-                        contentPadding = contentPadding,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                }
                 }
             }
         }

@@ -1,7 +1,11 @@
 package com.hamgar.soundvibe.domain.model
 
 /**
- * The stored form of a custom accent: six uppercase hex digits, no `#`.
+ * The stored form of a hand-entered colour: six uppercase hex digits, no `#`.
+ *
+ * Named for the custom accent, which was the first of them; [AppSettings.backgroundScrimHex]
+ * now shares it, because a colour someone types is a colour someone types and two parsers
+ * would only differ by accident.
  *
  * A plain string rather than a colour type because [AppSettings] is deliberately free of UI
  * types — the design system turns this into something paintable. Normalising on the way in

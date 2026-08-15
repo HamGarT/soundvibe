@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.scale
 import com.hamgar.soundvibe.domain.model.AccentChoice
 import com.hamgar.soundvibe.domain.model.DisplayFont
@@ -44,6 +45,19 @@ fun SoundvibeTheme(
     customAccentHex: String? = null,
     themeMode: ThemeMode = ThemeMode.DARK,
     displayFont: DisplayFont = DisplayFont.BRICOLAGE,
+    /**
+     * A hand-entered page colour, or null for the scheme's own.
+     *
+     * Applied here rather than at the app root so that every surface meaning "the page" follows
+     * it from one place — the root, the lifted pages Settings and Advanced paint for
+     * themselves, the fill a background photograph dims toward. Painted at the root instead, a
+     * screen with its own background would go on covering it.
+     *
+     * It replaces [SoundvibeColorScheme.page] only, never [SoundvibeColorScheme.ink]: half the
+     * app reads ink as a *contrast* colour, and those marks would vanish into a page colour
+     * chosen for its own sake.
+     */
+    pageColorHex: String? = null,
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -55,8 +69,17 @@ fun SoundvibeTheme(
     // searches (the contrast guard, and the gamut mapping inside it) whose answer does not
     // depend on which scheme is being built.
     val spec = remember(accent, customAccentHex) { resolveAccent(accent, customAccentHex) }
-    val colors = remember(dark, spec) {
-        if (dark) soundvibeDarkColors(spec) else soundvibeLightColors(spec)
+    val colors = remember(dark, spec, pageColorHex) {
+        val base = if (dark) soundvibeDarkColors(spec) else soundvibeLightColors(spec)
+        val page = pageColorHex?.let(::colorFromHex) ?: return@remember base
+        base.copy(
+            page = page,
+            // The lift is applied to the chosen colour rather than kept as the scheme's, so a
+            // lifted page stays a step above *its own* page instead of jumping to the theme's.
+            // Toward the overlay — white on dark, near-black on light — so it lifts in the
+            // direction the scheme considers "up" whatever colour it is handed.
+            pageElevated = lerp(page, base.overlay, PageLiftFraction),
+        )
     }
 
     CompositionLocalProvider(LocalSoundvibeColors provides colors) {
@@ -187,6 +210,14 @@ private fun SoundvibeColorScheme.glowStops(
     }
 }
 
+/**
+ * How far a chosen page colour is lifted for the pages the design raises slightly.
+ *
+ * Matched by eye to the scheme's own step, black to `#121216`, which is about this much of the
+ * way toward white.
+ */
+private const val PageLiftFraction = 0.07f
+
 /** Where the design's second stop sits along the ray — where the colour stops travelling. */
 private const val GlowMidPosition = 0.48f
 
@@ -282,7 +313,7 @@ fun Modifier.ambientGlow(
     anchor: GlowAnchor = GlowAnchor.TOP,
     style: GlowStyle = GlowStyle.SOLID,
 ): Modifier = this
-    .background(LocalSoundvibeColors.current.ink)
+    .background(LocalSoundvibeColors.current.page)
     .ambientGlowOverlay(level, anchor, style)
 
 /**

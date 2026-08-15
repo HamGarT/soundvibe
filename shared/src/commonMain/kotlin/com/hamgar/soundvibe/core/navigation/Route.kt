@@ -1,9 +1,9 @@
 package com.hamgar.soundvibe.core.navigation
 
 /**
- * Top-level destinations. Kept as a small hand-rolled back stack in [com.hamgar.soundvibe.App]
- * rather than Compose Multiplatform Navigation — revisit once deep links or multi-level
- * back stacks are needed (see docs/ARCHITECTURE.md).
+ * Destinations. Kept as a small hand-rolled back stack in [com.hamgar.soundvibe.App] rather than
+ * Compose Multiplatform Navigation — revisit once deep links or state surviving process death are
+ * needed (see docs/ARCHITECTURE.md).
  *
  * Queue is deliberately absent: it is a transient sheet over [NowPlaying], not a
  * destination of its own, so it is UI state rather than a route.

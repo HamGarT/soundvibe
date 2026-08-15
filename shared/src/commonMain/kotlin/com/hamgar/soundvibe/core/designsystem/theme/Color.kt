@@ -23,10 +23,27 @@ import com.hamgar.soundvibe.domain.model.AccentChoice
 @Immutable
 data class SoundvibeColorScheme(
     val isDark: Boolean,
-    /** Page background, below the glow. */
+    /**
+     * The scheme's own page colour, below the glow.
+     *
+     * Also the app's *contrast* colour: the check in the playlist picker, the ring around an
+     * avatar and text on an accent fill are all this. That dual role is why a user-chosen
+     * background does not land here — see [page].
+     */
     val ink: Color,
     /** A step above [ink], for pages the design lifts slightly (Settings). */
     val inkElevated: Color,
+    /**
+     * What the page is actually painted in — [ink] unless the user has chosen a background
+     * colour, which replaces this and nothing else.
+     *
+     * Everything that means "the page" reads this: the app root, the lifted pages, the fill a
+     * background photograph is dimmed toward. Everything that means "the opposite of the
+     * content" goes on reading [ink].
+     */
+    val page: Color,
+    /** [page]'s lifted step, standing in for [inkElevated] wherever a page is lifted. */
+    val pageElevated: Color,
     /** The ambient wash behind a page — see [ambientGlow]. */
     val inkGlow: Color,
     val surface: Color,
@@ -175,6 +192,9 @@ fun soundvibeDarkColors(accent: AccentSpec): SoundvibeColorScheme {
     isDark = true,
     ink = ink,
     inkElevated = Color(0xFF121216),
+    // The scheme's own page, unless SoundvibeTheme is given a background colour to put here.
+    page = ink,
+    pageElevated = Color(0xFF121216),
     // The design's own crest colour for the ambient wash, at the accent's hue. The rest of
     // the gradient is built from this hue too — see `glowStops` in SoundvibeTheme.
     inkGlow = oklch(GlowCrestLightness, GlowCrestChroma, hue),
@@ -217,6 +237,9 @@ fun soundvibeLightColors(accent: AccentSpec): SoundvibeColorScheme {
     isDark = false,
     ink = ink,
     inkElevated = Color(0xFFFFFFFF),
+    // The scheme's own page, unless SoundvibeTheme is given a background colour to put here.
+    page = ink,
+    pageElevated = Color(0xFFFFFFFF),
     // The design's wash is written for a dark page; at those lightnesses it would read as a
     // stain here, so the light scheme keeps the hue and inverts the lightness.
     inkGlow = oklch(LightGlowCrestLightness, LightGlowCrestChroma, hue),
@@ -254,6 +277,24 @@ fun readableOn(background: Color): Color =
     } else {
         TintPaper
     }
+
+/**
+ * Six hex digits to an opaque [Color], or null if they are not six hex digits.
+ *
+ * For colours the *user* typed, which have already been through
+ * [com.hamgar.soundvibe.domain.model.AccentHex] on the way in — this re-checks the length
+ * anyway, because the shorthand that normaliser expands (`ABC`) would otherwise parse here as
+ * a nearly black `0x000ABC` rather than fail.
+ *
+ * Always opaque. Alpha is carried by whatever is using the colour — the background dim gets
+ * its from the scrim slider — so a colour that brought its own would apply it twice.
+ */
+fun colorFromHex(hex: String): Color? {
+    val digits = hex.removePrefix("#")
+    if (digits.length != 6) return null
+    val parsed = digits.toLongOrNull(radix = 16) ?: return null
+    return Color(0xFF000000L or parsed)
+}
 
 /** Not [SoundvibeColorScheme.textPrimary]: these sit on a tint, not on the page, so they must
  *  not invert with the scheme — a light tile needs dark text in either theme. */
@@ -297,6 +338,9 @@ val LocalSoundvibeColors = staticCompositionLocalOf { soundvibeDarkColors() }
 object SoundvibeColors {
     val IsDark: Boolean @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.isDark
     val Ink: Color @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.ink
+    val Page: Color @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.page
+    val PageElevated: Color
+        @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.pageElevated
     val InkElevated: Color @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.inkElevated
     val InkGlow: Color @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.inkGlow
     val Surface: Color @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.surface

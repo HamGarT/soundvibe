@@ -34,6 +34,10 @@ data class AdvancedAppearanceUiState(
     val preset: AccentChoice = AccentChoice.VIOLET,
     val backgroundImagePath: String? = null,
     val backgroundScrim: Int = 0,
+    /** The background colour's hex field, with the same three states as [draft] above it. */
+    val colorDraft: String = "",
+    val colorNormalized: String? = null,
+    val colorApplied: String? = null,
     /** True while the system photo picker is open, so the row cannot be tapped twice. */
     val isPickingImage: Boolean = false,
 ) {
@@ -62,14 +66,19 @@ class AdvancedAppearanceViewModel(
      */
     private val draft = MutableStateFlow<String?>(null)
 
+    /** The background colour's field, held separately for exactly the same reasons as [draft]. */
+    private val colorDraft = MutableStateFlow<String?>(null)
+
     private val picking = MutableStateFlow(false)
 
     val uiState: StateFlow<AdvancedAppearanceUiState> = combine(
         observeSettings(),
         draft,
+        colorDraft,
         picking,
-    ) { settings, typed, isPicking ->
+    ) { settings, typed, colorTyped, isPicking ->
         val text = typed ?: settings.customAccentHex.orEmpty()
+        val colorText = colorTyped ?: settings.backgroundColorHex.orEmpty()
         AdvancedAppearanceUiState(
             draft = text,
             normalized = AccentHex.normalize(text),
@@ -77,6 +86,9 @@ class AdvancedAppearanceViewModel(
             preset = settings.accent,
             backgroundImagePath = settings.backgroundImagePath,
             backgroundScrim = settings.backgroundScrim,
+            colorDraft = colorText,
+            colorNormalized = AccentHex.normalize(colorText),
+            colorApplied = settings.backgroundColorHex,
             isPickingImage = isPicking,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AdvancedAppearanceUiState())
@@ -139,6 +151,27 @@ class AdvancedAppearanceViewModel(
         // The copy belongs to the app and nothing else references it, so clearing the
         // preference without deleting the file would leak a few megabytes per image chosen.
         removed?.let(backgroundImagePicker::discard)
+    }
+
+    /**
+     * The page's colour, applied as you type like the accent above it.
+     *
+     * Only the colour. With an image set the strength stays on [onScrimChanged] — a hex with
+     * alpha in it would be a second opacity control fighting the slider, which is why
+     * [AccentHex] rejects one.
+     */
+    fun onColorDraftChanged(value: String) {
+        val trimmed = value.take(MaxDraftLength)
+        colorDraft.value = trimmed
+        AccentHex.normalize(trimmed)?.let { hex ->
+            updateSettings { it.copy(backgroundColorHex = hex) }
+        }
+    }
+
+    /** Back to the theme's own page colour, which is what null means. */
+    fun onClearColor() {
+        colorDraft.value = ""
+        updateSettings { it.copy(backgroundColorHex = null) }
     }
 
     fun onScrimChanged(percent: Int) = updateSettings {

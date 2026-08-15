@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.ChevronLeft
 import com.hamgar.soundvibe.core.designsystem.component.ChevronRight
 import com.hamgar.soundvibe.core.designsystem.component.SectionLabel
@@ -115,9 +116,16 @@ fun SettingsScreen(
                             // the bottom.
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.0f to SoundvibeColors.InkElevated,
-                                    0.6f to lerp(SoundvibeColors.InkElevated, SoundvibeColors.Ink, 0.7f),
-                                    1.0f to SoundvibeColors.Ink,
+                                    // Page rather than Ink: these follow a chosen background
+                                    // colour, which Ink deliberately does not. See
+                                    // SoundvibeColorScheme.page.
+                                    0.0f to SoundvibeColors.PageElevated,
+                                    0.6f to lerp(
+                                        SoundvibeColors.PageElevated,
+                                        SoundvibeColors.Page,
+                                        0.7f,
+                                    ),
+                                    1.0f to SoundvibeColors.Page,
                                 ),
                             ),
                         )
@@ -137,7 +145,14 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = PageMargin, end = PageMargin, top = 14.dp, bottom = 40.dp),
+                    // The bottom padding is inside the scroll container, so it scrolls:
+                    // room for the floating transport drawn over this screen.
+                    .padding(
+                        start = PageMargin,
+                        end = PageMargin,
+                        top = 14.dp,
+                        bottom = 40.dp + LocalMiniPlayerInset.current,
+                    ),
             ) {
                 SectionLabel("Appearance", modifier = Modifier.padding(bottom = 12.dp))
 
@@ -503,7 +518,7 @@ private fun AdvancedRow(
  * title they would either wrap or force the title to.
  *
  * Each option is **set in the face it selects**, so the control is its own specimen sheet.
- * Picking a typeface from three identically-set labels would be picking blind.
+ * Picking a typeface from identically-set labels would be picking blind.
  *
  * Only the display face is offered. The mono face carries every uppercase panel label in the
  * app and is deliberately fixed — see [DisplayFont].
@@ -516,7 +531,7 @@ private fun TypefacePicker(
     modifier: Modifier = Modifier,
 ) {
     // Resolved for every option, not just the selected one, because each label is drawn in its
-    // own face. Loading three families costs one resource read each and they are cached.
+    // own face. Loading a family per option costs one resource read each and they are cached.
     val families = DisplayFont.entries.associateWith { displayFamily(it) }
 
     // Read here rather than inside the labelStyle lambda below: that lambda is plain Kotlin,
