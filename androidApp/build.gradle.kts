@@ -45,7 +45,22 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Signed with the debug key so the minified build can be installed and actually
+            // tested — an unsigned APK is one Android refuses outright, which meant the only
+            // installable build was the one R8 never touched.
+            //
+            // **For local testing only.** Play will not accept a debug-signed upload, and the
+            // debug keystore is shared by every Android install on the machine, so it proves
+            // nothing about who built this. Replace with a real keystore before shipping
+            // anywhere — at which point this line is the one to delete.
+            signingConfig = signingConfigs.getByName("debug")
+            // R8: strips unreachable code and renames what is left. The debug build is
+            // untouched, so this only affects what ships — and what shipped before was every
+            // dependency whole, across 22 dex files.
+            isMinifyEnabled = true
+            // Only meaningful with minification on: it uses R8's reachability answers to drop
+            // unreferenced drawables and strings as well.
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
