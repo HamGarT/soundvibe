@@ -83,6 +83,10 @@ class SettingsViewModel(
     fun onGaplessToggled() = edit { it.copy(gaplessPlayback = !it.gaplessPlayback) }
     fun onSpinRecordToggled() = edit { it.copy(spinRecord = !it.spinRecord) }
     fun onUtilityRowToggled() = edit { it.copy(showUtilityRow = !it.showUtilityRow) }
+
+    /** Takes effect immediately — the library is filtered as it is read, not as it is scanned,
+     *  so nothing has to be re-read from the device. */
+    fun onIncludeVoiceNotesToggled() = edit { it.copy(includeVoiceNotes = !it.includeVoiceNotes) }
     fun onSleepTimerSelected(timer: SleepTimer) = edit { it.copy(sleepTimer = timer) }
 
     /** Steps crossfade by [delta], clamped so the stepper cannot leave the valid range. */

@@ -6,19 +6,42 @@ import com.hamgar.soundvibe.data.mediasource.MediaMetadataWriter
 import com.hamgar.soundvibe.domain.model.MetadataWriteResult
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.repository.MusicLibraryRepository
+import com.hamgar.soundvibe.domain.repository.SettingsRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 
 class MusicLibraryRepositoryImpl(
     private val scanner: MediaFileScanner,
     private val deleter: MediaFileDeleter,
     private val metadataWriter: MediaMetadataWriter,
+    settings: SettingsRepository,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : MusicLibraryRepository {
 
+    /** Everything the scan found, voice notes included. [songs] is the filtered view of it. */
     private val _songs = MutableStateFlow<List<Song>>(emptyList())
-    override val songs: StateFlow<List<Song>> = _songs.asStateFlow()
+
+    /**
+     * The library as the user has asked to see it.
+     *
+     * Filtered here rather than during the scan so that turning the preference on or off is
+     * immediate: the alternative re-reads every audio file on the device to answer a question
+     * already answered for each one, and leaves the user staring at a spinner after flipping a
+     * switch. See [Song.isVoiceNote].
+     */
+    override val songs: StateFlow<List<Song>> =
+        combine(_songs, settings.settings.map { it.includeVoiceNotes }.distinctUntilChanged()) { all, include ->
+            if (include) all else all.filterNot { it.isVoiceNote }
+        }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     override suspend fun scan() {
         _songs.value = scanner.scan().sortedBy { it.title.lowercase() }

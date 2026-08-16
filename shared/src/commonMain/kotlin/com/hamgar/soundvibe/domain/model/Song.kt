@@ -25,4 +25,13 @@ data class Song(
      * (MediaStore's `DATE_ADDED` on Android, the file's creation date on iOS).
      */
     val dateAddedEpochMs: Long = 0L,
+    /**
+     * True when the file looks like a voice message or a recording rather than music — see
+     * [com.hamgar.soundvibe.data.mediasource.VoiceNoteDetector].
+     *
+     * Carried on every song rather than filtered away during the scan, so the preference that
+     * hides them can be turned on and off without re-reading the device. It is also the honest
+     * shape: the file *is* on the device, and the library is choosing not to show it.
+     */
+    val isVoiceNote: Boolean = false,
 )

@@ -116,7 +116,7 @@ val appModule = module {
     single { get<SoundvibeDatabase>().preferenceQueries }
     single { get<SoundvibeDatabase>().playbackSessionQueries }
 
-    single<MusicLibraryRepository> { MusicLibraryRepositoryImpl(get(), get(), get()) }
+    single<MusicLibraryRepository> { MusicLibraryRepositoryImpl(get(), get(), get(), get()) }
     single<PlaybackRepository> { PlaybackRepositoryImpl(get(), get(), get(), get()) }
     single { get<SoundvibeDatabase>().playlistQueries }
     single<PlaylistRepository> { PlaylistRepositoryImpl(get(), get()) }

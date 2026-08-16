@@ -38,6 +38,7 @@ private const val KEY_GAPLESS = "gapless_playback"
 private const val KEY_SPIN_RECORD = "spin_record"
 private const val KEY_UTILITY_ROW = "show_utility_row"
 private const val KEY_SLEEP_TIMER = "sleep_timer"
+private const val KEY_INCLUDE_VOICE_NOTES = "include_voice_notes"
 private const val KEY_EQ_ENABLED = "eq_enabled"
 private const val KEY_EQ_GAINS = "eq_gains"
 private const val KEY_EQ_PREAMP = "eq_preamp_db"
@@ -111,6 +112,8 @@ class SettingsRepositoryImpl(
             spinRecord = stored[KEY_SPIN_RECORD]?.toBooleanStrictOrNull() ?: defaults.spinRecord,
             showUtilityRow = stored[KEY_UTILITY_ROW]?.toBooleanStrictOrNull() ?: defaults.showUtilityRow,
             sleepTimer = stored.enum(KEY_SLEEP_TIMER, defaults.sleepTimer, SleepTimer.entries),
+            includeVoiceNotes = stored[KEY_INCLUDE_VOICE_NOTES]?.toBooleanStrictOrNull()
+                ?: defaults.includeVoiceNotes,
             equalizer = stored.equalizer(defaults.equalizer),
         )
     }
@@ -164,6 +167,7 @@ class SettingsRepositoryImpl(
             queries.upsert(KEY_SPIN_RECORD, settings.spinRecord.toString())
             queries.upsert(KEY_UTILITY_ROW, settings.showUtilityRow.toString())
             queries.upsert(KEY_SLEEP_TIMER, settings.sleepTimer.name)
+            queries.upsert(KEY_INCLUDE_VOICE_NOTES, settings.includeVoiceNotes.toString())
             queries.upsert(KEY_EQ_ENABLED, settings.equalizer.enabled.toString())
             queries.upsert(KEY_EQ_GAINS, settings.equalizer.gains.joinToString(GAIN_SEPARATOR))
             queries.upsert(KEY_EQ_PREAMP, settings.equalizer.preampDb.toString())

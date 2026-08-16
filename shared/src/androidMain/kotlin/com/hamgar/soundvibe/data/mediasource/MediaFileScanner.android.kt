@@ -32,6 +32,18 @@ actual class MediaFileScanner(private val context: Context) {
             add(MediaStore.Audio.Media.DATE_ADDED)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 add(MediaStore.Audio.Media.BITRATE)
+                // Where the file sits, as "WhatsApp/Media/WhatsApp Voice Notes/" — see
+                // VoiceNoteDetector. Below API 29 the deprecated DATA column carries the whole
+                // absolute path instead, and is still readable there.
+                add(MediaStore.Audio.Media.RELATIVE_PATH)
+            } else {
+                @Suppress("DEPRECATION")
+                add(MediaStore.Audio.Media.DATA)
+            }
+            // The system's own answer, where it has one: set for anything a recorder app wrote
+            // through MediaStore. Added in API 31 — asking for it below that throws.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(MediaStore.Audio.Media.IS_RECORDING)
             }
         }.toTypedArray()
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
@@ -49,6 +61,13 @@ actual class MediaFileScanner(private val context: Context) {
             val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
             // -1 below API 29, where it was never asked for.
             val bitrateCol = cursor.getColumnIndex(MediaStore.Audio.Media.BITRATE)
+            // Exactly one of these two was projected, so the other is -1. Both answer the same
+            // question — which folder is this in — and only the folder names are read out.
+            val relativePathCol = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+            @Suppress("DEPRECATION")
+            val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+            // -1 below API 31.
+            val isRecordingCol = cursor.getColumnIndex(MediaStore.Audio.Media.IS_RECORDING)
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
@@ -84,6 +103,15 @@ actual class MediaFileScanner(private val context: Context) {
                     // Android timestamp. Without this conversion every song looks like it
                     // arrived in 1970.
                     dateAddedEpochMs = cursor.getLong(dateAddedCol) * 1000L,
+                    isVoiceNote = VoiceNoteDetector.isVoiceNote(
+                        fileName = displayName,
+                        // DATA is the file's full path, so the file name has to come off it
+                        // before it is read as folders — otherwise a track called
+                        // "recordings.mp3" would look like a folder named "recordings".
+                        folderPath = cursor.getStringOrNull(relativePathCol)
+                            ?: cursor.getStringOrNull(dataCol)?.substringBeforeLast('/', ""),
+                        isPlatformRecording = cursor.getIntOrNull(isRecordingCol) == 1,
+                    ),
                 )
             }
         }
@@ -95,3 +123,7 @@ actual class MediaFileScanner(private val context: Context) {
  *  projected — reading at that index would throw rather than give back null. */
 private fun Cursor.getIntOrNull(columnIndex: Int): Int? =
     if (columnIndex < 0 || isNull(columnIndex)) null else getInt(columnIndex)
+
+/** As [getIntOrNull], for the two path columns — only one of which is ever projected. */
+private fun Cursor.getStringOrNull(columnIndex: Int): String? =
+    if (columnIndex < 0 || isNull(columnIndex)) null else getString(columnIndex)

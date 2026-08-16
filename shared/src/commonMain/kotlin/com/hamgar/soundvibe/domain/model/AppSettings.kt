@@ -71,6 +71,17 @@ data class AppSettings(
     val gaplessPlayback: Boolean = true,
     val spinRecord: Boolean = true,
     val showUtilityRow: Boolean = true,
+    /**
+     * Whether voice messages and recordings appear in the library — see
+     * [com.hamgar.soundvibe.data.mediasource.VoiceNoteDetector].
+     *
+     * Off by default, because that is what almost everybody wants: a week of WhatsApp voice
+     * notes filed between the albums is the single worst thing a device scan does to a music
+     * library. It is a preference rather than a fixed rule because the detection can only ever
+     * be very good and never perfect — and because a few people genuinely do keep their
+     * recordings here.
+     */
+    val includeVoiceNotes: Boolean = false,
     val sleepTimer: SleepTimer = SleepTimer.OFF,
     /**
      * The equaliser curve and its two effects — see [EqualizerSettings].

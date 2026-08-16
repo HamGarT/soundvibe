@@ -257,6 +257,19 @@ fun SettingsScreen(
                             color = accent,
                         )
                     }
+                    // Named for what the user sees rather than for the rule behind it: they
+                    // recognise "voice notes" as the things clogging the list, and would have
+                    // to guess at anything phrased in terms of recordings or folders.
+                    SettingsRow(
+                        title = "Show voice notes",
+                        subtitle = "WhatsApp voice messages and recordings. Music people send you stays either way.",
+                    ) {
+                        SettingsSwitch(
+                            checked = settings.includeVoiceNotes,
+                            onToggle = viewModel::onIncludeVoiceNotesToggled,
+                            accent = accent,
+                        )
+                    }
                     SettingsRow(
                         title = "Local files",
                         showDivider = false,
