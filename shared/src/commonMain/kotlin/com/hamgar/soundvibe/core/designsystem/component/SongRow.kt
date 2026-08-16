@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import com.hamgar.soundvibe.core.common.formatDuration
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.domain.model.Song
+import com.hamgar.soundvibe.domain.model.artwork
 
 /**
  * The compact track row on Home's "Recently played" list.
@@ -49,7 +50,7 @@ fun SongRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            ArtworkImage(model = song.albumArtUri, size = 46.dp, cornerRadius = 9.dp)
+            ArtworkImage(model = song.artwork, size = 46.dp, cornerRadius = 9.dp)
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(

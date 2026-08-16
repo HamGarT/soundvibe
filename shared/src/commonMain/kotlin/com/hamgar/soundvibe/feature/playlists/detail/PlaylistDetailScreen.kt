@@ -49,6 +49,7 @@ import com.hamgar.soundvibe.core.designsystem.component.placeholderArtworkColor
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.designsystem.theme.readableOn
 import com.hamgar.soundvibe.domain.model.Song
+import com.hamgar.soundvibe.domain.model.artwork
 import com.hamgar.soundvibe.feature.nowplaying.component.DangerRed
 import com.hamgar.soundvibe.feature.playlists.detail.component.CrateMenuSheet
 import org.koin.compose.viewmodel.koinViewModel
@@ -486,7 +487,7 @@ private fun TrackRow(
             // is *for* — it has an order the user set — while the cover is what makes a track
             // findable by eye. ArtworkImage falls back to the app's striped placeholder when a
             // file carries no embedded art.
-            ArtworkImage(model = song.albumArtUri, size = TrackArtSize, cornerRadius = 8.dp)
+            ArtworkImage(model = song.artwork, size = TrackArtSize, cornerRadius = 8.dp)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = song.title,

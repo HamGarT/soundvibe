@@ -46,6 +46,7 @@ import com.hamgar.soundvibe.core.designsystem.component.ArtworkImage
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.domain.model.Queue
 import com.hamgar.soundvibe.domain.model.Song
+import com.hamgar.soundvibe.domain.model.artwork
 
 private val SheetCorner = 22.dp
 
@@ -181,7 +182,7 @@ private fun QueueRow(
         horizontalArrangement = Arrangement.spacedBy(13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ArtworkImage(model = song.albumArtUri, size = 42.dp, cornerRadius = 8.dp)
+        ArtworkImage(model = song.artwork, size = 42.dp, cornerRadius = 8.dp)
 
         Column(modifier = Modifier.weight(1f)) {
             Text(

@@ -63,6 +63,7 @@ import com.hamgar.soundvibe.core.designsystem.component.placeholderAvatarColor
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.domain.model.SleepTimer
 import com.hamgar.soundvibe.domain.model.Song
+import com.hamgar.soundvibe.domain.model.artwork
 import com.hamgar.soundvibe.feature.queue.SheetTransitionMillis
 
 private val SheetCorner = 22.dp
@@ -257,7 +258,7 @@ private fun TrackHeader(song: Song?) {
             horizontalArrangement = Arrangement.spacedBy(13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ArtworkImage(model = song?.albumArtUri, size = 44.dp, cornerRadius = 9.dp)
+            ArtworkImage(model = song?.artwork, size = 44.dp, cornerRadius = 9.dp)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = song?.title ?: "Nothing playing",

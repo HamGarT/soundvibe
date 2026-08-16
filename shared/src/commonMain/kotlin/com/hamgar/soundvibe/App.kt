@@ -33,14 +33,18 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.ImageLoader
+import coil3.compose.setSingletonImageLoaderFactory
 import com.hamgar.soundvibe.core.designsystem.component.BottomNavBar
 import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.MiniPlayerBar
 import com.hamgar.soundvibe.core.designsystem.component.NavDestination
+import com.hamgar.soundvibe.core.designsystem.image.withPlatformArtwork
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeTheme
 import com.hamgar.soundvibe.core.designsystem.theme.GlowAnchor
 import com.hamgar.soundvibe.core.designsystem.theme.ambientGlow
 import com.hamgar.soundvibe.core.navigation.Route
+import com.hamgar.soundvibe.domain.model.artwork
 import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
 import org.koin.compose.koinInject
 import com.hamgar.soundvibe.feature.auth.AuthGate
@@ -71,6 +75,13 @@ import org.koin.compose.viewmodel.koinViewModel
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun App() {
+    // Teaches Coil to resolve SongArtwork, which is how cover art reaches every screen. Set on
+    // the singleton loader here, at the one root both platforms come through, so no screen has
+    // to carry a loader of its own.
+    setSingletonImageLoaderFactory { context ->
+        ImageLoader.Builder(context).withPlatformArtwork().build()
+    }
+
     // Resolved outside SoundvibeTheme because it is what configures the theme. Injected as a
     // use case rather than through SettingsViewModel: the root only needs to read the
     // preferences, not the stats and storage figures that view model also loads.
@@ -318,7 +329,7 @@ fun App() {
                         artist = song.artist,
                         isPlaying = playbackState.isPlaying,
                         onTogglePlayPause = playerViewModel::onTogglePlayPause,
-                        artworkUri = song.albumArtUri,
+                        artwork = song.artwork,
                         onClick = { push(Route.NowPlaying) },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)

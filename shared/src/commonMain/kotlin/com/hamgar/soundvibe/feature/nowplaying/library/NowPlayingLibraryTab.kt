@@ -56,7 +56,7 @@ private fun AlbumCell(
 ) {
     Column(modifier = modifier.padding(8.dp).clickable(onClick = onClick)) {
         ArtworkImage(
-            model = album.coverUri,
+            model = album.cover,
             size = 160.dp,
             cornerRadius = 10.dp,
             modifier = Modifier.fillMaxWidth(),

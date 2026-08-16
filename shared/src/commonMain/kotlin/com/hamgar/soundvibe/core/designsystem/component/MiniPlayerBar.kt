@@ -42,7 +42,7 @@ fun MiniPlayerBar(
     isPlaying: Boolean,
     onTogglePlayPause: () -> Unit,
     modifier: Modifier = Modifier,
-    artworkUri: String? = null,
+    artwork: Any? = null,
     onClick: () -> Unit = {},
 ) {
     val shape = RoundedCornerShape(16.dp)
@@ -73,7 +73,7 @@ fun MiniPlayerBar(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ArtworkImage(model = artworkUri, size = 40.dp, cornerRadius = 8.dp)
+        ArtworkImage(model = artwork, size = 40.dp, cornerRadius = 8.dp)
 
         Column(
             modifier = Modifier

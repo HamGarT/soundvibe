@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkImage
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.domain.model.SongPlayStats
+import com.hamgar.soundvibe.domain.model.artwork
 
 /**
  * One entry in the ranking: position, cover, title and album over a share bar, then play count
@@ -55,7 +56,7 @@ fun RankedSongRow(
             modifier = Modifier.width(22.dp),
         )
 
-        ArtworkImage(model = stats.song.albumArtUri, size = 68.dp, cornerRadius = 10.dp)
+        ArtworkImage(model = stats.song.artwork, size = 68.dp, cornerRadius = 10.dp)
 
         Column(modifier = Modifier.weight(1f)) {
             Text(

@@ -18,8 +18,9 @@ import coil3.compose.SubcomposeAsyncImage
  * that scrolls, a spinner per row would be noisier than the placeholder the row would settle
  * on anyway, and a failed load looks the same as a track that never had art.
  *
- * @param model the artwork locator, normally [com.hamgar.soundvibe.domain.model.Song.albumArtUri].
- *   Null renders the placeholder without going near the image loader.
+ * @param model the artwork locator, normally a [com.hamgar.soundvibe.domain.model.SongArtwork]
+ *   from [com.hamgar.soundvibe.domain.model.artwork]. Null renders the placeholder without
+ *   going near the image loader.
  */
 @Composable
 fun ArtworkImage(

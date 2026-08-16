@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkImage
 import com.hamgar.soundvibe.domain.model.PlaybackState
+import com.hamgar.soundvibe.domain.model.artwork
 
 /**
  * Widest the deck is ever drawn. The design's grid is 334px, but that fills the screen edge
@@ -45,7 +46,7 @@ fun SongTab(
                 // turns ArtworkImage's rounded rect into the circle the label needs.
                 val label = deck * (98f / 334f)
                 ArtworkImage(
-                    model = playback.currentSong?.albumArtUri,
+                    model = playback.currentSong?.artwork,
                     size = label,
                     cornerRadius = label / 2f,
                 )

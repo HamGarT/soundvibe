@@ -29,6 +29,7 @@ import com.hamgar.soundvibe.core.designsystem.component.CheckGlyph
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.domain.model.AudioFormat
 import com.hamgar.soundvibe.domain.model.Song
+import com.hamgar.soundvibe.domain.model.artwork
 
 /**
  * A track on the Songs screen: artwork, title, artist, and the quiet monospace file line
@@ -63,7 +64,7 @@ fun SongListRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            ArtworkImage(model = song.albumArtUri, size = 46.dp, cornerRadius = 9.dp)
+            ArtworkImage(model = song.artwork, size = 46.dp, cornerRadius = 9.dp)
             if (selectionActive) {
                 SelectionOverlay(isSelected = isSelected)
             }

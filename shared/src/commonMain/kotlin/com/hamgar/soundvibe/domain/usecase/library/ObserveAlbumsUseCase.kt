@@ -1,6 +1,7 @@
 package com.hamgar.soundvibe.domain.usecase.library
 
 import com.hamgar.soundvibe.domain.model.Album
+import com.hamgar.soundvibe.domain.model.artwork
 import com.hamgar.soundvibe.domain.repository.MusicLibraryRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -14,7 +15,9 @@ class ObserveAlbumsUseCase(private val repository: MusicLibraryRepository) {
                 Album(
                     title = key.first,
                     artist = key.second,
-                    coverUri = songsInAlbum.firstNotNullOfOrNull { it.albumArtUri },
+                    // Any track on the album will do: each one resolves to the album's art
+                    // when it carries no cover of its own.
+                    cover = songsInAlbum.firstOrNull()?.artwork,
                     songs = songsInAlbum.sortedBy { it.trackNumber ?: Int.MAX_VALUE },
                 )
             }
