@@ -1,5 +1,6 @@
 package com.hamgar.soundvibe.domain.repository
 
+import com.hamgar.soundvibe.domain.model.PlaybackSpeed
 import com.hamgar.soundvibe.domain.model.PlaybackState
 import com.hamgar.soundvibe.domain.model.Queue
 import com.hamgar.soundvibe.domain.model.RepeatMode
@@ -31,6 +32,9 @@ interface PlaybackRepository {
 
     fun togglePlayPause()
     fun seekTo(positionMs: Long)
+
+    /** Sets the playback rate for this session — see [PlaybackSpeed]. */
+    fun setSpeed(speed: PlaybackSpeed)
     fun skipNext()
     fun skipPrevious()
     fun skipToIndex(index: Int)

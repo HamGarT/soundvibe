@@ -39,6 +39,7 @@ val featureModule = module {
             get(), get(), get(), get(), get(), get(), get(), get(),
             get(), get(), get(), get(), get(), get(), get(), get(),
             get(), get(), get(), get(), get(), get(), get(), get(),
+            get(),
         )
     }
     viewModel { NowPlayingLibraryViewModel(get(), get()) }

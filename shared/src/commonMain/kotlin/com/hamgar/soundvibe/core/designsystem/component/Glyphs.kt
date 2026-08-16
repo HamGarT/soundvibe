@@ -520,6 +520,13 @@ fun SpatialAudioGlyph(
  * The equaliser mark — five bars of uneven height, bottom-aligned. Distinct from
  * [BarChartGlyph], which ascends monotonically and carries an accent bar; this one is
  * deliberately jagged so it reads as levels rather than a ranking.
+ *
+ * Only one bar reaches the top while every one of them reaches the floor, so the mark's weight
+ * sits well below the middle of its box even though its outline fills it — about an eighth of
+ * the height, which beside a centred mark reads as this one having slipped down the row. The
+ * bars are drawn into [BAR_BAND] of the height, resting on a floor that much above the bottom
+ * edge, which lifts the weight back towards the centre without touching what makes the mark
+ * legible: the bars still share a baseline, and the jagged tops are untouched.
  */
 @Composable
 fun EqualizerGlyph(
@@ -534,11 +541,12 @@ fun EqualizerGlyph(
         val gap = this.size.width * 0.1f / (count - 1).coerceAtLeast(1)
         val barWidth = (this.size.width - gap * (count - 1)) / count
         val radius = CornerRadius(barWidth / 2f)
+        val band = this.size.height * BAR_BAND
         barFractions.forEachIndexed { index, fraction ->
-            val barHeight = this.size.height * fraction
+            val barHeight = band * fraction
             drawRoundRect(
                 color = color,
-                topLeft = Offset(index * (barWidth + gap), this.size.height - barHeight),
+                topLeft = Offset(index * (barWidth + gap), band - barHeight),
                 size = Size(barWidth, barHeight),
                 cornerRadius = radius,
             )
@@ -546,7 +554,22 @@ fun EqualizerGlyph(
     }
 }
 
-/** Playback-rate mark: a speedometer dial with a needle pointing up-right. */
+/** How much of [EqualizerGlyph]'s box the bars occupy; the rest is the gap under the floor. */
+private const val BAR_BAND = 0.9f
+
+/**
+ * Playback-rate mark: a speedometer dial with a needle pointing up-right.
+ *
+ * A half dial has no ink below its own baseline, so drawing it about the centre of the box
+ * leaves everything it *does* draw in the top half — measured, its ink ran from 0.11 to 0.60 of
+ * the height, centred a seventh of the box high. Beside marks that are centred in theirs (the
+ * overflow dots, the spatial arcs) that read as this one sitting up out of the row, which is
+ * exactly how it looked in the player's utility row.
+ *
+ * So the dial hangs from [OPTICAL_DROP] below centre and the ink lands centred instead. The
+ * correction is here rather than in the row because it is a property of the drawing: any caller
+ * putting this beside another glyph would otherwise have to rediscover it.
+ */
 @Composable
 fun SpeedGlyph(
     modifier: Modifier = Modifier,
@@ -557,24 +580,28 @@ fun SpeedGlyph(
         val d = this.size.minDimension
         val stroke = d * 0.076f
         val inset = d * 0.146f
+        val drop = d * OPTICAL_DROP
         drawArc(
             color = color,
             startAngle = 180f,
             sweepAngle = 180f,
             useCenter = false,
-            topLeft = Offset(inset, inset),
+            topLeft = Offset(inset, inset + drop),
             size = Size(d - inset * 2f, d - inset * 2f),
             style = Stroke(width = stroke, cap = StrokeCap.Round),
         )
         drawLine(
             color = color,
-            start = Offset(d * 0.5f, d * 0.563f),
-            end = Offset(d * 0.667f, d * 0.375f),
+            start = Offset(d * 0.5f, d * 0.563f + drop),
+            end = Offset(d * 0.667f, d * 0.375f + drop),
             strokeWidth = stroke,
             cap = StrokeCap.Round,
         )
     }
 }
+
+/** How far [SpeedGlyph] hangs below the centre of its box — half the height of its own ink. */
+private const val OPTICAL_DROP = 0.146f
 
 /** Overflow affordance — three dots stacked vertically. */
 @Composable

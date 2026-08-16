@@ -27,11 +27,13 @@ import com.hamgar.soundvibe.core.designsystem.component.ChevronDown
 import com.hamgar.soundvibe.core.designsystem.component.ShareGlyph
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.navigation.NowPlayingTab
+import com.hamgar.soundvibe.domain.model.SleepTimer
 import com.hamgar.soundvibe.feature.nowplaying.component.EditInfoSheet
 import com.hamgar.soundvibe.feature.nowplaying.component.AudienceSheet
 import com.hamgar.soundvibe.feature.nowplaying.component.MoreSheet
 import com.hamgar.soundvibe.feature.nowplaying.component.PlaylistPickerSheet
 import com.hamgar.soundvibe.feature.nowplaying.component.NowPlayingControls
+import com.hamgar.soundvibe.feature.nowplaying.equalizer.EqualizerScreen
 import com.hamgar.soundvibe.feature.nowplaying.library.NowPlayingLibraryTab
 import com.hamgar.soundvibe.feature.nowplaying.lyrics.LyricsTab
 import com.hamgar.soundvibe.feature.nowplaying.song.SongTab
@@ -102,6 +104,10 @@ fun NowPlayingScreen(
                 onSkipPrevious = viewModel::onSkipPrevious,
                 onRepeatModeCycled = viewModel::onRepeatModeCycled,
                 onQueueClick = viewModel::onQueueClick,
+                onEqClick = viewModel::onEqClick,
+                isEqualizerOn = uiState.equalizer.enabled,
+                onSpeedClick = viewModel::onSpeedClick,
+                isSleepTimerOn = uiState.sleepTimer != SleepTimer.OFF,
                 onMoreClick = viewModel::onMoreClick,
                 showUtilityRow = uiState.showUtilityRow,
                 onLiveClick = viewModel::onLiveClick,
@@ -167,6 +173,24 @@ fun NowPlayingScreen(
             onDismiss = viewModel::onPlaylistPickerDismiss,
             onTogglePlaylist = viewModel::onPlaylistToggled,
             onCreatePlaylist = viewModel::onCreatePlaylistWithSong,
+        )
+
+        // Last in the Box, so it draws over every sheet: this one is a screen pushed on top of
+        // the player rather than a panel floating above it, and anything still animating out
+        // belongs behind it. Its content is inset like the screen's own, while its fill stays
+        // full-bleed — see the note on `contentPadding`.
+        EqualizerScreen(
+            visible = uiState.isEqualizerVisible,
+            settings = uiState.equalizer,
+            onClose = viewModel::onEqDismiss,
+            onToggleEnabled = viewModel::onEqEnabledToggled,
+            onPresetSelected = viewModel::onEqPresetSelected,
+            onBandGainChange = viewModel::onEqBandChanged,
+            onPreampChange = viewModel::onEqPreampChanged,
+            onToggleBassBoost = viewModel::onEqBassBoostToggled,
+            onToggleSpatialAudio = viewModel::onEqSpatialAudioToggled,
+            onReset = viewModel::onEqReset,
+            contentPadding = contentPadding,
         )
     }
 }

@@ -1,6 +1,5 @@
 package com.hamgar.soundvibe.feature.settings.component
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -35,6 +33,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hamgar.soundvibe.core.designsystem.component.SoundvibeSwitch
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 
 /*
@@ -54,7 +53,6 @@ internal val FlatCardBorder: Color @Composable @ReadOnlyComposable get() = Sound
 internal val TrackFill: Color @Composable @ReadOnlyComposable get() = SoundvibeColors.Overlay.copy(alpha = 0.06f)
 internal val SegmentTrackFill: Color @Composable @ReadOnlyComposable get() = SoundvibeColors.Overlay.copy(alpha = 0.07f)
 internal val StepperFill: Color @Composable @ReadOnlyComposable get() = SoundvibeColors.Overlay.copy(alpha = 0.09f)
-internal val SwitchOffFill: Color @Composable @ReadOnlyComposable get() = SoundvibeColors.Overlay.copy(alpha = 0.12f)
 
 /**
  * The lifted panel used for the Accent colour and Play time cards.
@@ -248,9 +246,11 @@ private fun RowScope.SegmentOption(
 }
 
 /**
- * The on/off switch. Hand-drawn rather than Material's `Switch`, whose thumb carries an
- * elevation shadow and a ripple-sized touch halo that the design's flat 44×26 pill does not
- * have — overriding those is more work than drawing two rounded boxes.
+ * The on/off switch, which now lives in the design system — the equaliser draws the same one.
+ *
+ * Kept as a name in this file so the settings screens read in their own vocabulary alongside
+ * [SettingsRow] and [Stepper]; there is one implementation, in
+ * [com.hamgar.soundvibe.core.designsystem.component.SoundvibeSwitch].
  */
 @Composable
 internal fun SettingsSwitch(
@@ -259,31 +259,7 @@ internal fun SettingsSwitch(
     modifier: Modifier = Modifier,
     accent: Color = SoundvibeColors.Accent,
 ) {
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 21.dp else 3.dp,
-        animationSpec = tween(180),
-        label = "switch-thumb",
-    )
-    val track by animateColorAsState(
-        targetValue = if (checked) accent else SwitchOffFill,
-        animationSpec = tween(180),
-        label = "switch-track",
-    )
-    Box(
-        modifier = modifier
-            .size(width = 44.dp, height = 26.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(track)
-            .clickable(onClick = onToggle),
-    ) {
-        Box(
-            modifier = Modifier
-                .offset(x = thumbOffset, y = 3.dp)
-                .size(20.dp)
-                .clip(CircleShape)
-                .background(SettingsText),
-        )
-    }
+    SoundvibeSwitch(checked = checked, onToggle = onToggle, modifier = modifier, accent = accent)
 }
 
 /**

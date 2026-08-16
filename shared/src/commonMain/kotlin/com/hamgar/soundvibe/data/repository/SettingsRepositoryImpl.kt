@@ -5,6 +5,7 @@ import com.hamgar.soundvibe.domain.model.AccentChoice
 import com.hamgar.soundvibe.domain.model.AccentHex
 import com.hamgar.soundvibe.domain.model.AppSettings
 import com.hamgar.soundvibe.domain.model.DisplayFont
+import com.hamgar.soundvibe.domain.model.EqualizerSettings
 import com.hamgar.soundvibe.domain.model.GlowLevel
 import com.hamgar.soundvibe.domain.model.GlowStyle
 import com.hamgar.soundvibe.domain.model.SleepTimer
@@ -37,6 +38,14 @@ private const val KEY_GAPLESS = "gapless_playback"
 private const val KEY_SPIN_RECORD = "spin_record"
 private const val KEY_UTILITY_ROW = "show_utility_row"
 private const val KEY_SLEEP_TIMER = "sleep_timer"
+private const val KEY_EQ_ENABLED = "eq_enabled"
+private const val KEY_EQ_GAINS = "eq_gains"
+private const val KEY_EQ_PREAMP = "eq_preamp_db"
+private const val KEY_EQ_BASS_BOOST = "eq_bass_boost"
+private const val KEY_EQ_SPATIAL = "eq_spatial_audio"
+
+/** Separates the band gains inside [KEY_EQ_GAINS] — one row, six numbers. */
+private const val GAIN_SEPARATOR = ","
 
 /**
  * Preferences, persisted in the app's existing SQLite database.
@@ -102,6 +111,32 @@ class SettingsRepositoryImpl(
             spinRecord = stored[KEY_SPIN_RECORD]?.toBooleanStrictOrNull() ?: defaults.spinRecord,
             showUtilityRow = stored[KEY_UTILITY_ROW]?.toBooleanStrictOrNull() ?: defaults.showUtilityRow,
             sleepTimer = stored.enum(KEY_SLEEP_TIMER, defaults.sleepTimer, SleepTimer.entries),
+            equalizer = stored.equalizer(defaults.equalizer),
+        )
+    }
+
+    /**
+     * The equaliser, rebuilt from its rows.
+     *
+     * The preset is not stored and is re-derived from the gains, because it is a label for the
+     * curve rather than a value of its own — see [EqualizerSettings.presetMatching]. Storing
+     * both would let them disagree, and the row that would then be believed is the wrong one.
+     */
+    private fun Map<String, String>.equalizer(defaults: EqualizerSettings): EqualizerSettings {
+        val gains = this[KEY_EQ_GAINS]
+            ?.split(GAIN_SEPARATOR)
+            ?.mapNotNull { it.trim().toIntOrNull() }
+            ?.let(EqualizerSettings::normalizeGains)
+            ?: defaults.gains
+        return EqualizerSettings(
+            enabled = this[KEY_EQ_ENABLED]?.toBooleanStrictOrNull() ?: defaults.enabled,
+            preset = EqualizerSettings.presetMatching(gains),
+            gains = gains,
+            preampDb = this[KEY_EQ_PREAMP]?.toIntOrNull()
+                ?.coerceIn(EqualizerSettings.PREAMP_RANGE.first, EqualizerSettings.PREAMP_RANGE.last)
+                ?: defaults.preampDb,
+            bassBoost = this[KEY_EQ_BASS_BOOST]?.toBooleanStrictOrNull() ?: defaults.bassBoost,
+            spatialAudio = this[KEY_EQ_SPATIAL]?.toBooleanStrictOrNull() ?: defaults.spatialAudio,
         )
     }
 
@@ -129,6 +164,11 @@ class SettingsRepositoryImpl(
             queries.upsert(KEY_SPIN_RECORD, settings.spinRecord.toString())
             queries.upsert(KEY_UTILITY_ROW, settings.showUtilityRow.toString())
             queries.upsert(KEY_SLEEP_TIMER, settings.sleepTimer.name)
+            queries.upsert(KEY_EQ_ENABLED, settings.equalizer.enabled.toString())
+            queries.upsert(KEY_EQ_GAINS, settings.equalizer.gains.joinToString(GAIN_SEPARATOR))
+            queries.upsert(KEY_EQ_PREAMP, settings.equalizer.preampDb.toString())
+            queries.upsert(KEY_EQ_BASS_BOOST, settings.equalizer.bassBoost.toString())
+            queries.upsert(KEY_EQ_SPATIAL, settings.equalizer.spatialAudio.toString())
         }
     }
 }

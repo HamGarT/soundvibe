@@ -72,6 +72,14 @@ data class AppSettings(
     val spinRecord: Boolean = true,
     val showUtilityRow: Boolean = true,
     val sleepTimer: SleepTimer = SleepTimer.OFF,
+    /**
+     * The equaliser curve and its two effects — see [EqualizerSettings].
+     *
+     * A nested object rather than eight more fields here: it is edited by one screen, as one
+     * thing, and its own invariants (a gain per band, a preset derived from the curve) belong
+     * next to it rather than spread across this class.
+     */
+    val equalizer: EqualizerSettings = EqualizerSettings(),
 ) {
     companion object {
         val CROSSFADE_RANGE = 0..12

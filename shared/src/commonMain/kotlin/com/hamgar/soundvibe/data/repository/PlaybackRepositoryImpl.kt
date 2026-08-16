@@ -3,22 +3,30 @@ package com.hamgar.soundvibe.data.repository
 import com.hamgar.soundvibe.core.common.currentTimeMillis
 import com.hamgar.soundvibe.data.player.AudioPlayer
 import com.hamgar.soundvibe.data.player.QueueManager
+import com.hamgar.soundvibe.domain.model.PlaybackSpeed
 import com.hamgar.soundvibe.domain.model.PlaybackState
 import com.hamgar.soundvibe.domain.model.Queue
 import com.hamgar.soundvibe.domain.model.RepeatMode
+import com.hamgar.soundvibe.domain.model.SleepTimer
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.repository.ListeningStatsRepository
 import com.hamgar.soundvibe.domain.repository.PlaybackRepository
+import com.hamgar.soundvibe.domain.repository.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class PlaybackRepositoryImpl(
     private val audioPlayer: AudioPlayer,
     private val queueManager: QueueManager,
     private val listeningStats: ListeningStatsRepository,
+    private val settings: SettingsRepository,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : PlaybackRepository {
 
@@ -34,6 +42,55 @@ class PlaybackRepositoryImpl(
         // next one under OFF, and wraps under ALL. One rule, and the end of a track behaves
         // exactly like pressing next.
         audioPlayer.onTrackEnded = { skipNext() }
+
+        // The equaliser is a preference the *player* has to hear about, and this is the one
+        // place that already holds both. Pushing it from the screen instead would leave the
+        // curve unapplied for anyone who never opened the equaliser — including on a cold
+        // start, where the stored curve has to reach the engine before the first track does.
+        //
+        // Collected for the life of the process rather than while a screen is subscribed:
+        // playback outlives every screen, and so must the curve it is playing through.
+        scope.launch {
+            settings.settings
+                .map { it.equalizer }
+                .distinctUntilChanged()
+                .collect(audioPlayer::setEqualizer)
+        }
+
+        // The sleep timer, which until now was a number the UI showed and nothing acted on.
+        //
+        // Restarted from zero every time the setting changes, including when the same length
+        // is chosen again — picking "30m" an hour into the evening means half an hour from
+        // *now*, not half an hour from whenever it was first set.
+        scope.launch {
+            settings.settings
+                .map { it.sleepTimer }
+                .distinctUntilChanged()
+                .collectLatest { timer -> runSleepTimer(timer) }
+        }
+    }
+
+    /**
+     * Waits out one sleep timer and pauses.
+     *
+     * `collectLatest` above cancels this the moment the setting changes, which is what makes
+     * "off" and "a different length" both work without any bookkeeping here.
+     *
+     * The clock runs whether or not anything is playing. A timer that only counted while audio
+     * was running would keep the phone awake through a paused track and fire at an hour the
+     * user never asked for; "in 30 minutes, stop" is a promise about the room, not about the
+     * queue.
+     *
+     * Pausing rather than stopping is deliberate: the queue, the track and the position all
+     * survive, so the morning's first tap is play rather than finding the album again.
+     */
+    private suspend fun runSleepTimer(timer: SleepTimer) {
+        val minutes = timer.minutes ?: return
+        delay(minutes * 60_000L)
+        audioPlayer.pause()
+        // Cleared once spent, so the row does not keep claiming a countdown that has already
+        // happened — and so choosing the same length again restarts it.
+        settings.update { it.copy(sleepTimer = SleepTimer.OFF) }
     }
 
     override fun play(song: Song) {
@@ -61,6 +118,7 @@ class PlaybackRepositoryImpl(
 
     override fun togglePlayPause() = audioPlayer.togglePlayPause()
     override fun seekTo(positionMs: Long) = audioPlayer.seekTo(positionMs)
+    override fun setSpeed(speed: PlaybackSpeed) = audioPlayer.setSpeed(speed)
     override fun skipNext() { queueManager.next()?.let(::start) }
     override fun skipPrevious() { queueManager.previous()?.let(::start) }
     override fun skipToIndex(index: Int) { queueManager.jumpTo(index)?.let(::start) }

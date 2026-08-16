@@ -2,6 +2,7 @@ package com.hamgar.soundvibe.feature.nowplaying
 
 import com.hamgar.soundvibe.core.navigation.NowPlayingTab
 import com.hamgar.soundvibe.domain.model.AudioFormat
+import com.hamgar.soundvibe.domain.model.EqualizerSettings
 import com.hamgar.soundvibe.domain.model.Friend
 import com.hamgar.soundvibe.domain.model.ShareAudience
 import com.hamgar.soundvibe.domain.model.PlaybackState
@@ -17,6 +18,9 @@ data class NowPlayingUiState(
     val isMoreSheetVisible: Boolean = false,
     val isEditInfoSheetVisible: Boolean = false,
     val isPlaylistPickerVisible: Boolean = false,
+    /** The equaliser panel, opened from the mark in the utility row. */
+    val isEqualizerVisible: Boolean = false,
+    val equalizer: EqualizerSettings = EqualizerSettings(),
     /** Every crate, for the picker to list. */
     val playlists: List<Playlist> = emptyList(),
     /** True while a tag write is in flight, including the Android consent dialog. */

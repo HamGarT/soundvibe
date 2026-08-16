@@ -15,6 +15,8 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import com.hamgar.soundvibe.data.streaming.PlayerAudioTap
+import com.hamgar.soundvibe.domain.model.EqualizerSettings
+import com.hamgar.soundvibe.domain.model.PlaybackSpeed
 import com.hamgar.soundvibe.domain.model.PlaybackState
 import com.hamgar.soundvibe.domain.model.Song
 import kotlinx.coroutines.CoroutineScope
@@ -48,7 +50,18 @@ actual class AudioPlayer(context: Context) {
      */
     val audioTap = PlayerAudioTap()
 
-    private val exoPlayer = ExoPlayer.Builder(context, streamingRenderersFactory(context, audioTap))
+    /**
+     * The user's equaliser curve, applied in the sink — see [EqualizerAudioProcessor].
+     *
+     * Held here rather than built inside the renderers factory because [setEqualizer] has to
+     * reach it while a track is playing.
+     */
+    private val equalizerEngine = EqualizerEngine()
+
+    private val exoPlayer = ExoPlayer.Builder(
+        context,
+        streamingRenderersFactory(context, audioTap, equalizerEngine),
+    )
         // handleAudioFocus lets the system duck or pause this player for calls, alarms and
         // other apps — required for anything that keeps playing outside the foreground.
         .setAudioAttributes(
@@ -96,11 +109,26 @@ actual class AudioPlayer(context: Context) {
         }
     }
 
+    /**
+     * The rate in force, carried across tracks by hand.
+     *
+     * ExoPlayer keeps its own playback parameters across media items, so the *engine* needs no
+     * help — but [play] and [prepare] rebuild [PlaybackState] from scratch, and without this
+     * the reported speed would snap back to 1.0x on every track while the audio kept running
+     * fast.
+     */
+    private var speed = PlaybackSpeed.NORMAL
+
     actual fun play(song: Song) {
         exoPlayer.setMediaItem(song.toMediaItem())
         exoPlayer.prepare()
         exoPlayer.play()
-        _state.value = PlaybackState(currentSong = song, isPlaying = true, durationMs = song.durationMs)
+        _state.value = PlaybackState(
+            currentSong = song,
+            isPlaying = true,
+            durationMs = song.durationMs,
+            speed = speed,
+        )
     }
 
     actual fun prepare(song: Song, positionMs: Long) {
@@ -115,6 +143,7 @@ actual class AudioPlayer(context: Context) {
             isPlaying = false,
             positionMs = positionMs,
             durationMs = song.durationMs,
+            speed = speed,
         )
     }
 
@@ -122,9 +151,27 @@ actual class AudioPlayer(context: Context) {
         if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
     }
 
+    actual fun pause() {
+        exoPlayer.pause()
+    }
+
+    actual fun setSpeed(speed: PlaybackSpeed) {
+        this.speed = speed
+        exoPlayer.setPlaybackSpeed(speed.multiplier)
+        _state.update { it.copy(speed = speed) }
+    }
+
     actual fun seekTo(positionMs: Long) {
         exoPlayer.seekTo(positionMs)
         _state.update { it.copy(positionMs = positionMs) }
+    }
+
+    /**
+     * Takes effect on the next buffer, so a slider moved during playback is heard about as
+     * fast as it can be — no reconfiguring of the sink, and nothing to restart.
+     */
+    actual fun setEqualizer(settings: EqualizerSettings) {
+        equalizerEngine.update(settings)
     }
 
     actual fun stop() {
@@ -150,7 +197,7 @@ actual class AudioPlayer(context: Context) {
 }
 
 /**
- * Builds the renderers with two extra audio processors spliced in ahead of the speaker.
+ * Builds the renderers with three extra audio processors spliced in ahead of the speaker.
  *
  * Order matters, and it is the reason this exists rather than a bare `ExoPlayer.Builder`:
  *
@@ -161,6 +208,11 @@ actual class AudioPlayer(context: Context) {
  * 2. [TeeAudioProcessor] copies the now-48 kHz audio to [tap] and passes it through
  *    unmodified. Being a pass-through is what keeps a fault in the tap from taking the user's
  *    own playback down with it.
+ * 3. [EqualizerAudioProcessor] applies the user's curve — **after** the tap, on purpose. An
+ *    equaliser is set for the room, the headphones and the ears it is playing into; pushing it
+ *    down the wire would impose one listener's correction on everybody who tuned in, and a
+ *    +12 dB bass shelf meant for a phone speaker is not a favour to somebody on studio
+ *    monitors. Friends hear the track; the owner hears their version of it.
  *
  * The trade-off: the speaker now gets 48 kHz too, whether or not anyone is listening. On
  * Android that is close to free — the audio HAL is typically running at 48 kHz anyway, so
@@ -169,7 +221,11 @@ actual class AudioPlayer(context: Context) {
  * By this point the pipeline has already converted to 16-bit PCM, which is what Sonic
  * requires and what the tap assumes.
  */
-private fun streamingRenderersFactory(context: Context, tap: PlayerAudioTap): RenderersFactory =
+private fun streamingRenderersFactory(
+    context: Context,
+    tap: PlayerAudioTap,
+    equalizer: EqualizerEngine,
+): RenderersFactory =
     object : DefaultRenderersFactory(context) {
         override fun buildAudioSink(
             context: Context,
@@ -184,6 +240,7 @@ private fun streamingRenderersFactory(context: Context, tap: PlayerAudioTap): Re
                         setOutputSampleRateHz(PlayerAudioTap.OUTPUT_SAMPLE_RATE)
                     },
                     TeeAudioProcessor(tap),
+                    EqualizerAudioProcessor(equalizer),
                 ),
             )
             .build()

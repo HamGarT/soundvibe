@@ -60,6 +60,7 @@ import com.hamgar.soundvibe.domain.usecase.playback.PlayQueueUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.PlaySongUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.RestorePlaybackSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.SeekToUseCase
+import com.hamgar.soundvibe.domain.usecase.playback.SetPlaybackSpeedUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.SetRepeatModeUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.SetShuffleUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.SkipNextUseCase
@@ -116,7 +117,7 @@ val appModule = module {
     single { get<SoundvibeDatabase>().playbackSessionQueries }
 
     single<MusicLibraryRepository> { MusicLibraryRepositoryImpl(get(), get(), get()) }
-    single<PlaybackRepository> { PlaybackRepositoryImpl(get(), get(), get()) }
+    single<PlaybackRepository> { PlaybackRepositoryImpl(get(), get(), get(), get()) }
     single { get<SoundvibeDatabase>().playlistQueries }
     single<PlaylistRepository> { PlaylistRepositoryImpl(get(), get()) }
     single<ListeningStatsRepository> { ListeningStatsRepositoryImpl(get(), get()) }
@@ -166,6 +167,7 @@ val appModule = module {
     factory { SkipToIndexUseCase(get()) }
     factory { SetShuffleUseCase(get()) }
     factory { SetRepeatModeUseCase(get()) }
+    factory { SetPlaybackSpeedUseCase(get()) }
     factory { StopPlaybackUseCase(get()) }
     factory { RestorePlaybackSessionUseCase(get(), get(), get()) }
 

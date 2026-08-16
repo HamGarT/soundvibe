@@ -1,5 +1,7 @@
 package com.hamgar.soundvibe.data.player
 
+import com.hamgar.soundvibe.domain.model.EqualizerSettings
+import com.hamgar.soundvibe.domain.model.PlaybackSpeed
 import com.hamgar.soundvibe.domain.model.PlaybackState
 import com.hamgar.soundvibe.domain.model.Song
 import kotlinx.coroutines.flow.StateFlow
@@ -33,7 +35,37 @@ expect class AudioPlayer {
     fun prepare(song: Song, positionMs: Long)
 
     fun togglePlayPause()
+
+    /**
+     * Pauses if anything is playing, and does nothing otherwise.
+     *
+     * Distinct from [togglePlayPause], which cannot express "stop, whatever state you are in"
+     * — the sleep timer firing on an already-paused player would *start* it.
+     */
+    fun pause()
+
     fun seekTo(positionMs: Long)
+
+    /**
+     * Sets the playback rate, now and for every track that follows in this session.
+     *
+     * Sticky on purpose: a speed that reset at the end of each track would have to be set
+     * again every three minutes, which is not a control anybody wants.
+     */
+    fun setSpeed(speed: PlaybackSpeed)
+
+    /**
+     * Applies the user's equaliser curve to everything the engine plays from here on.
+     *
+     * Takes the whole [EqualizerSettings] rather than a band at a time so a platform is free to
+     * rebuild its filters in one go — the coefficients of a peaking filter depend on the sample
+     * rate and the gain together, and six separate calls would rebuild the chain six times for
+     * one preset tap.
+     *
+     * Implemented on Android; a no-op on iOS, whose `AVPlayer` has no filter stage to hang it
+     * on. See the iOS actual.
+     */
+    fun setEqualizer(settings: EqualizerSettings)
     fun stop()
     fun release()
 

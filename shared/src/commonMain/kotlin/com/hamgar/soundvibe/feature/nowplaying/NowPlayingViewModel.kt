@@ -20,6 +20,9 @@ import com.hamgar.soundvibe.domain.usecase.social.CanFriendListenUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveSharingUseCase
 import com.hamgar.soundvibe.domain.usecase.social.SetSharingUseCase
 import com.hamgar.soundvibe.core.navigation.NowPlayingTab
+import com.hamgar.soundvibe.domain.model.EqBand
+import com.hamgar.soundvibe.domain.model.EqPreset
+import com.hamgar.soundvibe.domain.model.EqualizerSettings
 import com.hamgar.soundvibe.domain.model.MetadataWriteResult
 import com.hamgar.soundvibe.domain.model.Playlist
 import com.hamgar.soundvibe.domain.model.RepeatMode
@@ -32,6 +35,7 @@ import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.ObservePlaybackStateUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.ObserveQueueUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.SeekToUseCase
+import com.hamgar.soundvibe.domain.usecase.playback.SetPlaybackSpeedUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.SetRepeatModeUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.SetShuffleUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.SkipNextUseCase
@@ -68,6 +72,7 @@ class NowPlayingViewModel(
     private val skipToIndex: SkipToIndexUseCase,
     private val setShuffle: SetShuffleUseCase,
     private val setRepeatMode: SetRepeatModeUseCase,
+    private val setPlaybackSpeed: SetPlaybackSpeedUseCase,
     private val updateSettings: UpdateSettingsUseCase,
     private val deleteSong: DeleteSongUseCase,
     private val stopPlayback: StopPlaybackUseCase,
@@ -95,6 +100,7 @@ class NowPlayingViewModel(
     private val isQueueSheetVisible = MutableStateFlow(false)
     private val isMoreSheetVisible = MutableStateFlow(false)
     private val isPlaylistPickerVisible = MutableStateFlow(false)
+    private val isEqualizerVisible = MutableStateFlow(false)
     private val editState = MutableStateFlow(EditInfoState())
 
     /** Why sharing could not start, if it could not. Cleared on the next attempt. */
@@ -150,15 +156,21 @@ class NowPlayingViewModel(
      *
      * The playlists ride along here rather than in the outer combine for the same reason —
      * they exist only to fill the picker, so they belong to the sheet group.
+     *
+     * The equaliser is one of these even though it is a full-screen panel rather than a sheet:
+     * what this group actually holds is "what is open over the player", and that is the
+     * question its visibility answers. The editor and the playlists are paired into one flow
+     * to keep the `combine` at five and its lambda properly typed.
      */
     private val sheets = combine(
         isQueueSheetVisible,
         isMoreSheetVisible,
         isPlaylistPickerVisible,
-        editState,
-        observePlaylists(),
-    ) { queueVisible, moreVisible, pickerVisible, edit, playlists ->
-        SheetState(queueVisible, moreVisible, pickerVisible, edit, playlists)
+        isEqualizerVisible,
+        combine(editState, observePlaylists()) { edit, playlists -> edit to playlists },
+    ) { queueVisible, moreVisible, pickerVisible, eqVisible, editAndPlaylists ->
+        val (edit, playlists) = editAndPlaylists
+        SheetState(queueVisible, moreVisible, pickerVisible, eqVisible, edit, playlists)
     }
 
     val uiState: StateFlow<NowPlayingUiState> = combine(
@@ -186,6 +198,8 @@ class NowPlayingViewModel(
             isMoreSheetVisible = sheet.moreVisible,
             isEditInfoSheetVisible = sheet.edit.visible,
             isPlaylistPickerVisible = sheet.pickerVisible,
+            isEqualizerVisible = sheet.eqVisible,
+            equalizer = settings.equalizer,
             playlists = sheet.playlists,
             isSavingMetadata = sheet.edit.saving,
             metadataError = sheet.edit.error,
@@ -217,6 +231,7 @@ class NowPlayingViewModel(
         val queueVisible: Boolean,
         val moreVisible: Boolean,
         val pickerVisible: Boolean,
+        val eqVisible: Boolean,
         val edit: EditInfoState,
         val playlists: List<Playlist>,
     )
@@ -315,6 +330,17 @@ class NowPlayingViewModel(
 
     fun onShuffleToggled() {
         setShuffle(!uiState.value.queue.shuffle)
+    }
+
+    /**
+     * Steps to the next speed and wraps.
+     *
+     * Cycling because the design gives this one tap target and a value beside it — the same
+     * shape as the sleep timer row, and for the same reason. The full list would need a picker
+     * the utility row has no room for.
+     */
+    fun onSpeedClick() {
+        setPlaybackSpeed(uiState.value.playback.speed.next())
     }
 
     fun onRepeatModeCycled() {
@@ -417,6 +443,36 @@ class NowPlayingViewModel(
             addSongToPlaylist(playlist.id, songId)
         }
     }
+
+    /* ── Ecualizador ──────────────────────────────────────────────────────── */
+
+    fun onEqClick() {
+        isEqualizerVisible.value = true
+    }
+
+    fun onEqDismiss() {
+        isEqualizerVisible.value = false
+    }
+
+    /**
+     * Every edit below writes straight through to settings rather than into screen state.
+     *
+     * The equaliser is a preference, not a draft: there is no OK button in the design, and
+     * holding a working copy here would mean deciding what to do with it when the panel is
+     * dismissed by the back gesture — which is the same as saving it, only later and with a
+     * chance of losing it.
+     */
+    private fun updateEqualizer(transform: (EqualizerSettings) -> EqualizerSettings) {
+        updateSettings { it.copy(equalizer = transform(it.equalizer)) }
+    }
+
+    fun onEqEnabledToggled() = updateEqualizer { it.copy(enabled = !it.enabled) }
+    fun onEqPresetSelected(preset: EqPreset) = updateEqualizer { it.withPreset(preset) }
+    fun onEqBandChanged(band: EqBand, db: Int) = updateEqualizer { it.withGain(band, db) }
+    fun onEqPreampChanged(db: Int) = updateEqualizer { it.withPreamp(db) }
+    fun onEqBassBoostToggled() = updateEqualizer { it.copy(bassBoost = !it.bassBoost) }
+    fun onEqSpatialAudioToggled() = updateEqualizer { it.copy(spatialAudio = !it.spatialAudio) }
+    fun onEqReset() = updateEqualizer { it.reset() }
 
     /* ── Edit info ────────────────────────────────────────────────────────── */
 

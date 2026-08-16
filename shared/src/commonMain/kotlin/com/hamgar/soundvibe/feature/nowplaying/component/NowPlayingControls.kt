@@ -49,6 +49,7 @@ import com.hamgar.soundvibe.core.designsystem.component.SkipGlyph
 import com.hamgar.soundvibe.core.designsystem.component.SpatialAudioGlyph
 import com.hamgar.soundvibe.core.designsystem.component.SpeedGlyph
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
+import com.hamgar.soundvibe.domain.model.PlaybackSpeed
 import com.hamgar.soundvibe.domain.model.PlaybackState
 import com.hamgar.soundvibe.domain.model.Queue
 import com.hamgar.soundvibe.domain.model.RepeatMode
@@ -82,10 +83,11 @@ private val PlayWell: Color @Composable @ReadOnlyComposable get() = SoundvibeCol
  * [com.hamgar.soundvibe.feature.nowplaying.NowPlayingScreen] is what stops the transport
  * vanishing the moment you look at the lyrics.
  *
- * [onLiveClick], [onEqClick], [onSpeedClick] and [onMoreClick] default to no-ops: the design
- * shows spatial-audio, equaliser, playback-rate and overflow affordances, but there are no use
- * cases behind any of them in `domain/` yet. They are parameters so the screen does not need
- * reshaping once there are.
+ * Every control in the utility row lights the **accent** when it is doing something, and stays
+ * grey when it is not. That is the row's whole job: it is the only place that answers "is
+ * anything changing what I am hearing?" without opening four different panels. A control that
+ * looked identical whether or not it was in force would make the row decorative — which is
+ * what the hard-coded "1.0x" made of the speed control for as long as it sat there.
  */
 @Composable
 fun NowPlayingControls(
@@ -108,7 +110,11 @@ fun NowPlayingControls(
     canBroadcast: Boolean = false,
     broadcastMessage: String? = null,
     onEqClick: () -> Unit = {},
+    isEqualizerOn: Boolean = false,
     onSpeedClick: () -> Unit = {},
+    /** Lit whenever a sleep timer is counting down. The timer itself lives behind the overflow
+     *  sheet, so this is the only sign of it on the player. */
+    isSleepTimerOn: Boolean = false,
     onMoreClick: () -> Unit = {},
 ) {
     val song = playback.currentSong
@@ -131,7 +137,10 @@ fun NowPlayingControls(
                 canBroadcast = canBroadcast,
                 broadcastMessage = broadcastMessage,
                 onEqClick = onEqClick,
+                isEqualizerOn = isEqualizerOn,
+                speed = playback.speed,
                 onSpeedClick = onSpeedClick,
+                isSleepTimerOn = isSleepTimerOn,
                 onMoreClick = onMoreClick,
             )
         }
@@ -239,7 +248,10 @@ private fun UtilityRow(
     canBroadcast: Boolean,
     broadcastMessage: String?,
     onEqClick: () -> Unit,
+    isEqualizerOn: Boolean,
+    speed: PlaybackSpeed,
     onSpeedClick: () -> Unit,
+    isSleepTimerOn: Boolean,
     onMoreClick: () -> Unit,
 ) {
     val caption = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 1.1.sp)
@@ -277,7 +289,7 @@ private fun UtilityRow(
                     text = when {
                         isBroadcasting -> "LIVE"
                         isSharing -> "ON"
-                        else -> "SHARE"
+                        else -> "OFF AIR"
                     },
                     style = caption,
                     color = liveColor,
@@ -288,26 +300,32 @@ private fun UtilityRow(
         EqualizerGlyph(
             width = 18.dp,
             height = 19.dp,
-            color = UtilityGrey,
+            color = if (isEqualizerOn) SoundvibeColors.Accent else UtilityGrey,
             modifier = Modifier.clickable(onClick = onEqClick),
         )
 
+        // The mark and the value take the accent together: a lit glyph beside a grey "1.5x"
+        // would read as two separate facts about two separate things.
+        val speedColor = if (speed.isModified) SoundvibeColors.Accent else UtilityGrey
         Row(
             modifier = Modifier.clickable(onClick = onSpeedClick),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            SpeedGlyph(size = 21.dp, color = UtilityGrey)
+            SpeedGlyph(size = 21.dp, color = speedColor)
             Text(
-                text = "1.0x",
+                text = speed.label,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                color = UtilityGrey,
+                color = speedColor,
             )
         }
 
+        // Overflow lights for what is running *inside* it — the sleep timer. Without this a
+        // countdown set an hour ago is invisible until the music stops on its own, which reads
+        // as a bug rather than as the timer doing exactly what it was asked to.
         MoreGlyph(
             size = 20.dp,
-            color = UtilityGrey,
+            color = if (isSleepTimerOn) SoundvibeColors.Accent else UtilityGrey,
             modifier = Modifier.clickable(onClick = onMoreClick),
         )
     }
