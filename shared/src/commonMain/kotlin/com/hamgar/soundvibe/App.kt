@@ -47,6 +47,7 @@ import com.hamgar.soundvibe.core.navigation.Route
 import com.hamgar.soundvibe.domain.model.artwork
 import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
 import org.koin.compose.koinInject
+import com.hamgar.soundvibe.feature.albums.detail.AlbumDetailScreen
 import com.hamgar.soundvibe.feature.auth.AuthGate
 import com.hamgar.soundvibe.feature.auth.AuthReason
 import com.hamgar.soundvibe.feature.friends.FriendsScreen
@@ -254,7 +255,16 @@ fun App() {
                             )
                             Route.Playlists -> PlaylistsScreen(
                                 onPlaylistClick = { push(Route.PlaylistDetail(it.id)) },
+                                onAlbumClick = { push(Route.AlbumDetail(it.id)) },
                                 modifier = contentModifier,
+                            )
+                            // Padding handed over separately, as the crate page below: the list
+                            // is inset for the mini player while the page itself is not.
+                            is Route.AlbumDetail -> AlbumDetailScreen(
+                                albumId = current.albumId,
+                                onBack = { pop() },
+                                contentPadding = contentPadding,
+                                modifier = Modifier.fillMaxSize(),
                             )
                             // Padding handed over separately, like Settings: its menu sheet has to
                             // reach the physical bottom edge rather than stopping at the mini player.
@@ -373,6 +383,7 @@ private fun titleFor(route: Route): String = when (route) {
     Route.Playlists -> "Playlists"
     // Never shown — the screen draws its own header. Present to keep this exhaustive.
     is Route.PlaylistDetail -> "Playlist"
+    is Route.AlbumDetail -> "Album"
     Route.TopSongs -> "Top songs"
     Route.Friends -> "Friends"
     Route.NowPlaying -> "Now Playing"

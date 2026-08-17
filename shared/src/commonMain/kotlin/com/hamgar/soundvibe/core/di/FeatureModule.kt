@@ -1,6 +1,7 @@
 package com.hamgar.soundvibe.core.di
 
 import com.hamgar.soundvibe.AppViewModel
+import com.hamgar.soundvibe.feature.albums.detail.AlbumDetailViewModel
 import com.hamgar.soundvibe.feature.auth.AuthViewModel
 import com.hamgar.soundvibe.feature.friends.FriendsViewModel
 import com.hamgar.soundvibe.feature.home.HomeViewModel
@@ -23,7 +24,11 @@ val featureModule = module {
     viewModel { PlayerViewModel(get(), get(), get()) }
     viewModel { HomeViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { SongsViewModel(get(), get(), get(), get(), get()) }
-    viewModel { PlaylistsViewModel(get(), get()) }
+    viewModel { PlaylistsViewModel(get(), get(), get(), get()) }
+
+    // Scoped to one album, like the crate page above: the key is the grouping key
+    // `ObserveAlbumsUseCase` derived, handed in as `parametersOf(albumId)`.
+    viewModel { params -> AlbumDetailViewModel(params.get(), get(), get(), get(), get()) }
 
     // The only view model taking a runtime argument: the crate it is showing, handed in by
     // the screen as `koinViewModel { parametersOf(playlistId) }`.
@@ -45,6 +50,6 @@ val featureModule = module {
     viewModel { NowPlayingLibraryViewModel(get(), get()) }
     viewModel { LyricsViewModel(get(), get(), get(), get()) }
     viewModel { LyricsEditorViewModel(get(), get(), get(), get(), get()) }
-    viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { AdvancedAppearanceViewModel(get(), get(), get()) }
 }

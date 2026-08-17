@@ -944,3 +944,52 @@ fun PencilGlyph(
         )
     }
 }
+
+/**
+ * A circular arrow — the reload mark inside the pull-to-refresh indicator.
+ *
+ * An open ring rather than a closed one, with a solid head on the leading end: at 20dp a ring
+ * that closes reads as a letter O, and the whole job of this glyph is to say "again".
+ *
+ * The gap sits at the top, where the head is, so a rotating copy of it looks like it is chasing
+ * its own tail rather than wobbling.
+ */
+@Composable
+fun RefreshGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    color: Color = SoundvibeColors.TextPrimary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.1f
+        val radius = w * 0.32f
+        val center = Offset(w * 0.5f, w * 0.5f)
+
+        // 290° of arc, opening at the top right where the arrowhead lands.
+        drawArc(
+            color = color,
+            startAngle = -50f,
+            sweepAngle = 290f,
+            useCenter = false,
+            topLeft = Offset(center.x - radius, center.y - radius),
+            size = Size(radius * 2, radius * 2),
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+
+        // The head, as a triangle on the tangent at the arc's open end.
+        val headAngle = (-50f) * (kotlin.math.PI.toFloat() / 180f)
+        val tip = Offset(
+            center.x + radius * cos(headAngle),
+            center.y + radius * sin(headAngle),
+        )
+        val head = w * 0.2f
+        val path = Path().apply {
+            moveTo(tip.x + head * 0.5f, tip.y - head * 0.35f)
+            lineTo(tip.x - head * 0.5f, tip.y - head * 0.5f)
+            lineTo(tip.x + head * 0.1f, tip.y + head * 0.6f)
+            close()
+        }
+        drawPath(path = path, color = color)
+    }
+}

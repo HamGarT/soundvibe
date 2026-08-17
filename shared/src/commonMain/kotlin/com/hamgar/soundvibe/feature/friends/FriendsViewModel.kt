@@ -90,9 +90,12 @@ class FriendsViewModel(
         emit(Unit)
         while (true) {
             delay(PRESENCE_POLL_MS)
-            // Silent, unlike the pull-to-refresh path: a background tick that failed should
-            // leave the last good roster alone, not flash a spinner or an error over it.
+            // Quieter than the pull-to-refresh path: a background tick that failed should leave
+            // the last good roster alone rather than raising a notice the user did not ask for.
+            // It does clear one, though — if the connection came back on its own, the warning
+            // from the last manual pull is no longer true.
             runCatching { refreshFriends() }
+                .onSuccess { local.update { it.copy(refreshError = null) } }
             emit(Unit)
         }
     }
@@ -122,13 +125,21 @@ class FriendsViewModel(
         refresh()
     }
 
+    /**
+     * Re-reads the roster, presence and pending requests.
+     *
+     * A failure leaves the previous list on screen and says so above it, rather than blanking
+     * the page: an empty roster and a failed refresh look identical otherwise, and the pull
+     * gesture made that ambiguity easy to hit — before it, a refresh only happened on a timer
+     * nobody was watching.
+     */
     fun refresh() {
         local.update { it.copy(isLoading = true) }
         viewModelScope.launch {
-            // A failure here leaves the previous list on screen rather than blanking it: an
-            // empty roster and a failed refresh look identical to the user otherwise.
-            runCatching { refreshFriends() }
-            local.update { it.copy(isLoading = false) }
+            val outcome = runCatching { refreshFriends() }
+            local.update {
+                it.copy(isLoading = false, refreshError = outcome.exceptionOrNull()?.refreshMessage())
+            }
         }
     }
 
@@ -195,6 +206,22 @@ class FriendsViewModel(
  * "Not found" is the one that matters: handles are typed from memory or read aloud, so a typo
  * is the likeliest outcome of the whole flow and deserves to say so plainly.
  */
+/**
+ * What a failed *refresh* says, as opposed to a failed add.
+ *
+ * Separate from [message] because the two fail for different reasons and only the add has a
+ * handle to talk about: "No account with the handle @x" makes sense when the user just typed
+ * one, and none at all when the roster simply could not be fetched.
+ *
+ * Anything that is not a recognised API error — a socket closing mid-read, a serialisation
+ * failure — falls into the same sentence as an unreachable server, since from the user's side
+ * it is the same fact: the list on screen might be out of date.
+ */
+private fun Throwable.refreshMessage(): String = when ((this as? FriendsException)?.error) {
+    is FriendsError.Unauthorized -> "Your session expired. Sign in again."
+    else -> "Couldn't reach SoundVibe. This list may be out of date."
+}
+
 private fun FriendsError.message(handle: String): String = when (this) {
     is FriendsError.NotFound -> "No account with the handle @$handle."
     is FriendsError.AlreadyExists -> message.ifBlank { "You're already friends, or a request is pending." }

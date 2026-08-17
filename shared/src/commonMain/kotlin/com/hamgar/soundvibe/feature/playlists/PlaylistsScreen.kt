@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -20,10 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,180 +30,129 @@ import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.ArrowUpRight
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkFill
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkImage
+import com.hamgar.soundvibe.core.designsystem.component.RefreshBox
+import com.hamgar.soundvibe.core.designsystem.component.SearchField
 import com.hamgar.soundvibe.core.designsystem.component.StripedArtwork
 import com.hamgar.soundvibe.core.designsystem.component.diagonalStripes
-import com.hamgar.soundvibe.core.designsystem.component.ScreenHeader
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.designsystem.theme.readableOn
+import com.hamgar.soundvibe.domain.model.Album
 import com.hamgar.soundvibe.domain.model.Playlist
+import com.hamgar.soundvibe.feature.playlists.component.AlbumsPane
+import com.hamgar.soundvibe.feature.playlists.component.CratesTabs
+import com.hamgar.soundvibe.feature.playlists.component.EmptyShelf
+import com.hamgar.soundvibe.feature.playlists.component.TilePadding
+import com.hamgar.soundvibe.feature.playlists.component.WideHeight
+import com.hamgar.soundvibe.feature.playlists.component.gridEdges
+import com.hamgar.soundvibe.feature.playlists.component.mosaicShelf
 import org.koin.compose.viewmodel.koinViewModel
 
-/** One grid row's worth of height. A tall tile is two of these plus the rule between them. */
-private val UnitHeight = 150.dp
-
-/** The full-width tile that closes each block. Shorter than a unit — it is a row, not a tile. */
-private val WideHeight = 112.dp
+// The mosaic's geometry — unit height, spans, block size, grid rules — lives in Mosaic.kt,
+// shared with the album shelf so the two panes are the same layout with different things in it.
 
 /**
- * The grid lines, drawn *inside* each tile along its bottom and end edges rather than as gaps
- * the parent shows through.
+ * The Crates destination: two shelves — the user's crates and the device's albums — under one
+ * masthead that doubles as the switch between them. See [CratesTabs].
  *
- * The gap trick the crates grid on Home uses cannot work here, because two of the fills are
- * "paint nothing" — a tile that does not paint would show the parent's rule colour across its
- * whole face instead of only in the seam, turning every empty cell into a faint wash. Drawing
- * the edges per tile keeps an unpainted cell genuinely unpainted, and neighbouring tiles share
- * one line rather than stacking two.
- */
-private val Rule = 1.dp
-private const val RuleAlpha = 0.14f
-
-private val TilePadding = 16.dp
-
-/**
- * How many crates make up one repeat of the mosaic.
- *
- * Five in the two-column block plus the wide row that closes it. The pattern is keyed to
- * *position*, not to the crate, so the layout always tessellates: hashing the id would decide
- * spans independently of their neighbours and leave holes wherever two tall tiles landed side
- * by side.
- */
-private const val BlockSize = 6
-
-/**
- * Every crate, as an editorial mosaic.
- *
- * Deliberately not a uniform grid. Repeating one tile size down the page turns a library into
- * a spreadsheet; varying the height, the fill and the emphasis makes it read as a shelf that
- * was arranged. The block repeats every [BlockSize] crates, so the rhythm is regular without
- * any single row being predictable.
- *
- * Four fills are in play — the accent, a surface, a faint wash and cover art — so no two
- * adjacent tiles carry the same weight. Empty cells are a fifth state and are drawn as
- * outlines only; see [GhostTile].
+ * The crates pane is an editorial mosaic; the albums pane is a plain two-up grid. That asymmetry
+ * is the point, and is argued where each one is defined.
  */
 @Composable
 fun PlaylistsScreen(
     onPlaylistClick: (Playlist) -> Unit,
+    onAlbumClick: (Album) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PlaylistsViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Its own header, like every other screen. This was the last one falling back to the
-        // generic app bar — and that bar was also the last thing drawing a back arrow on what
-        // is now a top-level tab.
-        ScreenHeader(title = "Crates", onBack = null)
-
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (uiState.playlists.isEmpty()) {
-                Text(
-                    text = "No crates yet.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SoundvibeColors.TextSecondary,
-                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    // Room for the floating transport drawn over this list.
-                    contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerInset.current),
-                ) {
-                    uiState.playlists.chunked(BlockSize).forEach { block ->
-                        item(key = block.first().id) {
-                            // Padded to a whole block, so a short list still lays out as a
-                            // complete mosaic — the empty cells become outlines. See GhostTile.
-                            CrateBlock(
-                                crates = List(BlockSize) { block.getOrNull(it) },
-                                onClick = onPlaylistClick,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * One repeat: a two-column mosaic of five slots, then a full-width row.
- *
- * [crates] is always [BlockSize] long and may hold nulls, which become [GhostTile]s. That is
- * what lets three crates still fill a screen: the arrangement is fixed, and only some of its
- * cells happen to have something in them.
- *
- * The columns balance exactly — left is a double-height tile plus a single, right is three
- * singles — because the grid lines are drawn inside the tiles rather than as gaps between
- * them, so there is no seam width to account for on one side and not the other.
- */
-@Composable
-private fun CrateBlock(crates: List<Playlist?>, onClick: (Playlist) -> Unit) {
-    Column {
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.weight(1f)) {
-                Slot(crates[0], slot = 0, height = UnitHeight * 2, onClick = onClick)
-                Slot(crates[3], slot = 3, height = UnitHeight, onClick = onClick)
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Slot(crates[1], slot = 1, height = UnitHeight, onClick = onClick)
-                Slot(crates[2], slot = 2, height = UnitHeight, onClick = onClick)
-                Slot(crates[4], slot = 4, height = UnitHeight, onClick = onClick)
-            }
-        }
-
-        val wide = crates[5]
-        if (wide != null) WideCrateRow(wide, onClick) else GhostTile(WideHeight)
-    }
-}
-
-@Composable
-private fun Slot(crate: Playlist?, slot: Int, height: Dp, onClick: (Playlist) -> Unit) {
-    if (crate == null) GhostTile(height) else CrateTile(crate, skinFor(slot), height, onClick)
-}
-
-/**
- * An empty cell: the grid lines and nothing else.
- *
- * There to stop a small library reading as a broken page. Three crates in a layout built
- * around a six-cell block leave half of it blank, and blank space at the bottom of a screen
- * looks like content that failed to load — whereas an outlined cell looks like a shelf with
- * room on it.
- *
- * Deliberately inert. It is scenery, and making it tappable would promise a "new crate" flow
- * that does not exist yet; a cell that swallowed taps silently would be worse than one that
- * plainly is not a control.
- */
-@Composable
-private fun GhostTile(height: Dp) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(height)
-            .gridEdges(),
-    )
-}
-
-/**
- * The bottom and end grid lines.
- *
- * Two edges rather than four so neighbours share a line instead of stacking two — the same
- * reason HTML tables have `border-collapse`.
- */
-@Composable
-private fun Modifier.gridEdges(): Modifier {
-    val color = SoundvibeColors.Overlay.copy(alpha = RuleAlpha)
-    return drawWithContent {
-        drawContent()
-        val line = Rule.toPx()
-        drawRect(
-            color = color,
-            topLeft = Offset(0f, size.height - line),
-            size = Size(size.width, line),
+        // The tab pair *is* this screen's header. There is no ScreenHeader above it: the title
+        // it would carry is one of the two words already on the line, and a top-level tab has
+        // no back arrow to place.
+        CratesTabs(
+            selected = uiState.tab,
+            onSelected = viewModel::onTabSelected,
+            isSearchOpen = uiState.isSearchOpen,
+            onToggleSearch = viewModel::onToggleSearch,
         )
-        drawRect(
-            color = color,
-            topLeft = Offset(size.width - line, 0f),
-            size = Size(line, size.height),
+
+        // Pinned under the masthead rather than placed in the pane: a field that scrolls away
+        // while its own results are being read is a field you have to hunt for to change.
+        if (uiState.isSearchOpen) {
+            SearchField(
+                query = uiState.query,
+                onQueryChange = viewModel::onQueryChange,
+                // Names the shelf being looked at, though the term is applied to both — see
+                // PlaylistsViewModel.onQueryChange.
+                placeholder = when (uiState.tab) {
+                    CratesTab.CRATES -> "Playlist name"
+                    CratesTab.ALBUMS -> "Album, artist or track"
+                },
+                modifier = Modifier.padding(horizontal = 22.dp).padding(bottom = 4.dp),
+            )
+        }
+
+        // Pull down to re-read the device, which is what the albums shelf is built from. The
+        // gesture stays live on both tabs — see PlaylistsViewModel.onRefresh.
+        RefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = viewModel::onRefresh,
+            modifier = Modifier.fillMaxSize().padding(top = 12.dp),
+        ) {
+            when (uiState.tab) {
+                CratesTab.CRATES -> CratesPane(
+                    crates = uiState.playlists,
+                    isSearching = uiState.isSearching,
+                    onClick = onPlaylistClick,
+                )
+                CratesTab.ALBUMS -> AlbumsPane(
+                    albums = uiState.albums,
+                    isSearching = uiState.isSearching,
+                    onAlbumClick = onAlbumClick,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Every crate, as an editorial mosaic.
+ *
+ * Deliberately not a uniform grid. Repeating one tile size down the page turns a library into
+ * a spreadsheet; varying the height, the fill and the emphasis makes it read as a shelf that
+ * was arranged. The arrangement of each band is dealt by `mosaicShelf` rather than fixed, so the
+ * rhythm never settles into a template the eye can predict.
+ *
+ * Four fills are in play — the accent, a surface, a faint wash and cover art — so no two
+ * adjacent tiles carry the same weight. Empty cells are a fifth state and are drawn as
+ * outlines only; see [GhostTile].
+ */
+@Composable
+private fun CratesPane(
+    crates: List<Playlist>,
+    isSearching: Boolean,
+    onClick: (Playlist) -> Unit,
+) {
+    if (crates.isEmpty()) {
+        EmptyShelf(
+            // "None" and "none matching" are different answers, and a screen that gave the
+            // first one while a search was running would look like the crates had gone.
+            message = if (isSearching) "No crates match that." else "No crates yet.",
+        )
+        return
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        // Room for the floating transport drawn over this list.
+        contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerInset.current),
+    ) {
+        mosaicShelf(
+            items = crates,
+            key = Playlist::id,
+            tile = { crate, slot, height -> CrateTile(crate, skinFor(slot), height, onClick) },
+            wideRow = { crate -> WideCrateRow(crate, onClick) },
         )
     }
 }
@@ -227,13 +171,16 @@ private enum class TileSkin { Accent, Surface, Wash, Cover }
 private const val WashAlpha = 0.09f
 
 /**
- * The fill for a slot in the block.
+ * The fill for a slot on the shelf.
  *
- * Fixed per position rather than chosen per crate, for the same reason the spans are: the mix
- * is a property of the *arrangement*. The accent lands on the tall tile, so the page opens on
- * the user's colour at the largest size on screen.
+ * Chosen by position rather than per crate, for the same reason the spans are: the mix is a
+ * property of the *arrangement*, and hashing the crate would let two tiles of the same fill land
+ * side by side. The first crate takes the accent, so the page opens on the user's colour.
+ *
+ * The cycle is five long against a shelf whose bands are two, three and six items wide, so the
+ * fill and the shape drift against each other instead of locking into one repeating tile.
  */
-private fun skinFor(slot: Int): TileSkin = when (slot) {
+private fun skinFor(slot: Int): TileSkin = when (slot % 5) {
     0 -> TileSkin.Accent
     1 -> TileSkin.Surface
     2 -> TileSkin.Wash

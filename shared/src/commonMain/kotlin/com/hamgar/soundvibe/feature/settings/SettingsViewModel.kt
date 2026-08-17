@@ -19,6 +19,7 @@ import com.hamgar.soundvibe.domain.usecase.library.ObserveSongsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ScanLibraryUseCase
 import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
 import com.hamgar.soundvibe.domain.usecase.settings.UpdateSettingsUseCase
+import com.hamgar.soundvibe.domain.usecase.stats.ObserveAllTimeListeningUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveListeningStatsUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,6 +37,7 @@ class SettingsViewModel(
     observeSettings: ObserveSettingsUseCase,
     observeSongs: ObserveSongsUseCase,
     observeListeningStats: ObserveListeningStatsUseCase,
+    observeAllTimeListening: ObserveAllTimeListeningUseCase,
     private val updateSettings: UpdateSettingsUseCase,
     private val scanLibrary: ScanLibraryUseCase,
     observeAuthState: ObserveAuthStateUseCase,
@@ -47,7 +49,13 @@ class SettingsViewModel(
     val uiState: StateFlow<SettingsUiState> = combine(
         observeSettings(),
         observeSongs().map { songs -> formatStorageSize(songs.sumOf { it.sizeBytes }) },
-        observeListeningStats(StatsPeriod.WEEKLY).map { it.toPlayTime() },
+        // Two reads, one card: the week's chart comes from the play log, while the all-time
+        // figure comes from a counter that outlives the log's 90-day retention. Combined here
+        // rather than passed to the card separately, so the card takes one state object.
+        combine(
+            observeListeningStats(StatsPeriod.WEEKLY),
+            observeAllTimeListening(),
+        ) { stats, allTimeMs -> stats.toPlayTime(allTimeMs) },
         scanState,
         // Null unless signed in, which is what hides the whole Account section. Most of the
         // app never needs an account, so Settings must not imply otherwise.
@@ -117,14 +125,29 @@ class SettingsViewModel(
     private fun edit(transform: (AppSettings) -> AppSettings) = updateSettings(transform)
 }
 
-private fun ListeningStatsSummary.toPlayTime(): PlayTimeUiState {
+private fun ListeningStatsSummary.toPlayTime(allTimeMs: Long): PlayTimeUiState {
     val hours = totalListeningMs / MS_PER_HOUR
     return PlayTimeUiState(
         weekTotal = "${hours.oneDecimal()} h",
         dailyAverage = formatShortDuration(totalListeningMs / DAYS_IN_WEEK),
         trackCount = totalPlays,
+        allTime = formatLifetime(allTimeMs),
         buckets = buckets,
     )
+}
+
+/**
+ * `"318 h"`, dropping to `"46 m"` below the first hour.
+ *
+ * Whole hours, no decimal: the week's total is shown to a tenth because a tenth of a week is a
+ * meaningful difference, and a tenth of a lifetime is not. Minutes survive only below an hour,
+ * where "0 h" would read as though nothing had been counted at all — which, on the first day of
+ * a fresh install, is exactly the impression to avoid.
+ */
+private fun formatLifetime(millis: Long): String {
+    val minutes = millis / MS_PER_MINUTE
+    val hours = minutes / 60
+    return if (hours > 0) "$hours h" else "$minutes m"
 }
 
 /**

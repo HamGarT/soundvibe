@@ -30,6 +30,13 @@ data class PlayTimeUiState(
     val weekTotal: String = "0 h",
     val dailyAverage: String = "0 m",
     val trackCount: Int = 0,
+    /**
+     * Everything ever played, e.g. `"318 h"` — not a window, unlike every other figure here.
+     *
+     * Coarser than the rest on purpose: at the scale of a lifetime, minutes are noise, and the
+     * figure sits in a row of three where the other two are the size of a week.
+     */
+    val allTime: String = "0 h",
     /** Oldest first, so the chart reads left to right. */
     val buckets: List<PlayBucket> = emptyList(),
 ) {

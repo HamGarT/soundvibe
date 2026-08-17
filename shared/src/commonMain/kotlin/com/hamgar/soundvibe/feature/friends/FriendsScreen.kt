@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hamgar.soundvibe.core.common.formatRelativeTime
 import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
+import com.hamgar.soundvibe.core.designsystem.component.RefreshBox
 import com.hamgar.soundvibe.core.designsystem.component.ChevronLeft
 import com.hamgar.soundvibe.core.designsystem.component.PersonAddGlyph
 import com.hamgar.soundvibe.core.designsystem.component.SectionLabel
@@ -67,6 +68,9 @@ private val SessionLabelSize = 24.dp
  * for everyone would erase the distinction the row is making.
  */
 private val LiveGreen = Color(0xFF4ADE80)
+
+/** The stale-roster notice. A caution, not a failure — see StaleNotice. */
+private val StaleAmber = Color(0xFFE0A458)
 
 /** Rows go to 55% wholesale rather than each text picking a dimmer colour: offline is a state
  *  of the whole row, and fading it as one keeps the internal hierarchy intact. */
@@ -115,81 +119,132 @@ fun FriendsScreen(
             )
         }
 
-        LazyColumn(
+        // Pull down to re-ask the server who is online. The roster also ticks on its own in
+        // the background, but presence is the kind of thing people check *now* — and a screen
+        // whose only refresh is a timer gives them nothing to do but wait for it.
+        RefreshBox(
+            isRefreshing = uiState.isLoading,
+            onRefresh = viewModel::refresh,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = PageMargin,
-                end = PageMargin,
-                top = 16.dp,
-                // Room for the floating transport drawn over this list.
-                bottom = 40.dp + LocalMiniPlayerInset.current,
-            ),
         ) {
-            uiState.activeSession?.let { session ->
-                item {
-                    TuneInCard(
-                        hostId = session.host.id,
-                        hostName = session.host.displayName,
-                        trackTitle = session.currentSong?.title,
-                        trackArtist = session.currentSong?.artist,
-                        onLeaveClick = viewModel::onLeaveClick,
-                    )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = PageMargin,
+                    end = PageMargin,
+                    top = 16.dp,
+                    // Room for the floating transport drawn over this list.
+                    bottom = 40.dp + LocalMiniPlayerInset.current,
+                ),
+            ) {
+                // Above everything, inside the list rather than pinned: it is a note about how
+                // fresh what follows is, so it belongs at the head of that content and should
+                // scroll away with it.
+                uiState.refreshError?.let { message ->
+                    item { StaleNotice(message) }
                 }
-            }
 
-            if (uiState.requests.isNotEmpty()) {
-                item {
-                    SectionLabel(
-                        "Wants to be friends",
-                        modifier = Modifier.padding(bottom = 6.dp),
-                    )
+                uiState.activeSession?.let { session ->
+                    item {
+                        TuneInCard(
+                            hostId = session.host.id,
+                            hostName = session.host.displayName,
+                            trackTitle = session.currentSong?.title,
+                            trackArtist = session.currentSong?.artist,
+                            onLeaveClick = viewModel::onLeaveClick,
+                        )
+                    }
                 }
-                items(uiState.requests, key = FriendRequest::friendshipId) { request ->
-                    FriendRequestRow(
-                        request = request,
-                        onAccept = { viewModel.onAcceptRequest(request.friendshipId) },
-                        onReject = { viewModel.onRejectRequest(request.friendshipId) },
-                    )
-                }
-            }
 
-            // Nobody yet, and nothing pending: say how to fix that rather than showing a blank
-            // page. The handle is the whole mechanism, so it is what the copy points at.
-            if (!uiState.hasAnybody && uiState.requests.isEmpty() && !uiState.isLoading) {
-                item { EmptyFriends(onAddFriend = viewModel::onAddFriendClick) }
-            }
+                if (uiState.requests.isNotEmpty()) {
+                    item {
+                        SectionLabel(
+                            "Wants to be friends",
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                    }
+                    items(uiState.requests, key = FriendRequest::friendshipId) { request ->
+                        FriendRequestRow(
+                            request = request,
+                            onAccept = { viewModel.onAcceptRequest(request.friendshipId) },
+                            onReject = { viewModel.onRejectRequest(request.friendshipId) },
+                        )
+                    }
+                }
 
-            if (uiState.online.isNotEmpty()) {
-                item {
-                    SectionLabel(
-                        "On the turntable now",
-                        modifier = Modifier.padding(bottom = 6.dp),
-                    )
+                // Nobody yet, and nothing pending: say how to fix that rather than showing a blank
+                // page. The handle is the whole mechanism, so it is what the copy points at.
+                if (!uiState.hasAnybody && uiState.requests.isEmpty() && !uiState.isLoading) {
+                    item { EmptyFriends(onAddFriend = viewModel::onAddFriendClick) }
                 }
-                items(uiState.online, key = Friend::id) { friend ->
-                    LiveFriendRow(
-                        friend = friend,
-                        // The row's button is the way *out* of a session as well as in, so the
-                        // one friend you are tuned into does not offer to tune in again.
-                        isTunedIn = uiState.activeSession?.host?.id == friend.id,
-                        onTuneIn = { viewModel.onListenInClick(friend) },
-                        onLeave = viewModel::onLeaveClick,
-                    )
-                }
-            }
 
-            if (uiState.offline.isNotEmpty()) {
-                item {
-                    SectionLabel(
-                        "Offline",
-                        modifier = Modifier.padding(top = 26.dp, bottom = 6.dp),
-                    )
+                if (uiState.online.isNotEmpty()) {
+                    item {
+                        SectionLabel(
+                            "On the turntable now",
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                    }
+                    items(uiState.online, key = Friend::id) { friend ->
+                        LiveFriendRow(
+                            friend = friend,
+                            // The row's button is the way *out* of a session as well as in, so the
+                            // one friend you are tuned into does not offer to tune in again.
+                            isTunedIn = uiState.activeSession?.host?.id == friend.id,
+                            onTuneIn = { viewModel.onListenInClick(friend) },
+                            onLeave = viewModel::onLeaveClick,
+                        )
+                    }
                 }
-                items(uiState.offline, key = Friend::id) { friend ->
-                    OfflineFriendRow(friend = friend)
+
+                if (uiState.offline.isNotEmpty()) {
+                    item {
+                        SectionLabel(
+                            "Offline",
+                            modifier = Modifier.padding(top = 26.dp, bottom = 6.dp),
+                        )
+                    }
+                    items(uiState.offline, key = Friend::id) { friend ->
+                        OfflineFriendRow(friend = friend)
+                    }
                 }
             }
         }
+    }
+}
+
+/**
+ * The "this may be stale" line above the roster.
+ *
+ * Warm amber rather than the delete red used elsewhere: nothing has gone wrong with the user's
+ * data, and a red banner over a list of friends reads as something being broken about *them*.
+ * It is a caveat on the list's freshness, so it is drawn as an aside — a tinted strip the width
+ * of the content — and not as a dialog demanding to be dismissed. There is nothing to dismiss:
+ * pulling again is the answer, and a successful refresh from any source clears it.
+ */
+@Composable
+private fun StaleNotice(message: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 14.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(StaleAmber.copy(alpha = 0.12f))
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(StaleAmber),
+        )
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+            color = SoundvibeColors.TextSecondary,
+        )
     }
 }
 

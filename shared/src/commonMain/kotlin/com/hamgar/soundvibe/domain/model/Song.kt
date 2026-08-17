@@ -18,6 +18,16 @@ data class Song(
     val trackNumber: Int? = null,
     val albumArtUri: String? = null,
     /**
+     * The platform's own id for the album this file belongs to — MediaStore's `ALBUM_ID` on
+     * Android, null on iOS, where files are read one at a time and there is no album table.
+     *
+     * Carried as the fallback for grouping files that carry no album tag at all: on Android the
+     * id follows where the files sit as well as what they say, so a folder of untitled rips
+     * still comes out as one record instead of dissolving into "Unknown album". See
+     * [com.hamgar.soundvibe.domain.usecase.library.ObserveAlbumsUseCase].
+     */
+    val albumId: String? = null,
+    /**
      * When the file appeared on the device, epoch millis. `0` means unknown — sorting newest
      * first therefore drops unknowns to the bottom, which is where they belong.
      *

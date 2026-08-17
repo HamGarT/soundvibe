@@ -16,6 +16,15 @@ interface ListeningStatsRepository {
      */
     fun observeRecentlyPlayed(limit: Int): Flow<List<Song>>
 
+    /**
+     * Total listening time since the app was installed, in millis.
+     *
+     * Separate from [observeStats] because no [StatsPeriod] covers all time, and because the
+     * play log is pruned to 90 days — this is the one figure that has to be accumulated as
+     * plays happen rather than derived from the log afterwards.
+     */
+    fun observeAllTimeListeningMs(): Flow<Long>
+
     /** Called on every completed/started play so rankings can update. */
     suspend fun recordPlay(songId: String, playedAtEpochMs: Long)
 }

@@ -1,0 +1,36 @@
+-- The running total of everything ever played, in one row.
+--
+-- An accumulator rather than a query over playEvent, because that table is pruned to 90 days
+-- (see PlayEvent.sq): "all time" is exactly the question an event log with retention cannot
+-- answer. It is also the only figure here that cannot be recomputed, which is why it is added
+-- to as plays happen rather than derived later.
+--
+-- Duration is stored at record time for the same reason. A play is worth however long the
+-- track was when it was played, and the file may be deleted, retagged or re-encoded
+-- afterwards — recomputing from the library would quietly rewrite history.
+CREATE TABLE lifetimeListening (
+    -- Always 1. A single-row table rather than a preference key so the increment can be one
+    -- atomic UPSERT instead of a read, an add and a write.
+    id      INTEGER PRIMARY KEY NOT NULL,
+    totalMs INTEGER NOT NULL,
+    plays   INTEGER NOT NULL
+);
+
+select:
+SELECT totalMs, plays
+FROM lifetimeListening
+WHERE id = 1;
+
+-- Creates the row on the first play and adds to it on every one after.
+--
+-- Written as INSERT OR REPLACE over a SELECT of the current values rather than the UPSERT this
+-- obviously wants (`ON CONFLICT ... DO UPDATE SET totalMs = totalMs + excluded.totalMs`):
+-- UPSERT arrived in SQLite 3.24 and the project compiles against the 3.18 dialect, which is
+-- the floor the oldest supported Android ships. COALESCE covers the first play, when there is
+-- no row to read a previous total from.
+add:
+INSERT OR REPLACE INTO lifetimeListening(id, totalMs, plays)
+SELECT
+    1,
+    COALESCE((SELECT totalMs FROM lifetimeListening WHERE id = 1), 0) + ?,
+    COALESCE((SELECT plays FROM lifetimeListening WHERE id = 1), 0) + 1;

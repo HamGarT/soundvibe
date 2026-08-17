@@ -23,6 +23,16 @@ sealed interface Route {
      * would go stale the moment a track was added to it.
      */
     data class PlaylistDetail(val playlistId: String) : Route
+
+    /**
+     * One album's tracks, pushed over the Albums shelf of [Playlists].
+     *
+     * [albumId] is the grouping key `ObserveAlbumsUseCase` derived, not a row id — albums are
+     * computed from the song list and there is nothing to store one in. It is therefore stable
+     * only for as long as the tags are: rename an album's tag and this route stops resolving,
+     * which the screen handles the same way a deleted crate is handled — by popping.
+     */
+    data class AlbumDetail(val albumId: String) : Route
     data object TopSongs : Route
     data object Friends : Route
     data object Settings : Route

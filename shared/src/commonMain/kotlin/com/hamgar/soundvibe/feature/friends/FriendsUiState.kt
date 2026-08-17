@@ -17,6 +17,15 @@ data class FriendsUiState(
     /** Result of the last add attempt, success or failure, shown in the sheet. */
     val addMessage: String? = null,
     val addFailed: Boolean = false,
+    /**
+     * Why the last refresh failed, or null if it did not.
+     *
+     * Shown above the roster rather than replacing it: the list on screen is still the last
+     * true answer, and blanking it would turn "we could not check" into "nobody is here".
+     * Cleared by the next refresh that succeeds — including the background poll, so the notice
+     * disappears on its own once the connection comes back.
+     */
+    val refreshError: String? = null,
 ) {
     val hasAnybody: Boolean get() = online.isNotEmpty() || offline.isNotEmpty()
 

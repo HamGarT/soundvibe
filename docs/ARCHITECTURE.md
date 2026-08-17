@@ -16,7 +16,8 @@ folders like this:
 | 3. Lyrics | `feature/nowplaying/lyrics` | A tab inside Now Playing, not a standalone route. |
 | 4. Library (in-player) | `feature/nowplaying/library` | 2-up album grid tab, distinct from the flat `feature/songs` list. |
 | 5. Songs | `feature/songs` | Every file on the device; format filter chips, sort, rescan. |
-| 6. Playlists | `feature/playlists` | The "Crates" grid. |
+| 6. Playlists | `feature/playlists` | The "Crates" destination: a Crates ⇄ Albums toggle over two panes — the crates mosaic and a 2-up album grid derived from the same `ObserveAlbumsUseCase` the in-player Library tab reads. |
+| — Album detail | `feature/albums/detail` | One album's tracks, pushed over the Albums shelf. Sibling of `feature/playlists/detail`, minus the rename/delete menu — an album is a reading of the tags, not something the user assembled. |
 | 7. Top songs | `feature/topsongs` | Period toggle over `ListeningStatsRepository`. |
 | 8. Friends | `feature/friends` | Real-time presence; backed by a stub `FriendsRealtimeSource` (no server yet). |
 | 9. Queue (sheet) | `feature/queue` | A modal overlay owned by `NowPlayingViewModel`'s state, not a `Route` — see §3 `core/navigation`. |

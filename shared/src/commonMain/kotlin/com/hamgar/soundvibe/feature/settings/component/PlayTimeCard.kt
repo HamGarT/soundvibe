@@ -39,9 +39,6 @@ internal fun PlayTimeCard(
     playTime: PlayTimeUiState,
     modifier: Modifier = Modifier,
     accent: Color = SoundvibeColors.Accent,
-    /** No [com.hamgar.soundvibe.domain.model.StatsPeriod] covers all time, so the figure has
-     *  no source yet and the card shows an em dash rather than inventing one. */
-    allTime: String = "—",
 ) {
     RaisedCard(
         modifier = modifier,
@@ -91,7 +88,7 @@ internal fun PlayTimeCard(
             ) {
                 SummaryFigure(label = "DAILY AVG", value = playTime.dailyAverage)
                 SummaryFigure(label = "TRACKS", value = playTime.trackCount.toString())
-                SummaryFigure(label = "ALL TIME", value = allTime)
+                SummaryFigure(label = "ALL TIME", value = playTime.allTime)
             }
         }
     }

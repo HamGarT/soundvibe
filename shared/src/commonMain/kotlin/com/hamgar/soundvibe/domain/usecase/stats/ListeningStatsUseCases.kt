@@ -19,6 +19,11 @@ class ObserveRecentlyPlayedUseCase(private val repository: ListeningStatsReposit
     operator fun invoke(limit: Int = 4): Flow<List<Song>> = repository.observeRecentlyPlayed(limit)
 }
 
+/** The "ALL TIME" figure on the Play time card. See the repository for why it is its own read. */
+class ObserveAllTimeListeningUseCase(private val repository: ListeningStatsRepository) {
+    operator fun invoke(): Flow<Long> = repository.observeAllTimeListeningMs()
+}
+
 class RecordPlayUseCase(private val repository: ListeningStatsRepository) {
     suspend operator fun invoke(songId: String, playedAtEpochMs: Long) =
         repository.recordPlay(songId, playedAtEpochMs)

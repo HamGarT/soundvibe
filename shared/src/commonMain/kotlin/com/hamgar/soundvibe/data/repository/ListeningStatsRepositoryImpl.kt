@@ -2,8 +2,10 @@ package com.hamgar.soundvibe.data.repository
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.coroutines.mapToOneOrNull
 import com.hamgar.soundvibe.core.common.currentTimeMillis
 import com.hamgar.soundvibe.core.common.currentUtcOffsetMillis
+import com.hamgar.soundvibe.data.local.database.LifetimeListeningQueries
 import com.hamgar.soundvibe.data.local.database.PlayEventQueries
 import com.hamgar.soundvibe.domain.model.ListeningStatsSummary
 import com.hamgar.soundvibe.domain.model.PlayBucket
@@ -48,6 +50,7 @@ private data class BucketWindow(val startMs: Long, val endMs: Long, val label: S
 class ListeningStatsRepositoryImpl(
     private val musicLibraryRepository: MusicLibraryRepository,
     private val queries: PlayEventQueries,
+    private val lifetimeQueries: LifetimeListeningQueries,
 ) : ListeningStatsRepository {
 
     // `get()` rather than a stored value so the retention cutoff is evaluated when a collector
@@ -148,14 +151,53 @@ class ListeningStatsRepositoryImpl(
         }
 
     override suspend fun recordPlay(songId: String, playedAtEpochMs: Long) {
+        // Read now, while the track is still in the library: the accumulator has to be told
+        // how long this play was worth, and a file deleted next week would make it
+        // unknowable. A track the library has never heard of contributes zero time but is
+        // still counted as a play, which is the honest pair of answers.
+        val durationMs = musicLibraryRepository.songs.value
+            .find { it.id == songId }
+            ?.durationMs
+            ?: 0L
+
         withContext(Dispatchers.Default) {
             queries.transaction {
                 queries.insert(songId = songId, playedAtEpochMs = playedAtEpochMs)
                 // Pruning here rather than on a timer means retention is enforced by the only
                 // operation that grows the table. One indexed DELETE per play is negligible.
                 queries.deleteOlderThan(playedAtEpochMs - RETENTION_MS)
+                // In the same transaction as the pruning delete: the accumulator exists
+                // precisely to outlive what that delete throws away, so a crash between the
+                // two would lose the only record of this play.
+                lifetimeQueries.add(durationMs)
             }
         }
+    }
+
+    /**
+     * Everything ever played, as far as anything here can still know.
+     *
+     * The larger of two figures, which needs no migration flag to get right:
+     *
+     * - the accumulator, which is exact but only counts plays recorded since it existed;
+     * - the total recomputed from the retained 90 days, which is all an install upgrading
+     *   into this feature can still account for.
+     *
+     * On a fresh install the accumulator is a superset of the window and wins immediately. On
+     * an upgrade the window wins until the accumulator overtakes it, roughly 90 days later.
+     * They also disagree in one lasting way, and the max resolves that correctly too: the
+     * window cannot price a play whose file has since been deleted, while the accumulator
+     * priced it at the time.
+     */
+    override fun observeAllTimeListeningMs(): Flow<Long> = combine(
+        lifetimeQueries.select().asFlow().mapToOneOrNull(Dispatchers.Default),
+        events,
+        musicLibraryRepository.songs,
+    ) { stored, log, songs ->
+        val recomputed = log.sumOf { event ->
+            songs.find { it.id == event.songId }?.durationMs ?: 0L
+        }
+        maxOf(stored?.totalMs ?: 0L, recomputed)
     }
 }
 

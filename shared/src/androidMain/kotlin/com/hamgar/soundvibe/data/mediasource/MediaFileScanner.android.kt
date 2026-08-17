@@ -99,6 +99,9 @@ actual class MediaFileScanner(private val context: Context) {
                         ?: averageBitrateKbps(sizeBytes, durationMs),
                     trackNumber = cursor.getIntOrNull(trackCol),
                     albumArtUri = artUri.toString(),
+                    // MediaStore's own grouping of these files into albums, which already
+                    // survives per-track artist credits the album tag alone does not.
+                    albumId = albumId.toString(),
                     // MediaStore stores DATE_ADDED in *seconds*, unlike almost every other
                     // Android timestamp. Without this conversion every song looks like it
                     // arrived in 1970.

@@ -1,0 +1,18 @@
+-- Version 6 → 7: adds the lifetime listening total.
+--
+-- Required for the same reason as every migration before it: a table added to a .sq file only
+-- changes what a freshly created database gets, so an existing install would never gain it.
+--
+-- Deliberately left empty rather than seeded. The figure it holds is listening *time*, and the
+-- durations of past plays were never written down — playEvent stores a song id and a timestamp,
+-- and the file behind that id may since have been deleted. Seeding a number here would mean
+-- inventing one.
+--
+-- Existing installs are not left showing zero, though: the repository reports the larger of
+-- this counter and the total it can still recompute from the retained 90 days of events, which
+-- covers the gap until the counter overtakes it. See ListeningStatsRepositoryImpl.
+CREATE TABLE lifetimeListening (
+    id      INTEGER PRIMARY KEY NOT NULL,
+    totalMs INTEGER NOT NULL,
+    plays   INTEGER NOT NULL
+);

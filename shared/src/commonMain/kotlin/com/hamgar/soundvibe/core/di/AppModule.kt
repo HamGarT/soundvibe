@@ -102,6 +102,7 @@ import com.hamgar.soundvibe.domain.usecase.social.SetFriendCanListenUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveSharingUseCase
 import com.hamgar.soundvibe.domain.usecase.social.SetSharingUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveLiveFriendsUseCase
+import com.hamgar.soundvibe.domain.usecase.stats.ObserveAllTimeListeningUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveListeningStatsUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveRecentlyPlayedUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.RecordPlayUseCase
@@ -113,6 +114,7 @@ val appModule = module {
     // One driver and one database for the process — see DatabaseDriverFactory.
     single { SoundvibeDatabase(get<DatabaseDriverFactory>().create()) }
     single { get<SoundvibeDatabase>().playEventQueries }
+    single { get<SoundvibeDatabase>().lifetimeListeningQueries }
     single { get<SoundvibeDatabase>().preferenceQueries }
     single { get<SoundvibeDatabase>().playbackSessionQueries }
 
@@ -120,7 +122,7 @@ val appModule = module {
     single<PlaybackRepository> { PlaybackRepositoryImpl(get(), get(), get(), get()) }
     single { get<SoundvibeDatabase>().playlistQueries }
     single<PlaylistRepository> { PlaylistRepositoryImpl(get(), get()) }
-    single<ListeningStatsRepository> { ListeningStatsRepositoryImpl(get(), get()) }
+    single<ListeningStatsRepository> { ListeningStatsRepositoryImpl(get(), get(), get()) }
     single { get<SoundvibeDatabase>().lyricLineQueries }
     single { get<SoundvibeDatabase>().lyricDocumentQueries }
     single<LyricsRepository> { LyricsRepositoryImpl(get(), get()) }
@@ -207,6 +209,7 @@ val appModule = module {
     factory { LeaveListeningSessionUseCase(get()) }
 
     factory { ObserveListeningStatsUseCase(get()) }
+    factory { ObserveAllTimeListeningUseCase(get()) }
     factory { ObserveRecentlyPlayedUseCase(get()) }
     factory { RecordPlayUseCase(get()) }
 
