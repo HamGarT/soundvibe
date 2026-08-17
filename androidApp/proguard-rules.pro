@@ -49,3 +49,16 @@
 -keepclasseswithmembers class com.hamgar.soundvibe.data.streaming.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# ── JAudiotagger ────────────────────────────────────────────────────────────
+#
+# An ID3v2 frame body is never instantiated by a call R8 can see. The frame id read from the
+# file — TIT2, TPE1, TALB — is pasted onto a package name and looked up with Class.forName
+# (AbstractID3v2Frame), so to R8 the whole framebody package is unreachable code. Shrunk away,
+# the lookup throws, JAudiotagger quietly substitutes FrameBodyUnsupported, and the write
+# fails with "Field with key of:TIT2:does not accept cannot parse data:" — a message that
+# blames the text the user typed for what is really a missing class.
+#
+# The constructors matter as much as the classes: the no-arg one builds a new frame, the
+# (ByteBuffer, int) one parses an existing one, and both are called reflectively.
+-keep class org.jaudiotagger.tag.id3.framebody.** { *; }
