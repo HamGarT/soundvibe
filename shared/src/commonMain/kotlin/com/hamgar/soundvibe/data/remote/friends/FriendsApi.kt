@@ -169,6 +169,23 @@ data class FriendDto(
     val username: String,
     @SerialName("display_name") val displayName: String? = null,
     @SerialName("avatar_url") val avatarUrl: String? = null,
+    /**
+     * The last track this friend shared, or null.
+     *
+     * Null covers two cases the client must not tell apart: they never shared anything, and
+     * this user is not allowed to see it. The server omits the field either way — a "you
+     * cannot see this" marker would leak the very fact it is hiding.
+     */
+    @SerialName("last_played") val lastPlayed: LastPlayedDto? = null,
+)
+
+@Serializable
+data class LastPlayedDto(
+    val title: String,
+    val artist: String = "",
+    val album: String = "",
+    /** ISO-8601 with an offset, as Go's encoding/json writes time.Time. */
+    @SerialName("played_at") val playedAt: String,
 )
 
 @Serializable

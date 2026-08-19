@@ -5,6 +5,7 @@ import com.hamgar.soundvibe.data.remote.friends.ActiveHostsApi
 import com.hamgar.soundvibe.data.remote.friends.ActiveHostsSocket
 import com.hamgar.soundvibe.data.remote.friends.FriendDto
 import com.hamgar.soundvibe.data.remote.friends.FriendsApi
+import com.hamgar.soundvibe.data.remote.friends.LastPlayedDto
 import com.hamgar.soundvibe.data.remote.friends.PendingRequestDto
 import com.hamgar.soundvibe.data.streaming.TuneInController
 import com.hamgar.soundvibe.domain.model.AudioFormat
@@ -166,6 +167,11 @@ class FriendsRepositoryImpl(
                 username = dto.username,
                 friendshipId = dto.friendshipId,
                 nowPlaying = live[dto.userId]?.toNowPlaying(),
+                // Only meaningful while they are *not* live; the row shows one or the other.
+                // Kept on every friend anyway so a friend who drops off the active list
+                // between two refreshes has something to fall back to.
+                lastPlayedSong = dto.lastPlayed?.toSong(dto.userId),
+                lastPlayedAt = dto.lastPlayed?.playedAt?.let(::parseIsoInstantMillis),
             )
         }
         syncActiveSession()
@@ -205,6 +211,52 @@ class FriendsRepositoryImpl(
  * [Song.uri] stays empty because there is nothing local to play — this describes a stream that
  * arrives over LiveKit, and anything that tried to open it as a file would be wrong to.
  */
+/**
+ * The last track a friend shared, shaped as a [Song] for the same reason as [toNowPlaying]:
+ * the row that draws it already knows how to draw one.
+ */
+private fun LastPlayedDto.toSong(hostId: String): Song = Song(
+    id = "last:$hostId",
+    uri = "",
+    title = title,
+    artist = artist,
+    album = album,
+    durationMs = 0,
+    format = AudioFormat.OTHER,
+    sizeBytes = 0,
+)
+
+/**
+ * Reads the timestamp core sends — RFC 3339, which is what Go's `encoding/json` writes for a
+ * `time.Time` — into epoch millis, which is what the app formats relative times from.
+ *
+ * Hand-parsed rather than pulling in kotlinx-datetime for one field. Returns null on anything
+ * unexpected, which the row already handles by simply not showing a time.
+ */
+internal fun parseIsoInstantMillis(raw: String): Long? = runCatching {
+    // "2026-08-19T04:53:36.781889+00:00" / "...Z" — date and time split at the T, the offset
+    // dropped because core always sends UTC (its columns are timestamptz and it stores now()).
+    val date = raw.substringBefore('T')
+    val time = raw.substringAfter('T').takeWhile { it.isDigit() || it == ':' || it == '.' }
+
+    val (year, month, day) = date.split('-').map { it.toInt() }
+    val parts = time.split(':')
+    val hour = parts[0].toInt()
+    val minute = parts[1].toInt()
+    val second = parts.getOrNull(2)?.substringBefore('.')?.toIntOrNull() ?: 0
+
+    // Days since the epoch by civil-date arithmetic (Howard Hinnant's days_from_civil): no
+    // date library, no leap-year table, and correct for any date this app will ever see.
+    val y = if (month <= 2) year - 1 else year
+    val era = (if (y >= 0) y else y - 399) / 400
+    val yoe = y - era * 400
+    val doy = (153 * (if (month > 2) month - 3 else month + 9) + 2) / 5 + day - 1
+    val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    val days = era * 146_097L + doe - 719_468L
+
+    ((days * 86_400L) + hour * 3_600L + minute * 60L + second) * 1_000L
+}.getOrNull()
+
 private fun ActiveHostDto.toNowPlaying(): Song = Song(
     // Namespaced by host so two friends playing the same track are not the same Song to
     // whatever keys a list on the id.

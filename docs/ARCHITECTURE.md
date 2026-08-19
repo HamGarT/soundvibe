@@ -331,6 +331,23 @@ the presence socket every time, and without that every tunnel would be a fresh n
 everyone. And the message carries a collapse key per host, so repeats replace rather than
 stack.
 
+**What a friend last played.** Presence lives in signaling's memory and expires 45 seconds
+after someone stops, so an offline friend used to be a row with nothing but a name. Core now
+keeps one `last_played` row per user — the last track, not a history — written by signaling
+when a host *changes song* (not on every 15-second heartbeat, which would be four times the
+writes for the same fact).
+
+Two properties make it acceptable to store at all. Only shared listening reaches it: the
+presence socket opens solely when SHARE is on, so music played with sharing off never leaves
+the phone. And it is read through the same `ApplyShareDefault` that guards live presence, so
+turning sharing off or excluding someone hides history and live activity together — the field
+is omitted entirely rather than blanked, since "nothing to tell" and "you may not see this"
+must look identical to the client.
+
+`FriendsRepositoryImpl` parses core's RFC 3339 timestamp by hand rather than adding
+kotlinx-datetime for one field; the civil-date arithmetic has its own tests, because getting
+it wrong does not throw — it quietly reports that a friend listened to something years ago.
+
 **Taking a request back.** `feature/friends/sent` lists the requests this user sent that
 nobody has answered, with a cancel on each. It is a page rather than a section of the roster
 because the friends screen is a list of what people are *playing*, and a list of who has not
