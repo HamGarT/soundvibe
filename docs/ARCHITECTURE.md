@@ -330,6 +330,19 @@ the presence socket every time, and without that every tunnel would be a fresh n
 everyone. And the message carries a collapse key per host, so repeats replace rather than
 stack.
 
+**Being told somebody added you.** The other notification, and a much shorter path: the whole
+event lives inside core, so `POST /friendships/requests` notifies the addressee's devices
+directly, after the row is stored. No cooldown — a request is a deliberate act by a person,
+not something that repeats on its own when a phone reconnects, and the unique index on the
+pair already blocks sending the same one twice. What it does not cover is somebody cancelling
+and re-requesting in a loop to pester; that wants user blocking, which does not exist yet.
+
+The two live on **separate Android channels** (`friends_live`, `friend_requests`), so someone
+tired of hearing that a friend put a record on can still be told that a person added them.
+The channel id travels on every message and Android silently drops anything addressed to a
+channel the app never created, so `push.ChannelFriendsLive` / `ChannelFriendRequests` in core
+and `PushNotifications` in the app have to stay in step.
+
 On this side, `PushRegistrar` (`data/push/`) is a process-long collector on `authState`, in
 the same shape as `PresenceAnnouncer`: it registers the token on sign-in and drops it on
 sign-out. Sign-out has an ordering constraint worth knowing — deleting the registration is an
@@ -338,7 +351,9 @@ authenticated call, so `LogoutUseCase` runs it *before* clearing credentials, th
 already gone, `PushTokens.clear()` covers it instead: dropping the token locally invalidates
 it at FCM, and the next send comes back `UNREGISTERED` for core to prune.
 
-Tapping the notification opens Friends, not that friend's audio. Tuning in spends data and
+Both kinds of tap open Friends, which is where each one is answered — the friend who started
+playing is listed there with a Tune in button, and a request is accepted there. For the live
+one that is also a deliberate stop short of joining the audio: tuning in spends data and
 interrupts whatever is playing, and a notification tap is not a reliable way to consent to
 that. The tap reaches the back stack through `PendingDeepLink`, a one-slot mailbox in
 `core/navigation/` — `App.kt`'s back stack is Compose state and an `Intent` arrives at the

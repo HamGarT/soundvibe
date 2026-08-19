@@ -3,7 +3,7 @@ package com.hamgar.soundvibe.service
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.hamgar.soundvibe.data.push.PushRegistrar
-import com.hamgar.soundvibe.notification.FriendLiveNotifications
+import com.hamgar.soundvibe.notification.PushNotifications
 import org.koin.android.ext.android.inject
 
 /**
@@ -39,17 +39,30 @@ class SoundvibeMessagingService : FirebaseMessagingService() {
      * in both cases rather than being rebuilt here from `data`.
      */
     override fun onMessageReceived(message: RemoteMessage) {
-        if (message.data[FriendLiveNotifications.EXTRA_TYPE] != FriendLiveNotifications.TYPE_FRIEND_LIVE) {
-            // Not ours. Nothing else sends to this app today, but silently posting whatever
-            // arrives would make any future message type look like a friend going live.
-            return
+        val notification = message.notification
+        val data = message.data
+
+        // The key decides which notifications replace each other: per host for music, per
+        // sender for requests. It matches the collapse key the server sends, so a message
+        // shown by the system and one shown here behave the same way.
+        val (channelId, key) = when (data[PushNotifications.EXTRA_TYPE]) {
+            PushNotifications.TYPE_FRIEND_LIVE ->
+                PushNotifications.CHANNEL_FRIENDS_LIVE to data[PushNotifications.EXTRA_HOST_ID]
+
+            PushNotifications.TYPE_FRIEND_REQUEST ->
+                PushNotifications.CHANNEL_FRIEND_REQUESTS to data[PushNotifications.EXTRA_FROM_ID]
+
+            // Not ours. Nothing else sends to this app today, but posting whatever arrives
+            // would make any future message type show up as a social notification.
+            else -> return
         }
 
-        val notification = message.notification
-        FriendLiveNotifications.post(
+        PushNotifications.post(
             context = this,
-            hostId = message.data[FriendLiveNotifications.EXTRA_HOST_ID],
-            title = notification?.title ?: "A friend is playing",
+            channelId = channelId,
+            key = key,
+            extras = data,
+            title = notification?.title ?: "SoundVibe",
             body = notification?.body.orEmpty(),
         )
     }

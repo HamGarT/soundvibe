@@ -16,7 +16,7 @@ import com.hamgar.soundvibe.core.navigation.Route
 import com.hamgar.soundvibe.core.permissions.PermissionController
 import com.hamgar.soundvibe.data.mediasource.MediaFileDeleter
 import com.hamgar.soundvibe.data.mediasource.MediaMetadataWriter
-import com.hamgar.soundvibe.notification.FriendLiveNotifications
+import com.hamgar.soundvibe.notification.PushNotifications
 import com.hamgar.soundvibe.service.PlaybackService
 import org.koin.android.ext.android.inject
 
@@ -85,22 +85,27 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Turns "a friend is playing" into a destination.
+     * Turns a notification tap into a destination.
      *
-     * Friends, not straight into that friend's audio: tuning in is a decision to spend data
-     * and interrupt whatever is playing, and a notification tap is not a reliable way to say
-     * yes to it. The screen puts them one button away with their friend already listed.
+     * Both kinds land on Friends, which is where the answer to each one lives: the friend who
+     * started playing is listed there with a Tune in button, and a pending request is
+     * accepted there. For the live one that is also a deliberate stop short of joining the
+     * audio — tuning in spends data and interrupts whatever is playing, and a tap on a
+     * notification is not a reliable way to say yes to that.
      */
     private fun routeNotificationTap(intent: Intent?) {
-        val type = intent?.getStringExtra(FriendLiveNotifications.EXTRA_TYPE) ?: return
-        if (type != FriendLiveNotifications.TYPE_FRIEND_LIVE) return
+        val type = intent?.getStringExtra(PushNotifications.EXTRA_TYPE) ?: return
+        val known = type == PushNotifications.TYPE_FRIEND_LIVE ||
+            type == PushNotifications.TYPE_FRIEND_REQUEST
+        if (!known) return
 
         pendingDeepLink.offer(Route.Friends)
 
         // Cleared so the destination is offered once. Without this a rotation re-reads the
         // same extras and yanks the user back to Friends from wherever they had gone.
-        intent.removeExtra(FriendLiveNotifications.EXTRA_TYPE)
-        intent.removeExtra(FriendLiveNotifications.EXTRA_HOST_ID)
+        intent.removeExtra(PushNotifications.EXTRA_TYPE)
+        intent.removeExtra(PushNotifications.EXTRA_HOST_ID)
+        intent.removeExtra(PushNotifications.EXTRA_FROM_ID)
     }
 
     private fun requestNotificationPermissionIfNeeded() {
