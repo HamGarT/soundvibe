@@ -25,8 +25,17 @@ interface FriendsRepository {
      */
     fun liveUpdates(): Flow<Unit>
 
-    /** Requests received and unanswered. Ones the user sent are not modelled — see [FriendRequest]. */
+    /** Requests received and unanswered — the ones needing an answer. */
     val pendingRequests: StateFlow<List<FriendRequest>>
+
+    /**
+     * Requests this user sent that nobody has answered yet.
+     *
+     * Separate from [pendingRequests] rather than one list with a direction flag: the two are
+     * shown in different places and support different actions, so every consumer would have to
+     * filter, and the one that forgot would offer to accept a request the user sent themselves.
+     */
+    val sentRequests: StateFlow<List<FriendRequest>>
 
     val activeSession: StateFlow<ListeningSession?>
 
@@ -38,6 +47,15 @@ interface FriendsRepository {
 
     suspend fun acceptRequest(friendshipId: String)
     suspend fun rejectRequest(friendshipId: String)
+
+    /**
+     * Takes back a request this user sent.
+     *
+     * The same server call as [rejectRequest] — core deletes the row whichever side asks — but
+     * a separate function because the call sites mean different things, and a screen that
+     * cancels should not read as one that rejects.
+     */
+    suspend fun cancelRequest(friendshipId: String)
     suspend fun removeFriend(friendshipId: String)
 
     suspend fun joinSession(sessionId: String)

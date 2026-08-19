@@ -35,6 +35,15 @@ sealed interface Route {
     data class AlbumDetail(val albumId: String) : Route
     data object TopSongs : Route
     data object Friends : Route
+
+    /**
+     * Requests this user sent and nobody answered, pushed over [Friends].
+     *
+     * A route and not a sheet because it is a page with its own header and its own refresh,
+     * and because it is where a mistake gets undone — that deserves somewhere to stand rather
+     * than an overlay that a stray tap dismisses.
+     */
+    data object SentRequests : Route
     data object Settings : Route
 
     /** Pushed over [Settings]. A route rather than a sheet because it is a full page with its

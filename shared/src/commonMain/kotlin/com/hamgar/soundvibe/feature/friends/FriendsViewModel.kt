@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.hamgar.soundvibe.data.remote.friends.FriendsError
 import com.hamgar.soundvibe.data.remote.friends.FriendsException
 import com.hamgar.soundvibe.domain.model.Friend
+import com.hamgar.soundvibe.domain.model.FriendRequest
 import com.hamgar.soundvibe.domain.usecase.social.AcceptFriendRequestUseCase
 import com.hamgar.soundvibe.domain.usecase.social.AddFriendByHandleUseCase
 import com.hamgar.soundvibe.domain.usecase.social.JoinListeningSessionUseCase
@@ -13,6 +14,7 @@ import com.hamgar.soundvibe.domain.usecase.social.ObserveActiveSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveLiveFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObservePendingRequestsUseCase
+import com.hamgar.soundvibe.domain.usecase.social.ObserveSentRequestsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.RefreshFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.RejectFriendRequestUseCase
 import kotlinx.coroutines.delay
@@ -44,6 +46,7 @@ class FriendsViewModel(
     observeLiveFriends: ObserveLiveFriendsUseCase,
     observeActiveSession: ObserveActiveSessionUseCase,
     observePendingRequests: ObservePendingRequestsUseCase,
+    observeSentRequests: ObserveSentRequestsUseCase,
     private val refreshFriends: RefreshFriendsUseCase,
     private val addFriendByHandle: AddFriendByHandleUseCase,
     private val acceptRequest: AcceptFriendRequestUseCase,
@@ -103,15 +106,28 @@ class FriendsViewModel(
     /** Merged, not combined: either mechanism producing is reason enough to re-read. */
     private val rosterUpdates: Flow<Unit> = merge(liveFriends, presencePolls)
 
+    /**
+     * The two request lists as one input, because `combine` only types up to five flows and
+     * this screen now watches six things. Paired here rather than folded into `local`, which
+     * is state this screen owns — these come from the repository.
+     */
+    private val requestState: Flow<Pair<List<FriendRequest>, Int>> = combine(
+        observePendingRequests(),
+        observeSentRequests(),
+    ) { received, sent -> received to sent.size }
+
     val uiState: StateFlow<FriendsUiState> = combine(
         observeFriends(),
         observeActiveSession(),
-        observePendingRequests(),
+        requestState,
         local,
         rosterUpdates,
-    ) { friends, session, requests, own, _ ->
+    ) { friends, session, (requests, sentCount), own, _ ->
         own.copy(
             activeSession = session,
+            // Only the count: the rows themselves live on their own screen, and this page
+            // needs no more than a reason to offer the way there.
+            sentRequestCount = sentCount,
             // `isOnline` is "has something playing right now", which signaling reports and
             // expires on its own — a friend who paused half an hour ago drops to `offline`
             // without anyone having to say so.

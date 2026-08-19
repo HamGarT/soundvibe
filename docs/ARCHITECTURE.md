@@ -20,6 +20,7 @@ folders like this:
 | — Album detail | `feature/albums/detail` | One album's tracks, pushed over the Albums shelf. Sibling of `feature/playlists/detail`, minus the rename/delete menu — an album is a reading of the tags, not something the user assembled. |
 | 7. Top songs | `feature/topsongs` | Period toggle over `ListeningStatsRepository`. |
 | 8. Friends | `feature/friends` | Real-time presence over signaling's WebSocket, plus the destination a "friend is playing" notification opens. |
+| — Sent requests | `feature/friends/sent` | The requests this user sent and nobody answered, pushed over Friends. Exists so one sent to a mistyped handle can be cancelled — see below. |
 | 9. Queue (sheet) | `feature/queue` | A modal overlay owned by `NowPlayingViewModel`'s state, not a `Route` — see §3 `core/navigation`. |
 | — Sign in / register | `feature/auth` | Not a destination anyone navigates to on purpose: it interrupts a social action and names which one (`AuthReason`). Sign-in and registration share one screen because they differ by a single field. |
 
@@ -329,6 +330,19 @@ again within `LIVE_NOTICE_COOLDOWN_MINUTES` — a phone dropping in and out of s
 the presence socket every time, and without that every tunnel would be a fresh notification to
 everyone. And the message carries a collapse key per host, so repeats replace rather than
 stack.
+
+**Taking a request back.** `feature/friends/sent` lists the requests this user sent that
+nobody has answered, with a cancel on each. It is a page rather than a section of the roster
+because the friends screen is a list of what people are *playing*, and a list of who has not
+replied is the opposite of that; the roster carries only a one-line entry to it, and only when
+something is outstanding.
+
+The reason it exists is not tidiness: core stores one row per pair, so a request sent to a
+mistyped handle cannot be re-sent to the right person — the unique index rejects the second —
+and until now nothing could delete it. Cancelling is `POST /friendships/{id}/reject`, the same
+call the receiving side makes: core deletes the row whichever end asks, which frees the pair
+to try again. `FriendRequest` therefore models both directions now, and differs only in what
+can be done with it.
 
 **Being told somebody added you.** The other notification, and a much shorter path: the whole
 event lives inside core, so `POST /friendships/requests` notifies the addressee's devices

@@ -38,6 +38,10 @@ class ObservePendingRequestsUseCase(private val repository: FriendsRepository) {
     operator fun invoke(): StateFlow<List<FriendRequest>> = repository.pendingRequests
 }
 
+class ObserveSentRequestsUseCase(private val repository: FriendsRepository) {
+    operator fun invoke(): StateFlow<List<FriendRequest>> = repository.sentRequests
+}
+
 class RefreshFriendsUseCase(private val repository: FriendsRepository) {
     suspend operator fun invoke() = repository.refresh()
 }
@@ -53,6 +57,10 @@ class AcceptFriendRequestUseCase(private val repository: FriendsRepository) {
 
 class RejectFriendRequestUseCase(private val repository: FriendsRepository) {
     suspend operator fun invoke(friendshipId: String) = repository.rejectRequest(friendshipId)
+}
+
+class CancelFriendRequestUseCase(private val repository: FriendsRepository) {
+    suspend operator fun invoke(friendshipId: String) = repository.cancelRequest(friendshipId)
 }
 
 class RemoveFriendUseCase(private val repository: FriendsRepository) {

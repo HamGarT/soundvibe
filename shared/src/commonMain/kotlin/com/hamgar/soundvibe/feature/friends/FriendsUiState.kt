@@ -10,6 +10,14 @@ data class FriendsUiState(
     val offline: List<Friend> = emptyList(),
     /** Requests received and unanswered. Shown above the roster — they need an answer. */
     val requests: List<FriendRequest> = emptyList(),
+    /**
+     * How many requests this user sent and nobody answered.
+     *
+     * A count, not the list: the entry row is all this page shows of them, and pulling the
+     * rows in here would put a scoreboard of unanswered requests on the roster — which is why
+     * they live on their own screen in the first place.
+     */
+    val sentRequestCount: Int = 0,
     val isLoading: Boolean = false,
     val addSheetOpen: Boolean = false,
     val handleInput: String = "",

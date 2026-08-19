@@ -66,6 +66,14 @@ class FriendsApi(
             }
         }.requests
 
+    /** The ones this user sent and nobody answered yet. Cancelling them is [reject]. */
+    suspend fun sentRequests(): List<PendingRequestDto> =
+        request<RequestsEnvelope> { token ->
+            httpClient.get("$baseUrl/friendships/requests/sent") {
+                header("Authorization", "Bearer $token")
+            }
+        }.requests
+
     suspend fun sendRequest(userId: String): FriendshipDto =
         request { token ->
             httpClient.post("$baseUrl/friendships/requests") {

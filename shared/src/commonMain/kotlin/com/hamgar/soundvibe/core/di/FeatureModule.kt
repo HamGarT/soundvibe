@@ -4,6 +4,7 @@ import com.hamgar.soundvibe.AppViewModel
 import com.hamgar.soundvibe.feature.albums.detail.AlbumDetailViewModel
 import com.hamgar.soundvibe.feature.auth.AuthViewModel
 import com.hamgar.soundvibe.feature.friends.FriendsViewModel
+import com.hamgar.soundvibe.feature.friends.sent.SentRequestsViewModel
 import com.hamgar.soundvibe.feature.home.HomeViewModel
 import com.hamgar.soundvibe.feature.lyricseditor.LyricsEditorViewModel
 import com.hamgar.soundvibe.feature.nowplaying.NowPlayingViewModel
@@ -36,7 +37,8 @@ val featureModule = module {
         PlaylistDetailViewModel(params.get(), get(), get(), get(), get(), get(), get(), get())
     }
     viewModel { TopSongsViewModel(get(), get()) }
-    viewModel { FriendsViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { FriendsViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { SentRequestsViewModel(get(), get(), get()) }
     viewModel { AuthViewModel(get(), get()) }
     viewModel {
         NowPlayingViewModel(

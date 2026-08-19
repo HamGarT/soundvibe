@@ -83,6 +83,9 @@ private const val OfflineAlpha = 0.55f
  * live row leads with a track and a state, and the offline section is a footnote at 55%
  * rather than a second equal list.
  *
+ * [onSentRequests] pushes the page for requests this user sent — offered from here because
+ * this is where they were sent from, and shown only when there are any.
+ *
  * [onAddFriend] is **not wired to anything**. The design puts a person glyph in the header and
  * there is no add-friend flow behind it yet; it is a parameter so that wiring it later needs
  * no change here, following the same convention as `PlaylistDetailScreen`'s `onAddTracks`.
@@ -93,6 +96,7 @@ fun FriendsScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onAddFriend: () -> Unit = {},
+    onSentRequests: () -> Unit = {},
     viewModel: FriendsViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -152,6 +156,17 @@ fun FriendsScreen(
                             trackTitle = session.currentSong?.title,
                             trackArtist = session.currentSong?.artist,
                             onLeaveClick = viewModel::onLeaveClick,
+                        )
+                    }
+                }
+
+                // Only when there is something there. A permanent entry to an empty screen is
+                // a permanent reminder of nothing, and this page is about what is playing.
+                if (uiState.sentRequestCount > 0) {
+                    item {
+                        SentRequestsRow(
+                            count = uiState.sentRequestCount,
+                            onClick = onSentRequests,
                         )
                     }
                 }
@@ -642,6 +657,39 @@ private fun FriendRequestRow(
         }
         TextButton(onClick = onReject) { Text("Ignore", color = SoundvibeColors.TextMuted) }
         TextButton(onClick = onAccept) { Text("Accept", color = SoundvibeColors.Accent) }
+    }
+}
+
+/**
+ * The way to the requests you sent.
+ *
+ * A single line rather than a section of rows: what matters here is only that some are
+ * outstanding, and the actual list —with the cancel button on each— is a page of its own so
+ * that a roster about what people are playing does not turn into a list of who is ignoring you.
+ */
+@Composable
+private fun SentRequestsRow(count: Int, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 14.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .background(SoundvibeColors.TextPrimary.copy(alpha = 0.05f))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (count == 1) "1 request waiting on a reply" else "$count requests waiting on a reply",
+            style = MaterialTheme.typography.bodyMedium,
+            color = SoundvibeColors.TextSecondary,
+        )
+        Text(
+            text = "View",
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = SoundvibeColors.Accent,
+        )
     }
 }
 

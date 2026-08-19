@@ -53,6 +53,7 @@ import com.hamgar.soundvibe.feature.albums.detail.AlbumDetailScreen
 import com.hamgar.soundvibe.feature.auth.AuthGate
 import com.hamgar.soundvibe.feature.auth.AuthReason
 import com.hamgar.soundvibe.feature.friends.FriendsScreen
+import com.hamgar.soundvibe.feature.friends.sent.SentRequestsScreen
 import com.hamgar.soundvibe.feature.home.HomeScreen
 import com.hamgar.soundvibe.feature.lyricseditor.LyricsEditorScreen
 import com.hamgar.soundvibe.feature.nowplaying.NowPlayingScreen
@@ -302,6 +303,21 @@ fun App() {
                             ) {
                                 FriendsScreen(
                                     onBack = { pop() },
+                                    onSentRequests = { push(Route.SentRequests) },
+                                    contentPadding = contentPadding,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            // Gated too: it is only reachable from Friends, but a session can
+                            // expire while it is open, and an ungated page would then be a
+                            // screen full of somebody else's pending requests.
+                            Route.SentRequests -> AuthGate(
+                                reason = AuthReason.SeeFriends,
+                                onDismiss = { pop() },
+                                modifier = Modifier.fillMaxSize().padding(contentPadding),
+                            ) {
+                                SentRequestsScreen(
+                                    onBack = { pop() },
                                     contentPadding = contentPadding,
                                     modifier = Modifier.fillMaxSize(),
                                 )
@@ -400,6 +416,7 @@ private fun titleFor(route: Route): String = when (route) {
     is Route.AlbumDetail -> "Album"
     Route.TopSongs -> "Top songs"
     Route.Friends -> "Friends"
+    Route.SentRequests -> "Sent requests"
     Route.NowPlaying -> "Now Playing"
     Route.Settings -> "Settings"
     Route.LyricsEditor -> "Edit lyrics"

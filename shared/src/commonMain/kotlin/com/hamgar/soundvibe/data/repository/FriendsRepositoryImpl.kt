@@ -5,6 +5,7 @@ import com.hamgar.soundvibe.data.remote.friends.ActiveHostsApi
 import com.hamgar.soundvibe.data.remote.friends.ActiveHostsSocket
 import com.hamgar.soundvibe.data.remote.friends.FriendDto
 import com.hamgar.soundvibe.data.remote.friends.FriendsApi
+import com.hamgar.soundvibe.data.remote.friends.PendingRequestDto
 import com.hamgar.soundvibe.data.streaming.TuneInController
 import com.hamgar.soundvibe.domain.model.AudioFormat
 import com.hamgar.soundvibe.domain.model.Friend
@@ -50,6 +51,9 @@ class FriendsRepositoryImpl(
     private val _requests = MutableStateFlow<List<FriendRequest>>(emptyList())
     override val pendingRequests: StateFlow<List<FriendRequest>> = _requests.asStateFlow()
 
+    private val _sentRequests = MutableStateFlow<List<FriendRequest>>(emptyList())
+    override val sentRequests: StateFlow<List<FriendRequest>> = _sentRequests.asStateFlow()
+
     private val _activeSession = MutableStateFlow<ListeningSession?>(null)
     override val activeSession: StateFlow<ListeningSession?> = _activeSession.asStateFlow()
 
@@ -69,15 +73,14 @@ class FriendsRepositoryImpl(
 
         roster = api.listFriends()
         applyActiveHosts(live)
-        _requests.value = api.pendingRequests().map { dto ->
-            FriendRequest(
-                friendshipId = dto.friendshipId,
-                userId = dto.userId,
-                username = dto.username,
-                displayName = dto.displayName?.takeIf { it.isNotBlank() } ?: dto.username,
-                avatarUrl = dto.avatarUrl,
-            )
-        }
+        _requests.value = api.pendingRequests().map { it.toFriendRequest() }
+
+        // Its own call, and allowed to fail on its own: sent requests live on a screen the
+        // user has to open, while the roster is what the friends page is made of. A server
+        // that answered the roster but not this should still draw the page.
+        _sentRequests.value = runCatching { api.sentRequests() }
+            .getOrElse { emptyList() }
+            .map { it.toFriendRequest() }
     }
 
     override suspend fun addByHandle(handle: String) {
@@ -97,10 +100,32 @@ class FriendsRepositoryImpl(
         refresh()
     }
 
+    /**
+     * Cancels a request this user sent.
+     *
+     * `reject` is the same endpoint the receiving side calls: core deletes the row whichever
+     * end asks, and the row is what makes the pair unable to try again.
+     */
+    override suspend fun cancelRequest(friendshipId: String) {
+        api.reject(friendshipId)
+        refresh()
+    }
+
     override suspend fun removeFriend(friendshipId: String) {
         api.remove(friendshipId)
         refresh()
     }
+
+    private fun PendingRequestDto.toFriendRequest() =
+        FriendRequest(
+            friendshipId = friendshipId,
+            userId = userId,
+            username = username,
+            // A blank display name is the server saying "there isn't one"; the handle is
+            // always there and is what the person is known by anyway.
+            displayName = displayName?.takeIf { it.isNotBlank() } ?: username,
+            avatarUrl = avatarUrl,
+        )
 
     override suspend fun joinSession(sessionId: String) {
         val friend = friends.value.find { it.id == sessionId } ?: return
