@@ -17,6 +17,7 @@ import com.hamgar.soundvibe.domain.usecase.social.ObservePendingRequestsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveSentRequestsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.RefreshFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.RejectFriendRequestUseCase
+import com.hamgar.soundvibe.domain.usecase.social.RemoveFriendUseCase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,6 +52,7 @@ class FriendsViewModel(
     private val addFriendByHandle: AddFriendByHandleUseCase,
     private val acceptRequest: AcceptFriendRequestUseCase,
     private val rejectRequest: RejectFriendRequestUseCase,
+    private val removeFriend: RemoveFriendUseCase,
     private val joinSession: JoinListeningSessionUseCase,
     private val leaveSession: LeaveListeningSessionUseCase,
 ) : ViewModel() {
@@ -205,6 +207,41 @@ class FriendsViewModel(
 
     fun onRejectRequest(friendshipId: String) {
         viewModelScope.launch { runCatching { rejectRequest(friendshipId) } }
+    }
+
+    /**
+     * Long-pressing a friend offers to remove them.
+     *
+     * Behind a long press and a confirmation rather than a button on the row: unfriending is
+     * not undoable from here — getting back means one of them asking again and the other
+     * accepting — and it sits next to Tune in, which people tap in a hurry.
+     */
+    fun onFriendLongPress(friend: Friend) {
+        // No friendship row, nothing to delete. It should not happen — the roster comes from
+        // core with the id on every entry — but offering a removal that cannot be carried out
+        // is worse than the gesture doing nothing.
+        if (friend.friendshipId == null) return
+        local.update { it.copy(pendingRemoval = friend) }
+    }
+
+    fun onRemoveDismiss() {
+        local.update { it.copy(pendingRemoval = null) }
+    }
+
+    /**
+     * Removes the friendship. Either side can, and the row is the same either way — core
+     * deletes one row per pair and tells signaling, so anyone listening to the other right
+     * now is dropped from the room instead of hearing on after the friendship ended.
+     */
+    fun onRemoveConfirm() {
+        val friendshipId = local.value.pendingRemoval?.friendshipId ?: return
+        local.update { it.copy(pendingRemoval = null) }
+        viewModelScope.launch {
+            // The repository refreshes on success, so the row leaves on its own. A failure
+            // leaves it there, which is the truth: they are still friends.
+            val outcome = runCatching { removeFriend(friendshipId) }
+            local.update { it.copy(refreshError = outcome.exceptionOrNull()?.refreshMessage()) }
+        }
     }
 
     fun onListenInClick(friend: Friend) {

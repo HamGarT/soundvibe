@@ -1,8 +1,10 @@
 package com.hamgar.soundvibe.feature.friends
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +50,7 @@ import com.hamgar.soundvibe.core.designsystem.component.SectionLabel
 import com.hamgar.soundvibe.core.designsystem.component.VinylRecord
 import com.hamgar.soundvibe.core.designsystem.component.placeholderAvatarColor
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
+import com.hamgar.soundvibe.feature.nowplaying.component.DangerRed
 import com.hamgar.soundvibe.domain.model.Friend
 import com.hamgar.soundvibe.domain.model.FriendRequest
 import org.koin.compose.viewmodel.koinViewModel
@@ -120,6 +123,14 @@ fun FriendsScreen(
                 onHandleChange = viewModel::onHandleChange,
                 onSubmit = viewModel::onSubmitHandle,
                 onDismiss = viewModel::onAddSheetDismiss,
+            )
+        }
+
+        uiState.pendingRemoval?.let { friend ->
+            RemoveFriendDialog(
+                friend = friend,
+                onConfirm = viewModel::onRemoveConfirm,
+                onDismiss = viewModel::onRemoveDismiss,
             )
         }
 
@@ -208,6 +219,7 @@ fun FriendsScreen(
                             isTunedIn = uiState.activeSession?.host?.id == friend.id,
                             onTuneIn = { viewModel.onListenInClick(friend) },
                             onLeave = viewModel::onLeaveClick,
+                            onLongPress = { viewModel.onFriendLongPress(friend) },
                         )
                     }
                 }
@@ -220,7 +232,10 @@ fun FriendsScreen(
                         )
                     }
                     items(uiState.offline, key = Friend::id) { friend ->
-                        OfflineFriendRow(friend = friend)
+                        OfflineFriendRow(
+                            friend = friend,
+                            onLongPress = { viewModel.onFriendLongPress(friend) },
+                        )
                     }
                 }
             }
@@ -390,16 +405,21 @@ private fun TuneInCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LiveFriendRow(
     friend: Friend,
     isTunedIn: Boolean,
     onTuneIn: () -> Unit,
     onLeave: () -> Unit,
+    onLongPress: () -> Unit,
 ) {
     Column {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = {}, onLongClick = onLongPress)
+                .padding(vertical = 13.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -467,11 +487,15 @@ private fun LiveFriendRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun OfflineFriendRow(friend: Friend) {
+private fun OfflineFriendRow(friend: Friend, onLongPress: () -> Unit) {
     Column(modifier = Modifier.alpha(OfflineAlpha)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = {}, onLongClick = onLongPress)
+                .padding(vertical = 13.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -691,6 +715,39 @@ private fun SentRequestsRow(count: Int, onClick: () -> Unit) {
             color = SoundvibeColors.Accent,
         )
     }
+}
+
+/**
+ * Confirms unfriending.
+ *
+ * Says what actually happens, because "remove" alone leaves the two questions people have
+ * unanswered: whether the other person is told (they are not, they simply stop appearing) and
+ * whether it can be undone (only by asking again). The listening permission going both ways is
+ * the part that matters most — it is the whole reason a friendship exists in this app.
+ *
+ * An AlertDialog like the add sheet next to it: it draws in its own window, so the floating
+ * mini player cannot end up on top of it.
+ */
+@Composable
+private fun RemoveFriendDialog(friend: Friend, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        // The handle, because that is what identifies a person unambiguously — two friends can
+        // share a display name. Falls back to the name when the roster has no handle yet.
+        title = { Text("Remove ${friend.username.takeIf { it.isNotBlank() }?.let { "@$it" } ?: friend.displayName}?") },
+        text = {
+            Text(
+                "You stop seeing what they play and they stop seeing you. They are not told. " +
+                    "You can add each other again later.",
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text("Remove", color = DangerRed) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }
 
 /** Shown when there is nobody yet — which is everybody's first visit. */

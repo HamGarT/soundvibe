@@ -18,6 +18,14 @@ data class FriendsUiState(
      * they live on their own screen in the first place.
      */
     val sentRequestCount: Int = 0,
+    /**
+     * The friend a removal is being confirmed for, or null.
+     *
+     * The whole [Friend] and not just an id, because the dialog names them — and because a
+     * removal confirmed after the roster refreshed underneath must still be about the person
+     * the user was looking at.
+     */
+    val pendingRemoval: Friend? = null,
     val isLoading: Boolean = false,
     val addSheetOpen: Boolean = false,
     val handleInput: String = "",

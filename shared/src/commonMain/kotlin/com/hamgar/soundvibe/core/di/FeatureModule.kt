@@ -37,7 +37,12 @@ val featureModule = module {
         PlaylistDetailViewModel(params.get(), get(), get(), get(), get(), get(), get(), get())
     }
     viewModel { TopSongsViewModel(get(), get()) }
-    viewModel { FriendsViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel {
+        FriendsViewModel(
+            get(), get(), get(), get(), get(), get(),
+            get(), get(), get(), get(), get(), get(),
+        )
+    }
     viewModel { SentRequestsViewModel(get(), get(), get()) }
     viewModel { AuthViewModel(get(), get()) }
     viewModel {
