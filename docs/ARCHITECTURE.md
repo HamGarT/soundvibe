@@ -19,7 +19,7 @@ folders like this:
 | 6. Playlists | `feature/playlists` | The "Crates" destination: a Crates ⇄ Albums toggle over two panes — the crates mosaic and a 2-up album grid derived from the same `ObserveAlbumsUseCase` the in-player Library tab reads. |
 | — Album detail | `feature/albums/detail` | One album's tracks, pushed over the Albums shelf. Sibling of `feature/playlists/detail`, minus the rename/delete menu — an album is a reading of the tags, not something the user assembled. |
 | 7. Top songs | `feature/topsongs` | Period toggle over `ListeningStatsRepository`. |
-| 8. Friends | `feature/friends` | Real-time presence; backed by a stub `FriendsRealtimeSource` (no server yet). |
+| 8. Friends | `feature/friends` | Real-time presence over signaling's WebSocket, plus the destination a "friend is playing" notification opens. |
 | 9. Queue (sheet) | `feature/queue` | A modal overlay owned by `NowPlayingViewModel`'s state, not a `Route` — see §3 `core/navigation`. |
 | — Sign in / register | `feature/auth` | Not a destination anyone navigates to on purpose: it interrupts a social action and names which one (`AuthReason`). Sign-in and registration share one screen because they differ by a single field. |
 
@@ -118,8 +118,11 @@ soundvibe/
 │   │       │   ├── local/database/      # SQLDelight. .sq schema lives in
 │   │       │   │                        # commonMain/sqldelight/<package>/; only the driver
 │   │       │   │                        # (DatabaseDriverFactory) is expect/actual.
-│   │       │   ├── remote/friends/      # FriendsRealtimeSource — the seam a real presence backend
-│   │       │   │                        # (WebSocket/Firestore/etc.) plugs into later
+│   │       │   ├── remote/friends/      # FriendsApi / ActiveHostsApi / ShareSettingsApi — core and
+│   │       │   │                        # signaling over HTTP and WebSocket
+│   │       │   ├── remote/push/         # DevicesApi — registers this phone's FCM token with core
+│   │       │   ├── push/                # PushRegistrar (common, watches auth) + expect PushTokens
+│   │       │   │                        # (FCM on Android, none on iOS)
 │   │       │   ├── mediasource/         # expect MediaFileScanner — enumerates on-device audio
 │   │       │   ├── streaming/           # androidMain only so far: PlayerAudioTap + PcmRingBuffer —
 │   │       │   │                        # copies decoded audio out for broadcasting (see §4)
@@ -299,6 +302,49 @@ only** — a deliberate gap documented in `SessionStore.ios`, since the social f
 Android-only today, and falling back to `NSUserDefaults` would leak a standing credential into
 unencrypted backups.
 
+**Being told a friend went live.** A push notification, because the alternative is the user
+having to open the app to discover something that already ended. FCM on Android; iOS gets
+nothing, the same deliberate gap as `SessionStore.ios`.
+
+The decision of *who* to notify is not made on the phone, and could not be: this device knows
+its own friends, not who else may hear them, and asking would mean handing every phone a copy
+of someone else's audience. So the split is:
+
+```
+phone ── presence socket ──▶ signaling ── POST /internal/live-notification ──▶ core ──▶ FCM
+         (SHARE on, first
+          track announced)     "this host started"        cooldown → permissions
+                                                          → device tokens → send
+```
+
+`signaling` contributes the one thing only it knows: *when*. The presence socket opens when
+the user turns SHARE on and announces when playback starts, so the first announce of a
+connection is the moment somebody went live — and it fires once per connection, since changing
+track is not starting. `core` contributes everything else: it owns friendships, the share
+permission (the same `ApplyShareDefault` that governs who may tune in — one rule, one place),
+per-friend notification mutes, and the device tokens.
+
+Two things stop this being spam. Core keeps a `live_notices` row per host and refuses to send
+again within `LIVE_NOTICE_COOLDOWN_MINUTES` — a phone dropping in and out of signal reopens
+the presence socket every time, and without that every tunnel would be a fresh notification to
+everyone. And the message carries a collapse key per host, so repeats replace rather than
+stack.
+
+On this side, `PushRegistrar` (`data/push/`) is a process-long collector on `authState`, in
+the same shape as `PresenceAnnouncer`: it registers the token on sign-in and drops it on
+sign-out. Sign-out has an ordering constraint worth knowing — deleting the registration is an
+authenticated call, so `LogoutUseCase` runs it *before* clearing credentials, through the
+`PushDeviceRegistry` interface (the domain layer must not see `data`). When the session is
+already gone, `PushTokens.clear()` covers it instead: dropping the token locally invalidates
+it at FCM, and the next send comes back `UNREGISTERED` for core to prune.
+
+Tapping the notification opens Friends, not that friend's audio. Tuning in spends data and
+interrupts whatever is playing, and a notification tap is not a reliable way to consent to
+that. The tap reaches the back stack through `PendingDeepLink`, a one-slot mailbox in
+`core/navigation/` — `App.kt`'s back stack is Compose state and an `Intent` arrives at the
+`Activity`, so the two need somewhere to meet that also survives a tap while the app is
+already open.
+
 **Library scanning.** `ScanLibraryUseCase` calls `MusicLibraryRepository.scan()`, which
 asks the platform `MediaFileScanner` to enumerate files and replaces the in-memory song
 list. The song list itself is *not* cached in the database yet, so a scan is still the only
@@ -316,8 +362,8 @@ it at a few thousand rows — well under a megabyte, versus ~10 MB for a single 
 `ListeningStatsRepository` are real — platform code (MediaStore/AVAsset, ExoPlayer/AVPlayer)
 and SQLite respectively. `PlaylistRepositoryImpl` and `LyricsRepositoryImpl` are still
 in-memory or empty-returning stand-ins: playlists reset on restart and lyrics are always
-empty. `FriendsRepositoryImpl` is backed by `FriendsRealtimeSource`, which reports an empty
-roster since there is no presence server. All are real interfaces with real call sites wired
+empty. `FriendsRepositoryImpl` is real: friendships come from soundvibe-core over HTTP and presence
+from signaling over a WebSocket. All are real interfaces with real call sites wired
 through DI (`core/di/AppModule.kt`) — giving playlists their own table, adding an `.lrc`
 reader, or plugging in a WebSocket source only touches the one `*Impl`/`*Source` file, never
 the ViewModels or repository interfaces that depend on them.

@@ -11,9 +11,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.hamgar.soundvibe.core.background.BackgroundImagePicker
+import com.hamgar.soundvibe.core.navigation.PendingDeepLink
+import com.hamgar.soundvibe.core.navigation.Route
 import com.hamgar.soundvibe.core.permissions.PermissionController
 import com.hamgar.soundvibe.data.mediasource.MediaFileDeleter
 import com.hamgar.soundvibe.data.mediasource.MediaMetadataWriter
+import com.hamgar.soundvibe.notification.FriendLiveNotifications
 import com.hamgar.soundvibe.service.PlaybackService
 import org.koin.android.ext.android.inject
 
@@ -23,6 +26,7 @@ class MainActivity : ComponentActivity() {
     private val mediaFileDeleter: MediaFileDeleter by inject()
     private val mediaMetadataWriter: MediaMetadataWriter by inject()
     private val backgroundImagePicker: BackgroundImagePicker by inject()
+    private val pendingDeepLink: PendingDeepLink by inject()
 
     /**
      * Android 13+ will not show *any* notification without this, media controls included, so
@@ -56,10 +60,47 @@ class MainActivity : ComponentActivity() {
 
         requestNotificationPermissionIfNeeded()
         startPlaybackService()
+        // Before setContent, so a cold start opened from a notification composes straight
+        // into the right screen instead of showing Home for a frame first.
+        routeNotificationTap(intent)
 
         setContent {
             App()
         }
+    }
+
+    /**
+     * A tap that arrived while this activity was already on screen.
+     *
+     * `launchMode="singleTop"` means the system reuses this instance and delivers the intent
+     * here rather than building a second activity, so this is the only place the tap shows up
+     * in that case.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Kept as the activity's current intent, so anything that re-reads it later — a
+        // recreation on rotation — sees the one that actually brought the user here.
+        setIntent(intent)
+        routeNotificationTap(intent)
+    }
+
+    /**
+     * Turns "a friend is playing" into a destination.
+     *
+     * Friends, not straight into that friend's audio: tuning in is a decision to spend data
+     * and interrupt whatever is playing, and a notification tap is not a reliable way to say
+     * yes to it. The screen puts them one button away with their friend already listed.
+     */
+    private fun routeNotificationTap(intent: Intent?) {
+        val type = intent?.getStringExtra(FriendLiveNotifications.EXTRA_TYPE) ?: return
+        if (type != FriendLiveNotifications.TYPE_FRIEND_LIVE) return
+
+        pendingDeepLink.offer(Route.Friends)
+
+        // Cleared so the destination is offered once. Without this a rotation re-reads the
+        // same extras and yanks the user back to Friends from wherever they had gone.
+        intent.removeExtra(FriendLiveNotifications.EXTRA_TYPE)
+        intent.removeExtra(FriendLiveNotifications.EXTRA_HOST_ID)
     }
 
     private fun requestNotificationPermissionIfNeeded() {

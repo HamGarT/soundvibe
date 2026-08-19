@@ -62,6 +62,11 @@ kotlin {
             implementation(libs.ktor.client.okhttp)
             implementation(libs.livekit.android)
             implementation(libs.androidx.security.crypto)
+            // FCM lives here rather than in :androidApp because PushTokens.android is the
+            // actual of a common expect — the Kotlin side of push is shared code, and only
+            // the SDK underneath is Android's.
+            implementation(project.dependencies.platform(libs.firebase.bom))
+            implementation(libs.firebase.messaging)
         }
         iosMain.dependencies {
             implementation(libs.sqldelight.driver.native)

@@ -1,9 +1,13 @@
 package com.hamgar.soundvibe.core.di
 
+import com.hamgar.soundvibe.core.navigation.PendingDeepLink
 import com.hamgar.soundvibe.core.network.Server
 import com.hamgar.soundvibe.core.network.soundvibeHttpClient
 import com.hamgar.soundvibe.data.local.database.DatabaseDriverFactory
+import com.hamgar.soundvibe.data.push.PushRegistrar
+import com.hamgar.soundvibe.data.push.PushTokens
 import com.hamgar.soundvibe.data.remote.auth.AuthApi
+import com.hamgar.soundvibe.data.remote.push.DevicesApi
 import com.hamgar.soundvibe.data.repository.AuthRepositoryImpl
 import com.hamgar.soundvibe.data.streaming.BroadcastClient
 import com.hamgar.soundvibe.data.streaming.PresenceAnnouncer
@@ -38,6 +42,7 @@ import com.hamgar.soundvibe.domain.repository.MusicLibraryRepository
 import com.hamgar.soundvibe.domain.repository.PlaybackRepository
 import com.hamgar.soundvibe.domain.repository.PlaybackSessionRepository
 import com.hamgar.soundvibe.domain.repository.PlaylistRepository
+import com.hamgar.soundvibe.domain.repository.PushDeviceRegistry
 import com.hamgar.soundvibe.domain.repository.SettingsRepository
 import com.hamgar.soundvibe.domain.usecase.auth.AccessTokenUseCase
 import com.hamgar.soundvibe.domain.usecase.auth.LoginUseCase
@@ -151,6 +156,16 @@ val appModule = module {
     // resolves it purely to start it.
     single { PresenceAnnouncer(get(), get(), get(), get()) }
 
+    // Push notifications: which device to reach this account on, and where a tap lands.
+    single { DevicesApi(get(), Server.CORE_BASE_URL, get()) }
+    single { PushTokens() }
+    // Another process-long collector, this one watching auth — see PushRegistrar.
+    single { PushRegistrar(get(), get(), get()) }
+    // The same object under its domain-facing name, so LogoutUseCase can depend on the
+    // interface rather than on `data`.
+    single<PushDeviceRegistry> { get<PushRegistrar>() }
+    single { PendingDeepLink() }
+
     factory { ObserveSongsUseCase(get()) }
     factory { ObserveAlbumsUseCase(get()) }
     factory { ScanLibraryUseCase(get()) }
@@ -221,7 +236,7 @@ val appModule = module {
     factory { RestoreSessionUseCase(get()) }
     factory { LoginUseCase(get()) }
     factory { RegisterUseCase(get()) }
-    factory { LogoutUseCase(get()) }
+    factory { LogoutUseCase(get(), get()) }
     factory { AccessTokenUseCase(get()) }
 
     factory { ObserveSettingsUseCase(get()) }

@@ -13,6 +13,9 @@ androidx-lifecycle = "2.11.0-beta01"
 androidx-security = "1.1.0-alpha06"
 androidx-testExt = "1.3.0"
 coil = "3.5.0"
+firebase-bom = "34.17.0"
+# El plugin que lee google-services.json y lo convierte en recursos de la app.
+googleServices = "4.5.0"
 composeMultiplatform = "1.11.1"
 junit = "4.13.2"
 kotlin = "2.4.10"
@@ -57,6 +60,10 @@ ktor-client-contentNegotiation = { module = "io.ktor:ktor-client-content-negotia
 ktor-serialization-kotlinxJson = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
 # Keeps the refresh token — a 30-day credential — out of plaintext preferences.
 androidx-security-crypto = { module = "androidx.security:security-crypto", version.ref = "androidx-security" }
+# Push notifications: only the messaging library, and only on Android. The BOM pins the
+# version, which is why firebase-messaging carries none of its own.
+firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebase-bom" }
+firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 kotlin-testJunit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
 junit = { module = "junit:junit", version.ref = "junit" }
@@ -86,3 +93,4 @@ composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "k
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 kotlinSerialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 sqldelight = { id = "app.cash.sqldelight", version.ref = "sqldelight" }
+googleServices = { id = "com.google.gms.google-services", version.ref = "googleServices" }

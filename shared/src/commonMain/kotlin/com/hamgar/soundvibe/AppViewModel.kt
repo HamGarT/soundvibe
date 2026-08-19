@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hamgar.soundvibe.core.permissions.PermissionController
 import com.hamgar.soundvibe.data.player.PlaybackSessionRecorder
+import com.hamgar.soundvibe.data.push.PushRegistrar
 import com.hamgar.soundvibe.data.streaming.PresenceAnnouncer
 import com.hamgar.soundvibe.domain.usecase.auth.RestoreSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ScanLibraryUseCase
@@ -30,6 +31,9 @@ import kotlinx.coroutines.launch
  *   something has to ask for it, and app start is when it needs to begin.
  * @param presenceAnnouncer taken for the same reason: it watches playback and tells signaling
  *   what this user is listening to, which has to work whatever screen is open — including none.
+ * @param pushRegistrar likewise: it watches auth and keeps this device registered for the
+ *   notification that a friend started playing. Nothing on screen ever asks for it, and the
+ *   user it matters most to is the one who signs in and then never opens Friends again.
  */
 class AppViewModel(
     private val scanLibrary: ScanLibraryUseCase,
@@ -38,6 +42,7 @@ class AppViewModel(
     private val restoreSession: RestoreSessionUseCase,
     @Suppress("unused") private val recorder: PlaybackSessionRecorder,
     @Suppress("unused") private val presenceAnnouncer: PresenceAnnouncer,
+    @Suppress("unused") private val pushRegistrar: PushRegistrar,
 ) : ViewModel() {
 
     init {

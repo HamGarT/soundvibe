@@ -19,6 +19,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +44,7 @@ import com.hamgar.soundvibe.core.designsystem.image.withPlatformArtwork
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeTheme
 import com.hamgar.soundvibe.core.designsystem.theme.GlowAnchor
 import com.hamgar.soundvibe.core.designsystem.theme.ambientGlow
+import com.hamgar.soundvibe.core.navigation.PendingDeepLink
 import com.hamgar.soundvibe.core.navigation.Route
 import com.hamgar.soundvibe.domain.model.artwork
 import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
@@ -123,6 +125,18 @@ fun App() {
         // Disabled on Home with nothing behind it, which hands the press back to the platform —
         // that is the one place where back is supposed to close the app.
         BackHandler(enabled = backStack.size > 1) { pop() }
+
+        // A tap on a "your friend is playing" notification lands here. It arrives as an
+        // Intent on the platform side, which has no way to reach this back stack directly —
+        // see PendingDeepLink. Collected rather than read once, because the tap can happen
+        // while the app is already open and the composition long since created.
+        val pendingDeepLink: PendingDeepLink = koinInject()
+        val deepLink by pendingDeepLink.route.collectAsStateWithLifecycle()
+        LaunchedEffect(deepLink) {
+            // Consumed, not just read: a rotation re-runs this effect, and a destination left
+            // in the slot would drag the user back out of wherever they had navigated to.
+            pendingDeepLink.consume()?.let { selectTab(it) }
+        }
 
         // Screens report when they put up a modal, because the mini player would otherwise
         // draw over it: the bar is an overlay on top of the content, so it outranks anything

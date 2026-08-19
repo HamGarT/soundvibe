@@ -50,6 +50,32 @@
             </intent-filter>
         </activity>
 
+        <!-- FCM merges in WAKE_LOCK and its own receivers. Both are expected: WAKE_LOCK is a
+             normal permission with no prompt and no store label, and no AD_ID permission
+             comes with it because only firebase-messaging is on the classpath, not analytics.
+             Verified on the merged release manifest, the same way the removals below are.
+
+             Where FCM delivers. Not exported: the system binds it through the messaging
+             library's own permission, and exporting it would let any app on the phone hand
+             this service a fake "your friend is playing" message. -->
+        <service
+            android:name=".service.SoundvibeMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- The status bar icon and its tint for messages the *system* posts — the ones that
+             arrive while the app is backgrounded, which never pass through our code. Without
+             these Android falls back to the launcher icon, squashed into a white square. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_friend_live" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="friends_live" />
+
         <!-- The intent-filter is how the system and other media apps (Assistant, Wear, Auto,
              the shade's own controls) discover the session. Without it the service runs but
              is invisible to everything outside this app. -->
