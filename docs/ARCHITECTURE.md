@@ -303,6 +303,19 @@ only** — a deliberate gap documented in `SessionStore.ios`, since the social f
 Android-only today, and falling back to `NSUserDefaults` would leak a standing credential into
 unencrypted backups.
 
+**Leaving a tune-in.** `POST /rooms/leave` exists because leaving had no event anywhere: the
+phone simply disconnected from the LiveKit room, and signaling only found out by asking the
+SFU who was still connected — every 10 seconds, behind a 30-second grace — so a host stayed on
+**LIVE**, uploading to nobody, for 30-40 seconds after the last listener left. The call drops
+that listener from the host's audience immediately and, if it was the last one, sends
+`stop_broadcast` there and then.
+
+It does not replace the reconciler, it front-runs it: an explicit leave only arrives when the
+app is alive to send one, and a dead battery, a force-stop or a tunnel send nothing. Those
+stay covered by the SFU sweep. `FriendsRepositoryImpl.leaveSession` stops locally first and
+then makes the call best-effort — the user has already left as far as their phone is
+concerned, and the only thing riding on it is how fast the *host* stops.
+
 **Being told a friend went live.** A push notification, because the alternative is the user
 having to open the app to discover something that already ended. FCM on Android; iOS gets
 nothing, the same deliberate gap as `SessionStore.ios`.

@@ -51,6 +51,16 @@ object Server {
 
     val joinUrl: String get() = "$SIGNALING_BASE_URL/rooms/join"
 
+    /**
+     * Where a listener says they stopped listening. See signaling's `POST /rooms/leave`.
+     *
+     * Leaving has no event of its own anywhere else: the phone just disconnects from the room,
+     * and signaling only notices by asking the SFU who is still there — every ten seconds,
+     * behind a thirty-second grace. Without this call the host sits on LIVE, uploading audio
+     * to nobody, for the better part of a minute after the last listener left.
+     */
+    val leaveUrl: String get() = "$SIGNALING_BASE_URL/rooms/leave"
+
     /** Friends listening right now, already filtered by who is allowed to hear them. */
     val activeUrl: String get() = "$SIGNALING_BASE_URL/rooms/active"
 }

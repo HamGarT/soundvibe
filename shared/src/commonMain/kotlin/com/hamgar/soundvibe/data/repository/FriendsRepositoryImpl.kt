@@ -146,8 +146,20 @@ class FriendsRepositoryImpl(
     }
 
     override suspend fun leaveSession() {
+        val hostId = _activeSession.value?.id
+
+        // Locally first: the user tapped Leave and the audio has to stop now, whatever the
+        // network is doing.
         tuneIn.stop()
         _activeSession.value = null
+
+        // Then the courtesy call, which is the host's business rather than this user's: it is
+        // what drops them from LIVE back to ON straight away instead of when signaling next
+        // asks the SFU. Swallowed on failure — the fallback covers it, and the person who
+        // just left has nothing to do about it either way.
+        if (hostId != null) {
+            runCatching { activeHosts.leave(hostId) }
+        }
     }
 
     /**

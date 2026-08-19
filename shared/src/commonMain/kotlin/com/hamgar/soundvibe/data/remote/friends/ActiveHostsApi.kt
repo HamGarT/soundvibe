@@ -54,6 +54,23 @@ class ActiveHostsApi(
         if (!response.status.isSuccess()) return null
         return response.body<RoomTokenDto>()
     }
+
+    /**
+     * Tells signaling this user stopped listening to [hostId].
+     *
+     * Best-effort by design, and the caller must not wait on the outcome: the user has already
+     * left as far as this phone is concerned, and the only thing riding on the call is how
+     * quickly the *host* stops uploading. When it fails, signaling works it out from the SFU
+     * within about forty seconds, which is exactly where things were before this existed.
+     */
+    suspend fun leave(hostId: String) {
+        val token = auth.accessToken() ?: return
+        httpClient.post(Server.leaveUrl) {
+            header("Authorization", "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody(JoinBody(hostId = hostId))
+        }
+    }
 }
 
 @Serializable
