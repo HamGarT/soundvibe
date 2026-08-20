@@ -205,25 +205,31 @@ fun accentSpec(choice: AccentChoice): AccentSpec = AccentSpec(
 private const val AchromaticChroma = 0.01f
 
 /**
- * A hand-entered accent.
+ * A hand-entered accent, used literally in both schemes.
  *
- * **The colour is used literally on the dark scheme.** That is the point of the feature: a hex
- * field that quietly returned a different colour would be worse than no hex field. The dark
- * page is black, so all but the very darkest entries are legible on it, and the ones that are
- * not are visibly the user's own doing.
+ * That is the point of the feature: a hex field that quietly returned a different colour is
+ * worse than no hex field. The six presets are tuned per scheme — a preset's light value is
+ * solved for contrast on white, and two of them are hand-picked outright — but a colour the
+ * user typed is not a hue to be reinterpreted, it is an answer.
  *
- * **The light scheme cannot afford the same.** Its page is white, and roughly half of all sRGB
- * is illegible there — every pastel, every light warm hue, anything above about L 0.8. So the
- * colour is kept if it clears [LightAccentMinContrast] and darkened along its own hue until it
- * does if not, which is the same bar [lightAccent] holds the presets to. Hue and chroma are
- * preserved, so it stays recognisably the chosen colour rather than becoming a different one.
+ * **This is a deliberate trade, and the cost falls on the light scheme.** Its page is white,
+ * and a pale entry drawn on it has very little contrast: the accent carries small mono labels,
+ * borders, chips and the rules under the tabs, and a pastel will be faint in all of them.
+ * Filled surfaces are unaffected — [readableOn] picks the ink for text *on* the accent, so a
+ * button keeps working whatever colour it is. The previous behaviour darkened such an entry
+ * along its own hue until it cleared [LightAccentMinContrast], which kept everything legible
+ * at the cost of not being the colour that was asked for. Between a faint accent and a wrong
+ * one, the user asked for faint.
+ *
+ * The presets keep their tuned light values — see [accentSpec]. Only a hex the user typed is
+ * taken at face value.
  */
 fun customAccentSpec(hex: String): AccentSpec {
     val color = accentColorFromHex(hex)
     val (_, chroma, hue) = color.toOklch()
     return AccentSpec(
         dark = color,
-        light = legibleOnWhite(color),
+        light = color,
         darkHue = hue,
         lightHue = hue,
         // A grey accent gets a grey wash rather than a red one. Zero is safe here in a way it
@@ -245,31 +251,6 @@ internal fun accentColorFromHex(hex: String): Color {
     val parsed = hex.removePrefix("#").toLongOrNull(radix = 16)
         ?: return accentColor(AccentChoice.VIOLET)
     return Color(0xFF000000L or parsed)
-}
-
-/**
- * [color] darkened along its own hue until it is readable on a white page, or returned as-is
- * if it already is.
- *
- * The search is on lightness alone at the colour's own chroma, mirroring [lightAccent] — but
- * that one maximises lightness from a fixed chroma ceiling, whereas this one is looking for
- * the *smallest* correction to a colour the user chose. So it walks down from where they put
- * it rather than solving the whole range: the answer is the highest lightness at or below
- * theirs that clears the bar, which keeps a colour that barely fails from being dragged far
- * darker than it needs to be.
- */
-private fun legibleOnWhite(color: Color): Color {
-    if (contrastOnWhite(color) >= LightAccentMinContrast) return color
-
-    val (lightness, chroma, hue) = color.toOklch()
-    var low = 0f
-    var high = lightness
-    repeat(20) {
-        val mid = (low + high) / 2f
-        // Contrast falls as lightness rises, so anything passing sets the new floor.
-        if (contrastOnWhite(oklch(mid, chroma, hue)) >= LightAccentMinContrast) low = mid else high = mid
-    }
-    return oklch(low, chroma, hue)
 }
 
 /**
