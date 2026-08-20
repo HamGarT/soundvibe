@@ -32,6 +32,8 @@ import com.hamgar.soundvibe.core.designsystem.component.ChevronLeft
 import com.hamgar.soundvibe.core.designsystem.component.ChevronRight
 import com.hamgar.soundvibe.core.designsystem.component.SectionLabel
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
+import com.hamgar.soundvibe.core.designsystem.component.LocalFilmGrain
+import com.hamgar.soundvibe.core.designsystem.component.filmGrainBehind
 import com.hamgar.soundvibe.core.designsystem.theme.ambientGlowOverlay
 import androidx.compose.ui.graphics.lerp
 import com.hamgar.soundvibe.core.designsystem.theme.displayFamily
@@ -135,6 +137,12 @@ fun SettingsScreen(
                         // drifting away from every other screen — and means turning the glow
                         // off actually turns it off here too.
                         .ambientGlowOverlay(settings.glow, style = settings.glowStyle)
+                        // The lifted page covers the app's backdrop, so in BACKDROP mode the
+                        // texture has to be laid again here — under this screen's own content.
+                        .filmGrainBehind(
+                            enabled = LocalFilmGrain.current.onBackdrop,
+                            strength = LocalFilmGrain.current.strength,
+                        )
                 },
             ),
     ) {

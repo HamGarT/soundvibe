@@ -51,16 +51,20 @@ import com.hamgar.soundvibe.core.designsystem.component.ChevronLeft
 import com.hamgar.soundvibe.core.designsystem.component.SectionLabel
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.designsystem.theme.accentSpec
+import com.hamgar.soundvibe.core.designsystem.component.LocalFilmGrain
+import com.hamgar.soundvibe.core.designsystem.component.filmGrainBehind
 import com.hamgar.soundvibe.core.designsystem.theme.ambientGlowOverlay
 import com.hamgar.soundvibe.core.designsystem.theme.colorFromHex
 import com.hamgar.soundvibe.core.designsystem.theme.contrastRatio
 import com.hamgar.soundvibe.core.designsystem.theme.customAccentSpec
 import com.hamgar.soundvibe.core.designsystem.theme.jetBrainsMonoFamily
 import com.hamgar.soundvibe.domain.model.AccentChoice
+import com.hamgar.soundvibe.domain.model.FilmGrainScope
 import com.hamgar.soundvibe.domain.model.GlowLevel
 import com.hamgar.soundvibe.domain.model.GlowStyle
 import com.hamgar.soundvibe.feature.settings.component.FlatCard
 import com.hamgar.soundvibe.feature.settings.component.RaisedCard
+import com.hamgar.soundvibe.feature.settings.component.SegmentedControl
 import com.hamgar.soundvibe.feature.settings.component.SettingsRow
 import com.hamgar.soundvibe.feature.settings.component.SettingsText
 import org.koin.compose.viewmodel.koinViewModel
@@ -130,6 +134,12 @@ fun AdvancedAppearanceScreen(
                             ),
                         )
                         .ambientGlowOverlay(glowLevel, style = glowStyle)
+                        // The lifted page covers the app's backdrop, so in BACKDROP mode the
+                        // texture has to be laid again here — under this screen's own content.
+                        .filmGrainBehind(
+                            enabled = LocalFilmGrain.current.onBackdrop,
+                            strength = LocalFilmGrain.current.strength,
+                        )
                 },
             ),
     ) {
@@ -205,6 +215,55 @@ fun AdvancedAppearanceScreen(
                     onColorDraftChanged = viewModel::onColorDraftChanged,
                     onClearColor = viewModel::onClearColor,
                 )
+
+                SectionLabel("Texture", modifier = Modifier.padding(top = 28.dp, bottom = 12.dp))
+
+                SegmentedControl(
+                    options = FilmGrainScope.entries,
+                    selected = uiState.filmGrain,
+                    label = FilmGrainScope::label,
+                    onSelect = viewModel::onFilmGrainSelected,
+                    fill = true,
+                    accent = accent,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Text(
+                    text = when (uiState.filmGrain) {
+                        FilmGrainScope.OFF -> "No texture anywhere."
+                        // Says what stays clean, not just what gets textured: what this option
+                        // buys is crisp type, and that is the half worth naming.
+                        FilmGrainScope.BACKDROP ->
+                            "A photographic speckle on the app's background. Text, controls, " +
+                                "artwork and sheets stay clean."
+                        FilmGrainScope.EVERYWHERE ->
+                            "A photographic speckle over everything, type and controls " +
+                                "included."
+                    },
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    color = SoundvibeColors.TextSecondary,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+
+                // Hidden with the texture, not greyed out: a strength control under "Off" is
+                // a slider for a thing that is not there.
+                if (uiState.filmGrain != FilmGrainScope.OFF) {
+                    Text(
+                        // The midpoint is named because it is not the middle of an arbitrary
+                        // range — it is the weight the texture was drawn at, and the number to
+                        // come back to after a wander in either direction.
+                        text = "${uiState.filmGrainStrength}% · 50 is the intended weight",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        color = SoundvibeColors.TextMuted,
+                        modifier = Modifier.padding(top = 14.dp),
+                    )
+                    PercentSlider(
+                        value = uiState.filmGrainStrength,
+                        accent = accent,
+                        onValueChange = viewModel::onFilmGrainStrengthChanged,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
 
                 SectionLabel("Fallback", modifier = Modifier.padding(top = 28.dp, bottom = 12.dp))
 
@@ -489,7 +548,7 @@ private fun BackgroundImageCard(
                     color = SoundvibeColors.TextMuted,
                     modifier = Modifier.padding(top = 2.dp),
                 )
-                ScrimSlider(
+                PercentSlider(
                     value = scrim,
                     accent = accent,
                     onValueChange = onScrimChanged,
@@ -578,7 +637,8 @@ private fun BackgroundImageCard(
 }
 
 /**
- * A plain 0..100 track.
+ * A plain 0..100 track, shared by the two percentages on this page — how far a background
+ * photograph is dimmed, and how strong the film grain is.
  *
  * Hand-drawn rather than Material's `Slider`, for the same reason the switch and stepper in
  * Settings are: its thumb carries an elevation shadow and a ripple halo that nothing else on
@@ -588,7 +648,7 @@ private fun BackgroundImageCard(
  * the finger is, which is what a track this short wants.
  */
 @Composable
-private fun ScrimSlider(
+private fun PercentSlider(
     value: Int,
     accent: Color,
     onValueChange: (Int) -> Unit,

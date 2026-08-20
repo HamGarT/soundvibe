@@ -6,6 +6,7 @@ import com.hamgar.soundvibe.core.background.BackgroundImagePicker
 import com.hamgar.soundvibe.domain.model.AccentChoice
 import com.hamgar.soundvibe.domain.model.AccentHex
 import com.hamgar.soundvibe.domain.model.AppSettings
+import com.hamgar.soundvibe.domain.model.FilmGrainScope
 import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
 import com.hamgar.soundvibe.domain.usecase.settings.UpdateSettingsUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +41,10 @@ data class AdvancedAppearanceUiState(
     val colorApplied: String? = null,
     /** True while the system photo picker is open, so the row cannot be tapped twice. */
     val isPickingImage: Boolean = false,
+    /** Where the film grain is laid — see [FilmGrainScope]. */
+    val filmGrain: FilmGrainScope = FilmGrainScope.EVERYWHERE,
+    /** How strong it is, as a percentage where 50 is the design's own weight. */
+    val filmGrainStrength: Int = 50,
 ) {
     /** True once there is something to clear — the field, the stored colour, or both. */
     val canClear: Boolean get() = applied != null || draft.isNotEmpty()
@@ -90,6 +95,8 @@ class AdvancedAppearanceViewModel(
             colorNormalized = AccentHex.normalize(colorText),
             colorApplied = settings.backgroundColorHex,
             isPickingImage = isPicking,
+            filmGrain = settings.filmGrain,
+            filmGrainStrength = settings.filmGrainStrength,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AdvancedAppearanceUiState())
 
@@ -113,6 +120,16 @@ class AdvancedAppearanceViewModel(
     fun onClear() {
         draft.value = ""
         updateSettings { it.copy(customAccentHex = null) }
+    }
+
+    /** Sets where the grain is laid — see `Modifier.filmGrain`. */
+    fun onFilmGrainSelected(scope: FilmGrainScope) {
+        updateSettings { it.copy(filmGrain = scope) }
+    }
+
+    /** Sets how strong it is. 50 is the weight the texture was drawn at. */
+    fun onFilmGrainStrengthChanged(percent: Int) {
+        updateSettings { it.copy(filmGrainStrength = percent.coerceIn(0, 100)) }
     }
 
     /* ── Background image ─────────────────────────────────────────────────── */

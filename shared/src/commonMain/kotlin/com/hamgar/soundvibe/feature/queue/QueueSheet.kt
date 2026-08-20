@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hamgar.soundvibe.core.common.formatDuration
+import com.hamgar.soundvibe.core.designsystem.component.ScrimBackdrop
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkImage
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.domain.model.Queue
@@ -80,12 +81,7 @@ fun QueueSheet(
             exit = fadeOut(tween(SheetTransitionMillis)),
             modifier = Modifier.matchParentSize(),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .clickable(onClick = onDismiss),
-            )
+            ScrimBackdrop(onDismiss = onDismiss, alpha = 0.55f)
         }
 
         // Slides its own full height, so it starts entirely off-screen and arrives at rest —

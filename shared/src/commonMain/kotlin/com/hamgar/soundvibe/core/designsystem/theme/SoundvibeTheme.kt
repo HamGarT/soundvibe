@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.scale
 import com.hamgar.soundvibe.domain.model.AccentChoice
 import com.hamgar.soundvibe.domain.model.DisplayFont
+import com.hamgar.soundvibe.core.designsystem.component.FilmGrainSettings
+import com.hamgar.soundvibe.core.designsystem.component.LocalFilmGrain
 import com.hamgar.soundvibe.domain.model.GlowLevel
 import com.hamgar.soundvibe.domain.model.GlowStyle
 import com.hamgar.soundvibe.domain.model.ThemeMode
@@ -58,6 +60,15 @@ fun SoundvibeTheme(
      * chosen for its own sake.
      */
     pageColorHex: String? = null,
+    /**
+     * The film grain in force — see [FilmGrainSettings].
+     *
+     * Provided from here because one of the three answers is drawn by the scrim, eight screens
+     * deep, by components that are handed a visibility flag and a dismiss callback and know
+     * nothing else about the app. This is already the place where an appearance preference
+     * becomes something the tree can read.
+     */
+    filmGrain: FilmGrainSettings = FilmGrainSettings(),
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -82,7 +93,10 @@ fun SoundvibeTheme(
         )
     }
 
-    CompositionLocalProvider(LocalSoundvibeColors provides colors) {
+    CompositionLocalProvider(
+        LocalSoundvibeColors provides colors,
+        LocalFilmGrain provides filmGrain,
+    ) {
         MaterialTheme(
             colorScheme = colors.toMaterialScheme(),
             typography = soundvibeTypography(displayFont),

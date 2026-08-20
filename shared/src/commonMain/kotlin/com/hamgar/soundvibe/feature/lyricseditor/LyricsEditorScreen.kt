@@ -55,6 +55,8 @@ import com.hamgar.soundvibe.core.designsystem.component.ClockGlyph
 import com.hamgar.soundvibe.core.designsystem.component.CloseGlyph
 import com.hamgar.soundvibe.core.designsystem.component.PlayPauseGlyph
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
+import com.hamgar.soundvibe.core.designsystem.component.LocalFilmGrain
+import com.hamgar.soundvibe.core.designsystem.component.filmGrainBehind
 import com.hamgar.soundvibe.core.designsystem.theme.ambientGlowOverlay
 import com.hamgar.soundvibe.domain.model.GlowLevel
 import com.hamgar.soundvibe.domain.model.LyricLine
@@ -118,6 +120,12 @@ fun LyricsEditorScreen(
                         // Its own background hides the app-root wash, so the same one is laid
                         // back over it — see SettingsScreen, which has the identical problem.
                         .ambientGlowOverlay(glowLevel)
+                        // The lifted page covers the app's backdrop, so in BACKDROP mode the
+                        // texture has to be laid again here — under this screen's own content.
+                        .filmGrainBehind(
+                            enabled = LocalFilmGrain.current.onBackdrop,
+                            strength = LocalFilmGrain.current.strength,
+                        )
                 },
             ),
     ) {

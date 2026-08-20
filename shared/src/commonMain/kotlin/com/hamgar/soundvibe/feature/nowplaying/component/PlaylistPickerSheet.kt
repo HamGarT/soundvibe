@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.hamgar.soundvibe.core.designsystem.component.ScrimBackdrop
 import com.hamgar.soundvibe.core.designsystem.component.CheckGlyph
 import com.hamgar.soundvibe.core.designsystem.component.DialogTextField
 import com.hamgar.soundvibe.core.designsystem.component.PlusGlyph
@@ -115,12 +116,7 @@ fun PlaylistPickerSheet(
             exit = fadeOut(tween(SheetTransitionMillis)),
             modifier = Modifier.matchParentSize(),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.6f))
-                    .clickable(onClick = onDismiss),
-            )
+            ScrimBackdrop(onDismiss = onDismiss, alpha = 0.6f)
         }
 
         AnimatedVisibility(

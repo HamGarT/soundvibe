@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hamgar.soundvibe.core.designsystem.component.ScrimBackdrop
 import com.hamgar.soundvibe.core.designsystem.component.placeholderAvatarColor
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.domain.model.Friend
@@ -82,12 +83,7 @@ fun AudienceSheet(
             exit = fadeOut(tween(SheetTransitionMillis)),
             modifier = Modifier.matchParentSize(),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .clickable(onClick = onDismiss),
-            )
+            ScrimBackdrop(onDismiss = onDismiss, alpha = 0.55f)
         }
 
         AnimatedVisibility(

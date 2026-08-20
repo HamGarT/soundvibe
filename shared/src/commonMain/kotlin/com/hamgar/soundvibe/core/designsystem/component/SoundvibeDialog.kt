@@ -87,12 +87,7 @@ fun SoundvibeDialog(
             exit = fadeOut(tween(DialogTransitionMillis)),
             modifier = Modifier.matchParentSize(),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.6f))
-                    .clickable(onClick = onDismiss),
-            )
+            ScrimBackdrop(onDismiss = onDismiss, alpha = 0.6f)
         }
 
         AnimatedVisibility(

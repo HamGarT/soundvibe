@@ -46,6 +46,7 @@ import com.hamgar.soundvibe.core.designsystem.theme.GlowAnchor
 import com.hamgar.soundvibe.core.designsystem.theme.ambientGlow
 import com.hamgar.soundvibe.core.navigation.PendingDeepLink
 import com.hamgar.soundvibe.core.navigation.Route
+import com.hamgar.soundvibe.domain.model.FilmGrainScope
 import com.hamgar.soundvibe.domain.model.artwork
 import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
 import org.koin.compose.koinInject
@@ -61,6 +62,8 @@ import com.hamgar.soundvibe.feature.player.PlayerViewModel
 import com.hamgar.soundvibe.feature.playlists.PlaylistsScreen
 import com.hamgar.soundvibe.feature.playlists.detail.PlaylistDetailScreen
 import com.hamgar.soundvibe.core.designsystem.component.BackgroundImage
+import com.hamgar.soundvibe.core.designsystem.component.FilmGrainSettings
+import com.hamgar.soundvibe.core.designsystem.component.filmGrain
 import com.hamgar.soundvibe.feature.settings.SettingsScreen
 import com.hamgar.soundvibe.feature.settings.advanced.AdvancedAppearanceScreen
 import com.hamgar.soundvibe.feature.songs.SongsScreen
@@ -98,6 +101,7 @@ fun App() {
         themeMode = settings.themeMode,
         displayFont = settings.displayFont,
         pageColorHex = settings.backgroundColorHex,
+        filmGrain = FilmGrainSettings(settings.filmGrain, settings.filmGrainStrength),
     ) {
         // The whole trail, not just where we are: the system back button needs somewhere to go,
         // and a crate reachable from two places needs to return to whichever one opened it.
@@ -159,6 +163,17 @@ fun App() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                // The EVERYWHERE answer: one texture over the whole picture — screens,
+                // sheets, the transport, type and all. Ahead of the glow in the chain, which
+                // is what puts it *above* it: a draw modifier wraps everything after it and
+                // paints once that has been drawn.
+                //
+                // BACKDROP is the other side of exactly this line, and is drawn below as a
+                // layer of its own instead.
+                .filmGrain(
+                    enabled = settings.filmGrain == FilmGrainScope.EVERYWHERE,
+                    strength = settings.filmGrainStrength,
+                )
                 // One or the other, never both — see BackgroundImage. With a photograph in
                 // place the page fill would also be hidden behind it, so the modifier is
                 // dropped entirely rather than being handed GlowLevel.OFF, which still paints
@@ -174,6 +189,24 @@ fun App() {
             if (backgroundImage != null) {
                 BackgroundImage(path = backgroundImage, scrimPercent = settings.backgroundScrim)
             }
+
+            // The BACKDROP answer: a layer of its own, above the page fill and above a
+            // background photograph, below everything else in the app.
+            //
+            // A sibling rather than a modifier on the Box, because the photograph is a child:
+            // painted through the Box's own modifier chain the texture would end up under the
+            // image and invisible whenever one is set. Here it lands on whatever the
+            // background turned out to be, and every screen is then drawn over it — which is
+            // the whole point of this option. No pointer input: it is an empty Box with
+            // nothing but a texture in it.
+            if (settings.filmGrain == FilmGrainScope.BACKDROP) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .filmGrain(enabled = true, strength = settings.filmGrainStrength),
+                )
+            }
+
             Scaffold(
                 containerColor = Color.Transparent,
                 // `safeDrawing` rather than the Scaffold default, which is the system bars
