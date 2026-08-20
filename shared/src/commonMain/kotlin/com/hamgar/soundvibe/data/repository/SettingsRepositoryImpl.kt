@@ -7,7 +7,10 @@ import com.hamgar.soundvibe.domain.model.AppSettings
 import com.hamgar.soundvibe.domain.model.DisplayFont
 import com.hamgar.soundvibe.domain.model.EqualizerSettings
 import com.hamgar.soundvibe.domain.model.GlowLevel
+import com.hamgar.soundvibe.domain.model.FilmGrainScope
 import com.hamgar.soundvibe.domain.model.GlowStyle
+import com.hamgar.soundvibe.domain.model.ShelfGridStyle
+import com.hamgar.soundvibe.domain.model.ShelfViewMode
 import com.hamgar.soundvibe.domain.model.SleepTimer
 import com.hamgar.soundvibe.domain.model.ThemeMode
 import com.hamgar.soundvibe.domain.repository.SettingsRepository
@@ -36,6 +39,12 @@ private const val KEY_BACKGROUND_COLOR_HEX = "background_color_hex"
 private const val KEY_CROSSFADE = "crossfade_seconds"
 private const val KEY_GAPLESS = "gapless_playback"
 private const val KEY_SPIN_RECORD = "spin_record"
+private const val KEY_FILM_GRAIN = "film_grain"
+private const val KEY_FILM_GRAIN_STRENGTH = "film_grain_strength"
+private const val KEY_CRATES_VIEW_MODE = "crates_view_mode"
+private const val KEY_CRATES_GRID_STYLE = "crates_grid_style"
+private const val KEY_ALBUMS_VIEW_MODE = "albums_view_mode"
+private const val KEY_ALBUMS_GRID_STYLE = "albums_grid_style"
 private const val KEY_UTILITY_ROW = "show_utility_row"
 private const val KEY_SLEEP_TIMER = "sleep_timer"
 private const val KEY_INCLUDE_VOICE_NOTES = "include_voice_notes"
@@ -110,6 +119,13 @@ class SettingsRepositoryImpl(
                 ?: defaults.crossfadeSeconds,
             gaplessPlayback = stored[KEY_GAPLESS]?.toBooleanStrictOrNull() ?: defaults.gaplessPlayback,
             spinRecord = stored[KEY_SPIN_RECORD]?.toBooleanStrictOrNull() ?: defaults.spinRecord,
+            filmGrain = stored.enum(KEY_FILM_GRAIN, defaults.filmGrain, FilmGrainScope.entries),
+            filmGrainStrength = stored[KEY_FILM_GRAIN_STRENGTH]?.toIntOrNull()
+                ?.coerceIn(0, 100) ?: defaults.filmGrainStrength,
+            cratesViewMode = stored.enum(KEY_CRATES_VIEW_MODE, defaults.cratesViewMode, ShelfViewMode.entries),
+            cratesGridStyle = stored.enum(KEY_CRATES_GRID_STYLE, defaults.cratesGridStyle, ShelfGridStyle.entries),
+            albumsViewMode = stored.enum(KEY_ALBUMS_VIEW_MODE, defaults.albumsViewMode, ShelfViewMode.entries),
+            albumsGridStyle = stored.enum(KEY_ALBUMS_GRID_STYLE, defaults.albumsGridStyle, ShelfGridStyle.entries),
             showUtilityRow = stored[KEY_UTILITY_ROW]?.toBooleanStrictOrNull() ?: defaults.showUtilityRow,
             sleepTimer = stored.enum(KEY_SLEEP_TIMER, defaults.sleepTimer, SleepTimer.entries),
             includeVoiceNotes = stored[KEY_INCLUDE_VOICE_NOTES]?.toBooleanStrictOrNull()
@@ -165,6 +181,12 @@ class SettingsRepositoryImpl(
             queries.upsert(KEY_CROSSFADE, settings.crossfadeSeconds.toString())
             queries.upsert(KEY_GAPLESS, settings.gaplessPlayback.toString())
             queries.upsert(KEY_SPIN_RECORD, settings.spinRecord.toString())
+            queries.upsert(KEY_FILM_GRAIN, settings.filmGrain.name)
+            queries.upsert(KEY_FILM_GRAIN_STRENGTH, settings.filmGrainStrength.toString())
+            queries.upsert(KEY_CRATES_VIEW_MODE, settings.cratesViewMode.name)
+            queries.upsert(KEY_CRATES_GRID_STYLE, settings.cratesGridStyle.name)
+            queries.upsert(KEY_ALBUMS_VIEW_MODE, settings.albumsViewMode.name)
+            queries.upsert(KEY_ALBUMS_GRID_STYLE, settings.albumsGridStyle.name)
             queries.upsert(KEY_UTILITY_ROW, settings.showUtilityRow.toString())
             queries.upsert(KEY_SLEEP_TIMER, settings.sleepTimer.name)
             queries.upsert(KEY_INCLUDE_VOICE_NOTES, settings.includeVoiceNotes.toString())

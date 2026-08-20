@@ -3,11 +3,16 @@ package com.hamgar.soundvibe.feature.playlists
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hamgar.soundvibe.domain.model.Album
+import com.hamgar.soundvibe.domain.model.AppSettings
 import com.hamgar.soundvibe.domain.model.Playlist
+import com.hamgar.soundvibe.domain.model.ShelfGridStyle
+import com.hamgar.soundvibe.domain.model.ShelfViewMode
 import com.hamgar.soundvibe.domain.usecase.library.ObserveAlbumsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ScanLibraryUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.CreatePlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.ObservePlaylistsUseCase
+import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
+import com.hamgar.soundvibe.domain.usecase.settings.UpdateSettingsUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -21,28 +26,47 @@ class PlaylistsViewModel(
     observeAlbums: ObserveAlbumsUseCase,
     private val createPlaylist: CreatePlaylistUseCase,
     private val scanLibrary: ScanLibraryUseCase,
+    observeSettings: ObserveSettingsUseCase,
+    private val updateSettings: UpdateSettingsUseCase,
 ) : ViewModel() {
 
     /**
      * Everything the screen itself owns, as one flow.
      *
      * Folded into a single object rather than kept as four: `combine`'s typed overloads stop at
-     * five arguments, and the two data sources already take two of those.
+     * five arguments, and the two data sources plus the settings already take three of those.
+     *
+     * The shelf layouts are deliberately *not* here any more. They live in [AppSettings], and
+     * this holds only what is genuinely about this visit to the screen: which tab, the search
+     * field, a refresh in flight, and whether the options sheet is open.
      */
     private data class Controls(
         val tab: CratesTab = CratesTab.CRATES,
         val isSearchOpen: Boolean = false,
         val query: String = "",
         val isRefreshing: Boolean = false,
+        val optionsSheetVisible: Boolean = false,
     )
 
     private val controls = MutableStateFlow(Controls())
+
+    /** The stored layout of the shelf [tab] is showing. */
+    private fun AppSettings.viewModeFor(tab: CratesTab): ShelfViewMode = when (tab) {
+        CratesTab.CRATES -> cratesViewMode
+        CratesTab.ALBUMS -> albumsViewMode
+    }
+
+    private fun AppSettings.gridStyleFor(tab: CratesTab): ShelfGridStyle = when (tab) {
+        CratesTab.CRATES -> cratesGridStyle
+        CratesTab.ALBUMS -> albumsGridStyle
+    }
 
     val uiState: StateFlow<PlaylistsUiState> = combine(
         observePlaylists(),
         observeAlbums(),
         controls,
-    ) { playlists, albums, own ->
+        observeSettings(),
+    ) { playlists, albums, own, settings ->
         val term = own.query.trim()
         PlaylistsUiState(
             playlists = playlists.filter { it.matches(term) },
@@ -51,11 +75,52 @@ class PlaylistsViewModel(
             isSearchOpen = own.isSearchOpen,
             query = own.query,
             isRefreshing = own.isRefreshing,
+            // The showing shelf's own layout — the screen never sees the other one's.
+            viewMode = settings.viewModeFor(own.tab),
+            gridStyle = settings.gridStyleFor(own.tab),
+            isOptionsSheetVisible = own.optionsSheetVisible,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlaylistsUiState())
 
     fun onTabSelected(tab: CratesTab) {
         controls.update { it.copy(tab = tab) }
+    }
+
+    fun onOpenOptions() {
+        controls.update { it.copy(optionsSheetVisible = true) }
+    }
+
+    fun onOptionsDismiss() {
+        controls.update { it.copy(optionsSheetVisible = false) }
+    }
+
+    /**
+     * Sets the layout **of the shelf currently showing**, leaving the other one as it was, and
+     * stores it — this outlives the screen and the process.
+     *
+     * The sheet stays open. Both settings are about what is behind it, the change is visible
+     * through the scrim as it happens, and closing on the first tap would mean reopening the
+     * sheet to try the grid style after choosing the grid.
+     */
+    fun onViewModeSelected(mode: ShelfViewMode) {
+        val tab = controls.value.tab
+        updateSettings { settings ->
+            when (tab) {
+                CratesTab.CRATES -> settings.copy(cratesViewMode = mode)
+                CratesTab.ALBUMS -> settings.copy(albumsViewMode = mode)
+            }
+        }
+    }
+
+    /** The same, for the grid's style — see [ShelfGridStyle]. */
+    fun onGridStyleSelected(style: ShelfGridStyle) {
+        val tab = controls.value.tab
+        updateSettings { settings ->
+            when (tab) {
+                CratesTab.CRATES -> settings.copy(cratesGridStyle = style)
+                CratesTab.ALBUMS -> settings.copy(albumsGridStyle = style)
+            }
+        }
     }
 
     /**

@@ -70,6 +70,40 @@ data class AppSettings(
     val crossfadeSeconds: Int = 0,
     val gaplessPlayback: Boolean = true,
     val spinRecord: Boolean = true,
+    /**
+     * Where the film grain is laid — see [FilmGrainScope].
+     *
+     * Defaults to the loudest of the three, like [spinRecord] and for the same reason: it is
+     * one of the things that makes the app feel like this app rather than a list of controls,
+     * and the people who do not want it are the ones who go looking for the setting.
+     */
+    val filmGrain: FilmGrainScope = FilmGrainScope.EVERYWHERE,
+    /**
+     * How strong the grain is, as a percentage where **50 is the design's own weight**.
+     *
+     * Not 0..100 of some absolute maximum: the number the texture was tuned at sits in the
+     * middle, so the slider runs from gone to twice as heavy with the intended look at its
+     * centre. A scale whose default sat at one end would give the user a knob that only turns
+     * one way.
+     */
+    val filmGrainStrength: Int = 50,
+    /**
+     * How each shelf of the Crates screen is laid out — see [ShelfViewMode] and
+     * [ShelfGridStyle].
+     *
+     * Four fields rather than two, because the two shelves keep their own answers: a handful
+     * of crates the user named reads well as a mosaic while a device's worth of albums is
+     * often something to scan down by name, and the switch in the masthead sets only the shelf
+     * under it.
+     *
+     * Stored preferences rather than screen state. They were view-model state to begin with,
+     * which meant a layout chosen deliberately was gone by the next launch — and a choice that
+     * does not survive the app closing is not a setting, it is a gesture.
+     */
+    val cratesViewMode: ShelfViewMode = ShelfViewMode.GRID,
+    val cratesGridStyle: ShelfGridStyle = ShelfGridStyle.FLUSH,
+    val albumsViewMode: ShelfViewMode = ShelfViewMode.GRID,
+    val albumsGridStyle: ShelfGridStyle = ShelfGridStyle.FLUSH,
     val showUtilityRow: Boolean = true,
     /**
      * Whether voice messages and recordings appear in the library — see

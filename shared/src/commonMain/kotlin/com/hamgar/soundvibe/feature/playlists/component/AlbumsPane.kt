@@ -69,7 +69,7 @@ internal fun AlbumsPane(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         // Room for the floating transport drawn over this list.
-        contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerInset.current),
+        contentPadding = shelfContentPadding(bottom = 24.dp + LocalMiniPlayerInset.current),
     ) {
         mosaicShelf(
             items = albums,
@@ -155,6 +155,7 @@ private fun AlbumTile(album: Album, skin: AlbumSkin, height: Dp, onClick: (Album
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
+            .mosaicCell()
             .then(
                 when (skin) {
                     AlbumSkin.Cover -> Modifier
@@ -264,6 +265,7 @@ private fun WideAlbumRow(album: Album, onClick: (Album) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .height(WideHeight)
+            .mosaicCell()
             .background(SoundvibeColors.Surface)
             .gridEdges()
             .clickable { onClick(album) }

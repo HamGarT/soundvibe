@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,13 +39,21 @@ import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.designsystem.theme.readableOn
 import com.hamgar.soundvibe.domain.model.Album
 import com.hamgar.soundvibe.domain.model.Playlist
+import com.hamgar.soundvibe.domain.model.ShelfGridStyle
+import com.hamgar.soundvibe.domain.model.ShelfViewMode
+import com.hamgar.soundvibe.feature.playlists.component.AlbumsList
 import com.hamgar.soundvibe.feature.playlists.component.AlbumsPane
+import com.hamgar.soundvibe.feature.playlists.component.CratesList
 import com.hamgar.soundvibe.feature.playlists.component.CratesTabs
 import com.hamgar.soundvibe.feature.playlists.component.EmptyShelf
+import com.hamgar.soundvibe.feature.playlists.component.LocalShelfGridStyle
+import com.hamgar.soundvibe.feature.playlists.component.ShelfOptionsSheet
 import com.hamgar.soundvibe.feature.playlists.component.TilePadding
 import com.hamgar.soundvibe.feature.playlists.component.WideHeight
 import com.hamgar.soundvibe.feature.playlists.component.gridEdges
+import com.hamgar.soundvibe.feature.playlists.component.mosaicCell
 import com.hamgar.soundvibe.feature.playlists.component.mosaicShelf
+import com.hamgar.soundvibe.feature.playlists.component.shelfContentPadding
 import org.koin.compose.viewmodel.koinViewModel
 
 // The mosaic's geometry — unit height, spans, block size, grid rules — lives in Mosaic.kt,
@@ -66,53 +75,89 @@ fun PlaylistsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    Column(modifier = modifier.fillMaxSize()) {
-        // The tab pair *is* this screen's header. There is no ScreenHeader above it: the title
-        // it would carry is one of the two words already on the line, and a top-level tab has
-        // no back arrow to place.
-        CratesTabs(
-            selected = uiState.tab,
-            onSelected = viewModel::onTabSelected,
-            isSearchOpen = uiState.isSearchOpen,
-            onToggleSearch = viewModel::onToggleSearch,
-        )
-
-        // Pinned under the masthead rather than placed in the pane: a field that scrolls away
-        // while its own results are being read is a field you have to hunt for to change.
-        if (uiState.isSearchOpen) {
-            SearchField(
-                query = uiState.query,
-                onQueryChange = viewModel::onQueryChange,
-                // Names the shelf being looked at, though the term is applied to both — see
-                // PlaylistsViewModel.onQueryChange.
-                placeholder = when (uiState.tab) {
-                    CratesTab.CRATES -> "Playlist name"
-                    CratesTab.ALBUMS -> "Album, artist or track"
-                },
-                modifier = Modifier.padding(horizontal = 22.dp).padding(bottom = 4.dp),
+    // A Box so the options sheet can be drawn over the whole screen rather than inside the
+    // column it configures.
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // The tab pair *is* this screen's header. There is no ScreenHeader above it: the
+            // title it would carry is one of the two words already on the line, and a
+            // top-level tab has no back arrow to place.
+            CratesTabs(
+                selected = uiState.tab,
+                onSelected = viewModel::onTabSelected,
+                isSearchOpen = uiState.isSearchOpen,
+                onToggleSearch = viewModel::onToggleSearch,
+                isOptionsOpen = uiState.isOptionsSheetVisible,
+                onOpenOptions = viewModel::onOpenOptions,
             )
-        }
 
-        // Pull down to re-read the device, which is what the albums shelf is built from. The
-        // gesture stays live on both tabs — see PlaylistsViewModel.onRefresh.
-        RefreshBox(
-            isRefreshing = uiState.isRefreshing,
-            onRefresh = viewModel::onRefresh,
-            modifier = Modifier.fillMaxSize().padding(top = 12.dp),
-        ) {
-            when (uiState.tab) {
-                CratesTab.CRATES -> CratesPane(
-                    crates = uiState.playlists,
-                    isSearching = uiState.isSearching,
-                    onClick = onPlaylistClick,
-                )
-                CratesTab.ALBUMS -> AlbumsPane(
-                    albums = uiState.albums,
-                    isSearching = uiState.isSearching,
-                    onAlbumClick = onAlbumClick,
+            // Pinned under the masthead rather than placed in the pane: a field that scrolls
+            // away while its own results are being read is a field you have to hunt for to
+            // change.
+            if (uiState.isSearchOpen) {
+                SearchField(
+                    query = uiState.query,
+                    onQueryChange = viewModel::onQueryChange,
+                    // Names the shelf being looked at, though the term is applied to both —
+                    // see PlaylistsViewModel.onQueryChange.
+                    placeholder = when (uiState.tab) {
+                        CratesTab.CRATES -> "Playlist name"
+                        CratesTab.ALBUMS -> "Album, artist or track"
+                    },
+                    modifier = Modifier.padding(horizontal = 22.dp).padding(bottom = 4.dp),
                 )
             }
+
+            // Pull down to re-read the device, which is what the albums shelf is built from.
+            // The gesture stays live on both tabs — see PlaylistsViewModel.onRefresh.
+            RefreshBox(
+                isRefreshing = uiState.isRefreshing,
+                onRefresh = viewModel::onRefresh,
+                modifier = Modifier.fillMaxSize().padding(top = 12.dp),
+            ) {
+                // Provided around the panes rather than passed into them: the style reaches
+                // every tile, every empty cell and every wide row, and those are built inside
+                // lambdas the mosaic calls — see LocalShelfGridStyle.
+                CompositionLocalProvider(LocalShelfGridStyle provides uiState.gridStyle) {
+                    // The tab picks what is on the shelf, the mode picks how it is laid out.
+                    when (uiState.tab) {
+                        CratesTab.CRATES -> when (uiState.viewMode) {
+                            ShelfViewMode.GRID -> CratesPane(
+                                crates = uiState.playlists,
+                                isSearching = uiState.isSearching,
+                                onClick = onPlaylistClick,
+                            )
+                            ShelfViewMode.LIST -> CratesList(
+                                crates = uiState.playlists,
+                                isSearching = uiState.isSearching,
+                                onClick = onPlaylistClick,
+                            )
+                        }
+                        CratesTab.ALBUMS -> when (uiState.viewMode) {
+                            ShelfViewMode.GRID -> AlbumsPane(
+                                albums = uiState.albums,
+                                isSearching = uiState.isSearching,
+                                onAlbumClick = onAlbumClick,
+                            )
+                            ShelfViewMode.LIST -> AlbumsList(
+                                albums = uiState.albums,
+                                isSearching = uiState.isSearching,
+                                onAlbumClick = onAlbumClick,
+                            )
+                        }
+                    }
+                }
+            }
         }
+
+        ShelfOptionsSheet(
+            visible = uiState.isOptionsSheetVisible,
+            viewMode = uiState.viewMode,
+            gridStyle = uiState.gridStyle,
+            onViewModeSelected = viewModel::onViewModeSelected,
+            onGridStyleSelected = viewModel::onGridStyleSelected,
+            onDismiss = viewModel::onOptionsDismiss,
+        )
     }
 }
 
@@ -146,7 +191,7 @@ private fun CratesPane(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         // Room for the floating transport drawn over this list.
-        contentPadding = PaddingValues(bottom = 24.dp + LocalMiniPlayerInset.current),
+        contentPadding = shelfContentPadding(bottom = 24.dp + LocalMiniPlayerInset.current),
     ) {
         mosaicShelf(
             items = crates,
@@ -215,6 +260,7 @@ private fun CrateTile(
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
+            .mosaicCell()
             .then(
                 when (skin) {
                     TileSkin.Accent -> Modifier.background(accent)
@@ -309,6 +355,7 @@ private fun WideCrateRow(crate: Playlist, onClick: (Playlist) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .height(WideHeight)
+            .mosaicCell()
             .background(SoundvibeColors.Surface)
             .gridEdges()
             .clickable { onClick(crate) }

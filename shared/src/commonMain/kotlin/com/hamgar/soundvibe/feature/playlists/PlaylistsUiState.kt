@@ -2,6 +2,8 @@ package com.hamgar.soundvibe.feature.playlists
 
 import com.hamgar.soundvibe.domain.model.Album
 import com.hamgar.soundvibe.domain.model.Playlist
+import com.hamgar.soundvibe.domain.model.ShelfGridStyle
+import com.hamgar.soundvibe.domain.model.ShelfViewMode
 
 data class PlaylistsUiState(
     /** Already filtered by [query] — see the view model. */
@@ -18,6 +20,22 @@ data class PlaylistsUiState(
     val query: String = "",
     /** A device rescan started by the pull gesture is running. */
     val isRefreshing: Boolean = false,
+    /**
+     * Grid or list **for the shelf [tab] is showing** — see [ShelfViewMode].
+     *
+     * One value rather than both shelves' modes, because everything that reads it is about the
+     * shelf on screen: the pane being laid out, and the glyph in the masthead that offers the
+     * other layout. Which of the two it came from is the view model's business.
+     *
+     * Stored, not session state: a layout chosen deliberately should still be there tomorrow.
+     * It lives in [com.hamgar.soundvibe.domain.model.AppSettings] with the rest of the
+     * appearance preferences, one value per shelf.
+     */
+    val viewMode: ShelfViewMode = ShelfViewMode.GRID,
+    /** How that shelf's grid is drawn, when it is a grid — see [ShelfGridStyle]. */
+    val gridStyle: ShelfGridStyle = ShelfGridStyle.FLUSH,
+    /** The display options sheet, opened from the masthead's sliders. */
+    val isOptionsSheetVisible: Boolean = false,
 ) {
     /** An empty shelf reads differently when it is empty *because* of the search box. */
     val isSearching: Boolean get() = query.isNotBlank()

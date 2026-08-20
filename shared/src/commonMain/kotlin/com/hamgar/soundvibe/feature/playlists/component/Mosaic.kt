@@ -1,19 +1,26 @@
 package com.hamgar.soundvibe.feature.playlists.component
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
+import com.hamgar.soundvibe.domain.model.ShelfGridStyle
 
 /**
  * The mosaic both shelves of the Crates screen are laid out on.
@@ -214,6 +221,51 @@ private fun <T : Any> MosaicBlock(
 }
 
 /**
+ * Which grid style the shelf below is being drawn in.
+ *
+ * A composition local rather than a parameter threaded through the panes: every tile, every
+ * empty cell and every wide row needs it, and they are reached through the `tile` and
+ * `wideRow` lambdas [mosaicShelf] calls. Passing it down would mean a new argument on each of
+ * those and on [GhostTile], to say the same thing to all of them.
+ */
+internal val LocalShelfGridStyle = compositionLocalOf { ShelfGridStyle.FLUSH }
+
+/** The full gap between two spaced tiles — half of it comes from each side. */
+private val CellGap = 10.dp
+private val CellRadius = 18.dp
+
+/**
+ * A shelf's content padding, with [bottom] for the floating transport and the sides set by the
+ * grid style.
+ *
+ * Spaced tiles each give back half a gap, so on their own the outermost ones would sit half a
+ * gap from the screen edge — tighter than the space between them, which reads as the grid
+ * having drifted off-centre. The other half comes from here. Flush tiles are full-bleed by
+ * design and get nothing.
+ */
+@Composable
+internal fun shelfContentPadding(bottom: Dp): PaddingValues = when (LocalShelfGridStyle.current) {
+    ShelfGridStyle.FLUSH -> PaddingValues(bottom = bottom)
+    ShelfGridStyle.SPACED -> PaddingValues(start = CellGap / 2, end = CellGap / 2, bottom = bottom)
+}
+
+/**
+ * What a cell does with the box the mosaic gave it, before anything is painted into it.
+ *
+ * Applied ahead of the fill so the rounding actually clips it — a `clip` after a `background`
+ * rounds nothing, and one of the fills is an image drawn as a child, which the same clip has
+ * to catch.
+ *
+ * The height stays exactly what the mosaic assigned: the gap is taken *out* of the cell rather
+ * than added around it, so blocks keep tessellating and the two styles scroll identically.
+ */
+@Composable
+internal fun Modifier.mosaicCell(): Modifier = when (LocalShelfGridStyle.current) {
+    ShelfGridStyle.FLUSH -> this
+    ShelfGridStyle.SPACED -> padding(CellGap / 2).clip(RoundedCornerShape(CellRadius))
+}
+
+/**
  * The grid lines, drawn *inside* each tile along its bottom and end edges rather than as gaps
  * the parent shows through.
  *
@@ -222,12 +274,16 @@ private fun <T : Any> MosaicBlock(
  * whole face instead of only in the seam, turning every empty cell into a faint wash. Drawing
  * the edges per tile keeps an unpainted cell genuinely unpainted, and neighbouring tiles share
  * one line rather than stacking two — the same reason HTML tables have `border-collapse`.
+ *
+ * Nothing is drawn in [ShelfGridStyle.SPACED]: there is no seam to rule once the tiles are
+ * apart, and a line along the edge of a rounded tile would cut across its corners.
  */
 private val Rule = 1.dp
 private const val RuleAlpha = 0.14f
 
 @Composable
 internal fun Modifier.gridEdges(): Modifier {
+    if (LocalShelfGridStyle.current == ShelfGridStyle.SPACED) return this
     val color = SoundvibeColors.Overlay.copy(alpha = RuleAlpha)
     return drawWithContent {
         drawContent()
@@ -262,6 +318,23 @@ internal fun GhostTile(height: Dp) {
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
+            .mosaicCell()
+            .ghostOutline()
             .gridEdges(),
     )
 }
+
+/**
+ * The outline a spaced empty cell needs, since it has no rule to be drawn by.
+ *
+ * Flush ghosts are defined entirely by [gridEdges] — the shelf's own lines are what makes an
+ * empty cell read as a cell. Once the tiles are apart there are no lines, and a ghost would be
+ * nothing at all: a hole in the shelf rather than room on it.
+ */
+@Composable
+private fun Modifier.ghostOutline(): Modifier =
+    if (LocalShelfGridStyle.current == ShelfGridStyle.FLUSH) {
+        this
+    } else {
+        border(Rule, SoundvibeColors.Overlay.copy(alpha = RuleAlpha), RoundedCornerShape(CellRadius))
+    }

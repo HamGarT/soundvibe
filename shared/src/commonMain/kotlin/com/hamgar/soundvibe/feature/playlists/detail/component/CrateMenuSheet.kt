@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hamgar.soundvibe.core.designsystem.component.ScrimBackdrop
 import com.hamgar.soundvibe.core.designsystem.component.PencilGlyph
 import com.hamgar.soundvibe.core.designsystem.component.TrashGlyph
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
@@ -66,12 +67,7 @@ fun CrateMenuSheet(
             exit = fadeOut(tween(SheetTransitionMillis)),
             modifier = Modifier.matchParentSize(),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.6f))
-                    .clickable(onClick = onDismiss),
-            )
+            ScrimBackdrop(onDismiss = onDismiss, alpha = 0.6f)
         }
 
         AnimatedVisibility(
