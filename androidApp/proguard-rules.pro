@@ -62,3 +62,74 @@
 # The constructors matter as much as the classes: the no-arg one builds a new frame, the
 # (ByteBuffer, int) one parses an existing one, and both are called reflectively.
 -keep class org.jaudiotagger.tag.id3.framebody.** { *; }
+
+# Los nombres de JAudiotagger, completos, con su paquete.
+#
+# No es cosmetico: OpusFileReader tiene en su inicializador estatico
+#
+#     Logger.getLogger(OpusFileReader.class.getPackage().getName())
+#
+# y R8 lo movia al paquete raiz. Una clase sin paquete no tiene objeto Package,
+# asi que getPackage() devuelve null y el <clinit> revienta con NPE. El
+# constructor de AudioFileIO instancia *todos* los lectores, ese incluido, asi
+# que se caia con ExceptionInInitializerError y despues ART dejaba la clase
+# marcada como fallida para siempre ("Rejecting re-init on previously-failed
+# class"). Resultado: editar tags no funcionaba en release para NINGUN formato,
+# ni siquiera los que no tienen nada que ver con Opus.
+#
+# `-keepnames` conserva el nombre pero permite descartar lo que no se use, asi
+# que esto no impide encoger. Ademas deja los stacks legibles, que en esta
+# libreria vale doble: este fork no trae su archivo de mensajes y sus
+# excepciones llegan con message null — el nombre de la clase es lo unico que
+# queda para identificarlas.
+-keepnames class org.jaudiotagger.**
+
+# Los constructores de JAudiotagger y del jcodec que trae adentro.
+#
+# La libreria se compilo con el idioma viejo de `X.class` —el compilador lo
+# convertia en Class.forName("nombre.completo")— y ademas construye objetos por
+# reflexion en dos lugares que importan aca:
+#
+#   - ID3Tags.copyObject hace clazz.getConstructor(clazz) para llamar al
+#     constructor de copia. Nadie lo llama de forma estatica, asi que R8 lo
+#     borraba y guardar un tag terminaba en
+#     "NoSuchMethodException: Error finding constructor to create copy:
+#      org.jaudiotagger.tag.datatype.NumberHashMap".
+#   - BoxFactory/Box de jcodec instancian las cajas MP4 por nombre, que es el
+#     camino de los .m4a.
+#
+# Se guardan los constructores de todo el arbol en vez de ir clase por clase:
+# la lista real la decide el archivo que el usuario abra, y descubrirla a base
+# de fallos en produccion —uno por formato— ya se probo y sale caro.
+-keepclassmembers class org.jaudiotagger.** { <init>(...); }
+-keepnames class org.jcodec.**
+-keepclassmembers class org.jcodec.** { <init>(...); }
+
+# Los nombres de las excepciones, en toda la app.
+#
+# `-keepnames` conserva el nombre pero deja que R8 igual descarte la clase si no
+# se usa, asi que no cuesta tamanio. Es barato y evita un fallo que ya paso: al
+# guardar tags, un error de JAudiotagger llegaba a la pantalla como "uw3" — el
+# nombre renombrado de la clase de la excepcion.
+#
+# Pasa porque este fork de JAudiotagger no trae su archivo de mensajes, asi que
+# muchas de sus excepciones tienen message null y lo unico que queda para
+# identificarlas es el nombre de la clase. Sin esto, un fallo en produccion es
+# indistinguible de cualquier otro, tanto para el usuario como en el log.
+-keepnames class * extends java.lang.Throwable
+
+# La mitad de escritorio de JAudiotagger, que en Android no se ejecuta nunca.
+#
+# ArtworkFactory decide en tiempo de ejecucion entre StandardArtwork y AndroidArtwork segun
+# TagOptionSingleton.isAndroid, que MediaMetadataWriter pone en true en su init. O sea que
+# StandardArtwork es codigo muerto aqui — pero R8 no puede demostrarlo, porque la rama que lo
+# nombra sigue ahi, y esa clase referencia java.awt.image.BufferedImage y javax.imageio, que
+# no existen en el SDK de Android. R8 lo trata como error y aborta el build.
+#
+# `-dontwarn` es exactamente lo que corresponde: no son clases que falten por un error de
+# configuracion, son clases que no deben existir en esta plataforma. Si alguna vez se llegara
+# a StandardArtwork en un dispositivo, fallaria con NoClassDefFoundError en el acto, que es
+# mucho mejor pista que un build roto — pero para llegar ahi habria que apagar el flag de
+# arriba a proposito.
+-dontwarn java.awt.**
+-dontwarn javax.imageio.**

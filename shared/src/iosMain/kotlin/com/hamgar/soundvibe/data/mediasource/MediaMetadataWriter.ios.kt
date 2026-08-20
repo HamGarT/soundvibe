@@ -1,5 +1,6 @@
 package com.hamgar.soundvibe.data.mediasource
 
+import com.hamgar.soundvibe.domain.model.AlbumWriteResult
 import com.hamgar.soundvibe.domain.model.MetadataWriteResult
 import com.hamgar.soundvibe.domain.model.Song
 
@@ -17,5 +18,12 @@ actual class MediaMetadataWriter {
         title: String,
         artist: String,
         album: String,
+        cover: ByteArray?,
     ): MetadataWriteResult = MetadataWriteResult.Unsupported
+
+    actual suspend fun writeAlbumInfo(
+        songs: List<Song>,
+        album: String?,
+        cover: ByteArray?,
+    ): AlbumWriteResult = AlbumWriteResult.Unsupported
 }
