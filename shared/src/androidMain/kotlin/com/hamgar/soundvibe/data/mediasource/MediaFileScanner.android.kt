@@ -29,7 +29,14 @@ actual class MediaFileScanner(private val context: Context) {
             add(MediaStore.Audio.Media.TRACK)
             add(MediaStore.Audio.Media.SIZE)
             add(MediaStore.Audio.Media.DISPLAY_NAME)
+            // The index's own answer about what is inside the file. It is the only thing
+            // that tells an audio-only .mp4 from a video one, and the only thing left when
+            // DISPLAY_NAME arrives without an extension at all.
+            add(MediaStore.Audio.Media.MIME_TYPE)
             add(MediaStore.Audio.Media.DATE_ADDED)
+            // Changes whenever the file's bytes do, which is what tells the cover cache that
+            // the picture inside a track it already loaded is not the picture any more.
+            add(MediaStore.Audio.Media.DATE_MODIFIED)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 add(MediaStore.Audio.Media.BITRATE)
                 // Where the file sits, as "WhatsApp/Media/WhatsApp Voice Notes/" — see
@@ -58,7 +65,9 @@ actual class MediaFileScanner(private val context: Context) {
             val trackCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
             val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
             val displayNameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+            val mimeTypeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
             val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+            val dateModifiedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
             // -1 below API 29, where it was never asked for.
             val bitrateCol = cursor.getColumnIndex(MediaStore.Audio.Media.BITRATE)
             // Exactly one of these two was projected, so the other is -1. Both answer the same
@@ -89,7 +98,10 @@ actual class MediaFileScanner(private val context: Context) {
                     artist = cursor.getString(artistCol) ?: "Unknown artist",
                     album = cursor.getString(albumCol) ?: "Unknown album",
                     durationMs = durationMs,
-                    format = AudioFormat.fromExtension(displayName.substringAfterLast('.', "")),
+                    format = AudioFormat.from(
+                        extension = displayName.substringAfterLast('.', ""),
+                        mimeType = cursor.getString(mimeTypeCol),
+                    ),
                     sizeBytes = sizeBytes,
                     // MediaStore reports bits per second; the UI reads kbps. It is also
                     // routinely 0 or absent for a file the media scanner only half-indexed,
@@ -106,6 +118,8 @@ actual class MediaFileScanner(private val context: Context) {
                     // Android timestamp. Without this conversion every song looks like it
                     // arrived in 1970.
                     dateAddedEpochMs = cursor.getLong(dateAddedCol) * 1000L,
+                    // Seconds here too, like DATE_ADDED above.
+                    modifiedAtMs = cursor.getLong(dateModifiedCol) * 1000L,
                     isVoiceNote = VoiceNoteDetector.isVoiceNote(
                         fileName = displayName,
                         // DATA is the file's full path, so the file name has to come off it

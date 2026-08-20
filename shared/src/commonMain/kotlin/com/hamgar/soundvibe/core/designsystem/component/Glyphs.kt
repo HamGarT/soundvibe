@@ -993,3 +993,186 @@ fun RefreshGlyph(
         drawPath(path = path, color = color)
     }
 }
+
+/**
+ * An eye, struck through when [hidden] — the reveal control on a password field.
+ *
+ * One glyph for both states rather than two, because the shape has to read as the same
+ * object gaining and losing a stroke: two icons that merely look alike would flicker into
+ * each other on every tap. The slash is drawn last so it crosses the pupil.
+ *
+ * @param hidden whether the password is currently masked, which is what the slash means: the
+ *   glyph shows the *state*, not the action the tap would take.
+ */
+@Composable
+fun EyeGlyph(
+    hidden: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    color: Color = SoundvibeColors.TextSecondary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.09f
+        // The almond: two arcs mirrored about the midline, meeting at the corners.
+        val outline = Path().apply {
+            moveTo(w * 0.08f, w * 0.5f)
+            quadraticTo(w * 0.5f, w * 0.16f, w * 0.92f, w * 0.5f)
+            quadraticTo(w * 0.5f, w * 0.84f, w * 0.08f, w * 0.5f)
+            close()
+        }
+        drawPath(outline, color, style = Stroke(width = stroke, join = StrokeJoin.Round))
+        drawCircle(color, radius = w * 0.14f, center = Offset(w * 0.5f, w * 0.5f))
+
+        if (hidden) {
+            drawLine(
+                color = color,
+                start = Offset(w * 0.2f, w * 0.2f),
+                end = Offset(w * 0.8f, w * 0.8f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+/**
+ * A framed picture — the "replace this track's cover" action.
+ *
+ * Reads as artwork rather than as a photograph: a square frame with a horizon and a sun in
+ * it, which at 21dp is the most a picture can say. A camera would have meant taking one.
+ */
+@Composable
+fun ImageGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 21.dp,
+    color: Color = SoundvibeColors.TextSecondary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.085f
+        val inset = w * 0.14f
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(inset, inset),
+            size = Size(w - inset * 2, w - inset * 2),
+            cornerRadius = CornerRadius(w * 0.12f, w * 0.12f),
+            style = Stroke(width = stroke),
+        )
+        // The sun, high on the left, kept clear of the frame's corner radius.
+        drawCircle(color, radius = w * 0.07f, center = Offset(w * 0.36f, w * 0.36f))
+        // The horizon: a ridge rising from the left edge of the frame to its right one, so it
+        // reads as a landscape inside the frame rather than as a stray stroke across it.
+        val ridge = Path().apply {
+            moveTo(inset, w * 0.68f)
+            lineTo(w * 0.42f, w * 0.44f)
+            lineTo(w - inset, w * 0.68f)
+        }
+        drawPath(ridge, color, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/**
+ * Rows with their leading squares — the shelf's list layout.
+ *
+ * Drawn as three thumbnails with a line of text beside each rather than as three bare rules,
+ * because the thing it switches to is a list *of covers*: bare rules would read as a
+ * hamburger menu, which is a different promise entirely.
+ */
+@Composable
+fun ListViewGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 21.dp,
+    color: Color = SoundvibeColors.TextSecondary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val block = w * 0.2f
+        val gap = (w - block * 3) / 2f
+        repeat(3) { row ->
+            val top = row * (block + gap)
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(0f, top),
+                size = Size(block, block),
+                cornerRadius = CornerRadius(w * 0.03f, w * 0.03f),
+            )
+            // The text beside it, as one rule on the row's optical centre. Two would be truer
+            // to the row it stands for and unreadable at this size.
+            drawLine(
+                color = color,
+                start = Offset(block + w * 0.14f, top + block / 2f),
+                end = Offset(w, top + block / 2f),
+                strokeWidth = block * 0.42f,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+/** Four tiles — the shelf's grid layout, and the counterpart to [ListViewGlyph]. */
+@Composable
+fun GridViewGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 21.dp,
+    color: Color = SoundvibeColors.TextSecondary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val gap = w * 0.16f
+        val cell = (w - gap) / 2f
+        for (row in 0..1) {
+            for (column in 0..1) {
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(column * (cell + gap), row * (cell + gap)),
+                    size = Size(cell, cell),
+                    cornerRadius = CornerRadius(w * 0.06f, w * 0.06f),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Two sliders — the shelf's display options.
+ *
+ * A pair of tracks with a knob on each, offset from one another so the shape reads as
+ * "settings for what is on screen" rather than as a menu. Deliberately not a cogwheel: a cog
+ * in a screen's own header promises app settings, and this opens a sheet about this shelf.
+ */
+@Composable
+fun TuneGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 21.dp,
+    color: Color = SoundvibeColors.TextSecondary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.085f
+        val knob = w * 0.13f
+        // Two tracks at the thirds, each with its knob on the opposite side, so neither the
+        // lines nor the knobs line up into a single vertical.
+        listOf(w * 0.33f to w * 0.63f, w * 0.67f to w * 0.37f).forEach { (y, knobX) ->
+            // The track is drawn in two pieces with the knob in the gap, rather than as one
+            // line with a disc over it: a filled dot on a line of its own colour is a blob,
+            // and punching the gap with the page colour would assume what is behind this.
+            val clearance = knob + stroke
+            drawLine(
+                color = color,
+                start = Offset(0f, y),
+                end = Offset(knobX - clearance, y),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = color,
+                start = Offset(knobX + clearance, y),
+                end = Offset(w, y),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            drawCircle(color, radius = knob, center = Offset(knobX, y), style = Stroke(stroke))
+        }
+    }
+}

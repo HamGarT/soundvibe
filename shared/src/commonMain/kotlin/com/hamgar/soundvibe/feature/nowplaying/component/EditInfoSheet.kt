@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hamgar.soundvibe.core.designsystem.component.ScrimBackdrop
+import com.hamgar.soundvibe.core.designsystem.component.ImageGlyph
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.feature.queue.SheetTransitionMillis
@@ -73,6 +75,9 @@ fun EditInfoSheet(
     onDismiss: () -> Unit,
     onSave: (title: String, artist: String, album: String) -> Unit,
     modifier: Modifier = Modifier,
+    /** True once a picture has been chosen and is waiting for Save. */
+    hasPickedCover: Boolean = false,
+    onPickCover: () -> Unit = {},
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -81,12 +86,7 @@ fun EditInfoSheet(
             exit = fadeOut(tween(SheetTransitionMillis)),
             modifier = Modifier.matchParentSize(),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .clickable(onClick = onDismiss),
-            )
+            ScrimBackdrop(onDismiss = onDismiss, alpha = 0.55f)
         }
 
         AnimatedVisibility(
@@ -161,6 +161,40 @@ fun EditInfoSheet(
                     onImeAction = { if (canSave) onSave(title, artist, album) },
                     modifier = Modifier.padding(top = 14.dp),
                 )
+
+                // Under the three fields, above the error: the cover is part of the same
+                // edit and is written by the same Save. Doing it from the overflow menu
+                // instead meant a second rewrite of the file and a second permission prompt
+                // for one track — and the picture belongs with the tags it goes in beside.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(SoundvibeColors.Overlay.copy(alpha = 0.05f))
+                        .clickable(enabled = !isSaving, onClick = onPickCover)
+                        .padding(horizontal = 13.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ImageGlyph(
+                        size = 19.dp,
+                        color = if (hasPickedCover) {
+                            SoundvibeColors.Accent
+                        } else {
+                            SoundvibeColors.TextSecondary
+                        },
+                    )
+                    Text(
+                        text = if (hasPickedCover) "New cover chosen" else "Change cover",
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                        color = if (hasPickedCover) {
+                            SoundvibeColors.Accent
+                        } else {
+                            SoundvibeColors.TextPrimary
+                        },
+                        modifier = Modifier.padding(start = 12.dp),
+                    )
+                }
 
                 if (errorMessage != null) {
                     Text(

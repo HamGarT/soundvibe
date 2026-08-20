@@ -1,5 +1,6 @@
 package com.hamgar.soundvibe.domain.repository
 
+import com.hamgar.soundvibe.domain.model.AlbumWriteResult
 import com.hamgar.soundvibe.domain.model.MetadataWriteResult
 import com.hamgar.soundvibe.domain.model.Song
 import kotlinx.coroutines.flow.StateFlow
@@ -42,5 +43,19 @@ interface MusicLibraryRepository {
         title: String,
         artist: String,
         album: String,
+        cover: ByteArray? = null,
     ): MetadataWriteResult
+
+    /**
+     * Writes an album name and/or a cover into every track of an album at once.
+     *
+     * Separate from [updateMetadata] because the platform can ask for permission over a whole
+     * set of files in one prompt, and because a batch can half-succeed — see [AlbumWriteResult].
+     * Whatever was written is already in the library flow by the time this returns.
+     */
+    suspend fun updateAlbumMetadata(
+        songs: List<Song>,
+        album: String?,
+        cover: ByteArray?,
+    ): AlbumWriteResult
 }

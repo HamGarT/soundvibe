@@ -21,9 +21,10 @@ import okio.source
 actual fun ImageLoader.Builder.withPlatformArtwork(): ImageLoader.Builder = components {
     add(SongArtworkFetcher.Factory())
     // Without a Keyer for the same type there is no memory cache key, so every row that
-    // scrolled off would re-open the file on the way back. The song URI identifies the
-    // artwork exactly: the picture only changes when the file does.
-    add(Keyer<SongArtwork> { data, _ -> data.songUri })
+    // scrolled off would re-open the file on the way back. The URI identifies the file and
+    // the version identifies the state it is in: the pair changes when the cover is
+    // replaced, which the URI alone never does.
+    add(Keyer<SongArtwork> { data, _ -> "${data.songUri}@${data.version}" })
 }
 
 /**

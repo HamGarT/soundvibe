@@ -15,6 +15,14 @@ package com.hamgar.soundvibe.domain.model
 data class SongArtwork(
     val songUri: String,
     val albumArtUri: String? = null,
+    /**
+     * The file's modification time, which turns the cache key into "this file as it is now".
+     *
+     * The URI alone identifies the *file*, and that is what the loader would otherwise cache
+     * on — so replacing the cover inside it would leave every screen showing the old picture
+     * until something happened to evict it.
+     */
+    val version: Long = 0L,
 )
 
 /**
@@ -24,4 +32,5 @@ data class SongArtwork(
  * nothing else, because the media session hands it straight to the platform player for the
  * notification and lock screen, where it has to be a plain image URI.
  */
-val Song.artwork: SongArtwork get() = SongArtwork(songUri = uri, albumArtUri = albumArtUri)
+val Song.artwork: SongArtwork
+    get() = SongArtwork(songUri = uri, albumArtUri = albumArtUri, version = modifiedAtMs)

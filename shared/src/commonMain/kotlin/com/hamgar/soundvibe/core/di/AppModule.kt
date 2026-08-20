@@ -55,6 +55,7 @@ import com.hamgar.soundvibe.domain.usecase.library.DeleteSongsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ObserveAlbumsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ObserveSongsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ScanLibraryUseCase
+import com.hamgar.soundvibe.domain.usecase.library.UpdateAlbumMetadataUseCase
 import com.hamgar.soundvibe.domain.usecase.library.UpdateSongMetadataUseCase
 import com.hamgar.soundvibe.domain.usecase.lyrics.GetLyricsUseCase
 import com.hamgar.soundvibe.domain.usecase.lyrics.ObserveLyricsUseCase
@@ -173,7 +174,8 @@ val appModule = module {
     factory { ScanLibraryUseCase(get()) }
     factory { DeleteSongUseCase(get()) }
     factory { DeleteSongsUseCase(get()) }
-    factory { UpdateSongMetadataUseCase(get(), get()) }
+    factory { UpdateSongMetadataUseCase(get(), get(), get()) }
+    factory { UpdateAlbumMetadataUseCase(get(), get(), get()) }
 
     factory { PlaySongUseCase(get()) }
     factory { PlayQueueUseCase(get()) }

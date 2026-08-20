@@ -22,6 +22,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,12 +37,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hamgar.soundvibe.core.common.formatDuration
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkImage
 import com.hamgar.soundvibe.core.designsystem.component.ChevronLeft
+import com.hamgar.soundvibe.core.designsystem.component.DialogTextField
+import com.hamgar.soundvibe.core.designsystem.component.EditGlyph
+import com.hamgar.soundvibe.core.designsystem.component.ImageGlyph
+import com.hamgar.soundvibe.core.designsystem.component.SoundvibeDialog
 import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.PlayPauseGlyph
 import com.hamgar.soundvibe.core.designsystem.component.ShuffleGlyph
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.designsystem.theme.readableOn
 import com.hamgar.soundvibe.domain.model.Song
+import com.hamgar.soundvibe.feature.nowplaying.component.DangerRed
 import com.hamgar.soundvibe.domain.model.SongArtwork
 import com.hamgar.soundvibe.domain.model.artwork
 import org.koin.compose.viewmodel.koinViewModel
@@ -103,6 +111,25 @@ fun AlbumDetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ChevronLeft(modifier = Modifier.clickable(onClick = onBack))
+
+                    Box(modifier = Modifier.weight(1f))
+
+                    // Opposite the back arrow rather than beside the play buttons: it acts on
+                    // the record itself, not on listening to it, and the row that plays the
+                    // album should stay two buttons wide.
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(SoundvibeColors.Overlay.copy(alpha = 0.07f))
+                            .clickable(
+                                enabled = !uiState.isEmpty,
+                                onClick = viewModel::onEditTagsClick,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EditGlyph(size = 18.dp)
+                    }
                 }
             }
 
@@ -135,7 +162,161 @@ fun AlbumDetailScreen(
                 )
             }
         }
+
+        EditAlbumWarningDialog(
+            visible = uiState.isEditWarningVisible,
+            trackCount = uiState.tracks.size,
+            onConfirm = viewModel::onEditWarningConfirm,
+            onDismiss = viewModel::onEditDismiss,
+        )
+
+        EditAlbumDialog(
+            visible = uiState.isEditorVisible,
+            currentTitle = uiState.title,
+            trackCount = uiState.tracks.size,
+            hasPickedCover = uiState.hasPickedCover,
+            isSaving = uiState.isSavingAlbum,
+            errorMessage = uiState.albumError,
+            onPickCover = viewModel::onPickCover,
+            onSave = viewModel::onSaveAlbum,
+            onDismiss = viewModel::onEditDismiss,
+        )
     }
+}
+
+/**
+ * What editing an album actually does, said before the form rather than after it.
+ *
+ * An album is not stored anywhere — it is a grouping the library derives from the tags of the
+ * files under it. So there is nothing to rename: the name and the picture are written into
+ * every track, one file at a time. Someone who expects to be editing a record would find that
+ * out from the twelve rewritten files, which is far too late to be told.
+ *
+ * The count is in the text because it is the part that makes the sentence concrete — "all its
+ * tracks" is an abstraction, "12 tracks" is a number of files about to be rewritten.
+ */
+@Composable
+private fun EditAlbumWarningDialog(
+    visible: Boolean,
+    trackCount: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    SoundvibeDialog(
+        visible = visible,
+        title = "Editing this album",
+        confirmLabel = "Continue",
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        content = {
+            Text(
+                text = if (trackCount == 1) {
+                    "An album is made from the tags of its tracks, so its name and cover " +
+                        "live inside them. Changing either here writes it into this album's " +
+                        "1 track."
+                } else {
+                    "An album is made from the tags of its tracks, so its name and cover " +
+                        "live inside them. Changing either here writes it into all " +
+                        "$trackCount tracks of this album."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = SoundvibeColors.TextSecondary,
+            )
+        },
+    )
+}
+
+/**
+ * The album's name and cover.
+ *
+ * A dialog rather than a sheet: it is two controls, and the app's other naming surfaces are
+ * dialogs too. The cover is a row that opens the system picker instead of a preview of the
+ * chosen image — what was picked is confirmed by the covers on the screen behind changing,
+ * and a thumbnail here would need the bytes decoded twice for a glance.
+ *
+ * The draft name is reseeded every time the dialog opens, so a cancelled edit never comes
+ * back on the next one.
+ */
+@Composable
+private fun EditAlbumDialog(
+    visible: Boolean,
+    currentTitle: String,
+    trackCount: Int,
+    hasPickedCover: Boolean,
+    isSaving: Boolean,
+    errorMessage: String?,
+    onPickCover: () -> Unit,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var draft by remember { mutableStateOf(currentTitle) }
+    LaunchedEffect(visible, currentTitle) { if (visible) draft = currentTitle }
+
+    // Saving with nothing changed would rewrite every file in the album to store what it
+    // already says, so the button waits for an actual change.
+    val changed = draft.trim() != currentTitle || hasPickedCover
+    val canSave = !isSaving && draft.isNotBlank() && changed
+
+    SoundvibeDialog(
+        visible = visible,
+        title = "Edit album",
+        confirmLabel = if (isSaving) "Saving…" else "Save",
+        confirmEnabled = canSave,
+        onConfirm = { onSave(draft) },
+        onDismiss = onDismiss,
+        content = {
+            Column {
+                DialogTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = "Album name",
+                    onSubmit = { if (canSave) onSave(draft) },
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 14.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .clickable(enabled = !isSaving, onClick = onPickCover)
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ImageGlyph(size = 19.dp)
+                    Text(
+                        text = if (hasPickedCover) "New cover chosen" else "Change cover",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (hasPickedCover) {
+                            SoundvibeColors.Accent
+                        } else {
+                            SoundvibeColors.TextPrimary
+                        },
+                        modifier = Modifier.padding(start = 12.dp),
+                    )
+                }
+
+                Text(
+                    text = if (trackCount == 1) {
+                        "Saved into this album's 1 track."
+                    } else {
+                        "Saved into all $trackCount tracks."
+                    },
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    color = SoundvibeColors.TextMuted,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        color = DangerRed,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+            }
+        },
+    )
 }
 
 @Composable

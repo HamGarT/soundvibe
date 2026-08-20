@@ -9,6 +9,7 @@ import com.hamgar.soundvibe.data.mediasource.MediaFileDeleter
 import com.hamgar.soundvibe.data.mediasource.MediaFileScanner
 import com.hamgar.soundvibe.data.mediasource.MediaMetadataWriter
 import com.hamgar.soundvibe.data.player.AudioPlayer
+import com.hamgar.soundvibe.core.artwork.CoverImagePicker
 import com.hamgar.soundvibe.core.background.BackgroundImagePicker
 import com.hamgar.soundvibe.core.permissions.PermissionController
 import org.koin.core.module.Module
@@ -23,6 +24,7 @@ actual val platformModule: Module = module {
     single { PermissionController() }
     single { DatabaseDriverFactory() }
     single { BackgroundImagePicker() }
+    single { CoverImagePicker() }
     // In-memory only for now, so a session does not survive relaunch here — see
     // SessionStore.ios for why that is deliberate rather than unfinished.
     single<SessionStorage> { SessionStore() }

@@ -44,4 +44,13 @@ data class Song(
      * shape: the file *is* on the device, and the library is choosing not to show it.
      */
     val isVoiceNote: Boolean = false,
+    /**
+     * When the file's bytes last changed, epoch millis. `0` means unknown.
+     *
+     * Carried for one job: it is what makes the cover cache notice an edit. Artwork is keyed
+     * on the song's URI, which is exactly what does *not* change when the picture inside the
+     * file is replaced, so without a version alongside it the image loader goes on serving
+     * the previous cover from its cache. See [SongArtwork].
+     */
+    val modifiedAtMs: Long = 0L,
 )

@@ -3,6 +3,7 @@ package com.hamgar.soundvibe.data.repository
 import com.hamgar.soundvibe.data.mediasource.MediaFileDeleter
 import com.hamgar.soundvibe.data.mediasource.MediaFileScanner
 import com.hamgar.soundvibe.data.mediasource.MediaMetadataWriter
+import com.hamgar.soundvibe.domain.model.AlbumWriteResult
 import com.hamgar.soundvibe.domain.model.MetadataWriteResult
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.repository.MusicLibraryRepository
@@ -70,8 +71,9 @@ class MusicLibraryRepositoryImpl(
         title: String,
         artist: String,
         album: String,
+        cover: ByteArray?,
     ): MetadataWriteResult {
-        val result = metadataWriter.write(song, title, artist, album)
+        val result = metadataWriter.write(song, title, artist, album, cover)
         if (result !is MetadataWriteResult.Success) return result
 
         // Patched in place for the same reason a delete is: the platform has already accepted
@@ -80,6 +82,29 @@ class MusicLibraryRepositoryImpl(
         // updates in the player, the library and the queue together.
         _songs.update { current ->
             current.map { if (it.id == song.id) result.song else it }
+        }
+        return result
+    }
+
+    override suspend fun updateAlbumMetadata(
+        songs: List<Song>,
+        album: String?,
+        cover: ByteArray?,
+    ): AlbumWriteResult {
+        val result = metadataWriter.writeAlbumInfo(songs, album, cover)
+
+        // Patched from whatever came back written, never from what was asked for: a partial
+        // result means some of these files are still carrying their old tags, and showing the
+        // new album name on a track that kept the old one would be a lie the next rescan
+        // would quietly correct.
+        val written = when (result) {
+            is AlbumWriteResult.Success -> result.songs
+            is AlbumWriteResult.Partial -> result.songs
+            else -> emptyList()
+        }
+        if (written.isNotEmpty()) {
+            val byId = written.associateBy { it.id }
+            _songs.update { current -> current.map { byId[it.id] ?: it } }
         }
         return result
     }

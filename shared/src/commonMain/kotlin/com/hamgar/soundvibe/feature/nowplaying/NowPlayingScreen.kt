@@ -164,6 +164,8 @@ fun NowPlayingScreen(
             errorMessage = uiState.metadataError,
             onDismiss = viewModel::onEditInfoDismiss,
             onSave = viewModel::onSaveMetadata,
+            hasPickedCover = uiState.hasPickedCover,
+            onPickCover = viewModel::onPickCoverClick,
         )
 
         PlaylistPickerSheet(

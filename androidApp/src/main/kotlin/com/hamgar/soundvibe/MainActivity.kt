@@ -15,6 +15,7 @@ import com.hamgar.soundvibe.core.navigation.PendingDeepLink
 import com.hamgar.soundvibe.core.navigation.Route
 import com.hamgar.soundvibe.core.permissions.PermissionController
 import com.hamgar.soundvibe.data.mediasource.MediaFileDeleter
+import com.hamgar.soundvibe.core.artwork.CoverImagePicker
 import com.hamgar.soundvibe.data.mediasource.MediaMetadataWriter
 import com.hamgar.soundvibe.notification.PushNotifications
 import com.hamgar.soundvibe.service.PlaybackService
@@ -26,6 +27,7 @@ class MainActivity : ComponentActivity() {
     private val mediaFileDeleter: MediaFileDeleter by inject()
     private val mediaMetadataWriter: MediaMetadataWriter by inject()
     private val backgroundImagePicker: BackgroundImagePicker by inject()
+    private val coverImagePicker: CoverImagePicker by inject()
     private val pendingDeepLink: PendingDeepLink by inject()
 
     /**
@@ -57,6 +59,7 @@ class MainActivity : ComponentActivity() {
         mediaFileDeleter.attach(this)
         mediaMetadataWriter.attach(this)
         backgroundImagePicker.attach(this)
+        coverImagePicker.attach(this)
 
         requestNotificationPermissionIfNeeded()
         startPlaybackService()

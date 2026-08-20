@@ -203,6 +203,7 @@ class NowPlayingViewModel(
             playlists = sheet.playlists,
             isSavingMetadata = sheet.edit.saving,
             metadataError = sheet.edit.error,
+            hasPickedCover = sheet.edit.cover != null,
             sleepTimer = settings.sleepTimer,
             spinRecord = settings.spinRecord,
             showUtilityRow = settings.showUtilityRow,
@@ -240,6 +241,13 @@ class NowPlayingViewModel(
         val visible: Boolean = false,
         val saving: Boolean = false,
         val error: String? = null,
+        /**
+         * The picture chosen for this track, waiting for Save.
+         *
+         * Held here rather than in the sheet because the sheet is a dumb form: it collects
+         * three strings and reports a tap, and bytes picked from the gallery are neither.
+         */
+        val cover: ByteArray? = null,
     )
 
     /**
@@ -493,6 +501,20 @@ class NowPlayingViewModel(
     }
 
     /**
+     * Opens the photo picker and keeps what comes back until Save.
+     *
+     * A cancelled pick leaves any previous choice alone: it is an abandoned trip to the
+     * gallery, not an instruction to drop a picture already chosen.
+     */
+    fun onPickCoverClick() {
+        if (editState.value.saving) return
+        viewModelScope.launch {
+            val picked = runCatching { updateSongMetadata.pickCover() }.getOrNull()
+            if (picked != null) editState.update { it.copy(cover = picked, error = null) }
+        }
+    }
+
+    /**
      * Writes the edited tags, closing the editor only on success.
      *
      * A failure keeps the sheet open with the typed values intact — on Android this is what a
@@ -506,7 +528,8 @@ class NowPlayingViewModel(
         viewModelScope.launch {
             editState.update { it.copy(saving = true, error = null) }
 
-            val result = runCatching { updateSongMetadata(song, title, artist, album) }
+            val cover = editState.value.cover
+            val result = runCatching { updateSongMetadata(song, title, artist, album, cover) }
                 .getOrElse { MetadataWriteResult.Failed(it.message ?: "Unexpected error.") }
 
             editState.value = when (result) {
@@ -514,13 +537,20 @@ class NowPlayingViewModel(
                 // A decline is the user's own answer, not a failure — reopening the form with
                 // a red error under it would be telling them off for their own choice.
                 MetadataWriteResult.Declined -> EditInfoState()
+                // The failure cases keep the picked cover as well as the sheet: it is part of
+                // the edit the user is being handed back.
                 MetadataWriteResult.Unsupported -> EditInfoState(
                     visible = true,
+                    cover = cover,
                     error = "Editing tags isn't supported on this platform yet.",
                 )
                 // Carries the platform's own reason. "Could not save" alone left nothing to
                 // act on — the cause is almost always a specific field the OS refused.
-                is MetadataWriteResult.Failed -> EditInfoState(visible = true, error = result.reason)
+                is MetadataWriteResult.Failed -> EditInfoState(
+                    visible = true,
+                    cover = cover,
+                    error = result.reason,
+                )
             }
         }
     }

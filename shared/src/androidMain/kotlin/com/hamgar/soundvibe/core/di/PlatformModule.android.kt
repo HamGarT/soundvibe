@@ -1,5 +1,6 @@
 package com.hamgar.soundvibe.core.di
 
+import com.hamgar.soundvibe.core.artwork.CoverImagePicker
 import com.hamgar.soundvibe.core.background.BackgroundImagePicker
 import com.hamgar.soundvibe.core.permissions.PermissionController
 import com.hamgar.soundvibe.data.auth.SessionStorage
@@ -34,4 +35,8 @@ actual val platformModule: Module = module {
     single { MediaFileDeleter(get()) }
     single { MediaMetadataWriter(get()) }
     single { BackgroundImagePicker(get()) }
+    // A singleton for the same reason as the pickers around it: MainActivity re-attaches
+    // it on every create, and a new instance per injection would leave most of them holding
+    // a launcher belonging to a dead Activity.
+    single { CoverImagePicker(get()) }
 }

@@ -17,6 +17,8 @@ data class NowPlayingUiState(
     val isQueueSheetVisible: Boolean = false,
     val isMoreSheetVisible: Boolean = false,
     val isEditInfoSheetVisible: Boolean = false,
+    /** True once the tag editor holds a picture waiting to be saved with the fields. */
+    val hasPickedCover: Boolean = false,
     val isPlaylistPickerVisible: Boolean = false,
     /** The equaliser panel, opened from the mark in the utility row. */
     val isEqualizerVisible: Boolean = false,
