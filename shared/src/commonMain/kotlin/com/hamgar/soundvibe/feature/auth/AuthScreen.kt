@@ -1,6 +1,7 @@
 package com.hamgar.soundvibe.feature.auth
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,14 +21,24 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.hamgar.soundvibe.core.designsystem.component.EyeGlyph
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -113,6 +124,11 @@ fun AuthScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        // Kept here rather than in AuthUiState: revealing the password is about this screen
+        // being on the phone right now, not about the sign-in the view model is conducting,
+        // and it should not survive the field being emptied by a failed attempt.
+        var passwordVisible by remember { mutableStateOf(false) }
+
         OutlinedTextField(
             value = state.password,
             onValueChange = viewModel::onPasswordChange,
@@ -120,7 +136,27 @@ fun AuthScreen(
             supportingText = state.fieldErrors["password"]?.let { { Text(it) } },
             isError = state.fieldErrors.containsKey("password"),
             singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (passwordVisible) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
+            trailingIcon = {
+                Box(
+                    modifier = Modifier
+                        .padding(end = 4.dp)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable { passwordVisible = !passwordVisible }
+                        .semantics {
+                            contentDescription =
+                                if (passwordVisible) "Hide password" else "Show password"
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EyeGlyph(hidden = !passwordVisible, size = 20.dp)
+                }
+            },
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password,
                 imeAction = ImeAction.Done,
