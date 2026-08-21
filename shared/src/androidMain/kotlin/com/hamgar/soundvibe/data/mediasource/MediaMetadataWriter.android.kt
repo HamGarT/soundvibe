@@ -14,14 +14,35 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jaudiotagger.audio.AudioFile
 import org.jaudiotagger.audio.AudioFileIO
+import org.jaudiotagger.audio.exceptions.CannotWriteException
+import org.jaudiotagger.audio.mp3.MP3AudioHeader
+import org.jaudiotagger.audio.mp3.MP3File
+import org.jaudiotagger.audio.mp4.InplaceMP4Editor
 import org.jaudiotagger.audio.mp4.Mp4AudioHeader
 import org.jaudiotagger.audio.mp4.Mp4TagReader
 import org.jaudiotagger.tag.FieldKey
+import org.jaudiotagger.tag.Tag
+import org.jaudiotagger.tag.TagNotFoundException
 import org.jaudiotagger.tag.TagOptionSingleton
+import org.jaudiotagger.tag.id3.AbstractID3v2Tag
+import org.jaudiotagger.tag.id3.ID3v22Tag
+import org.jaudiotagger.tag.id3.ID3v23Tag
+import org.jaudiotagger.tag.id3.ID3v24Tag
 import org.jaudiotagger.tag.images.ArtworkFactory
+import org.jaudiotagger.tag.mp4.Mp4TagCreator
 import org.jaudiotagger.tag.reference.PictureTypes
+import org.jcodec.containers.mp4.MP4Util
+import org.jcodec.containers.mp4.boxes.Header
+import org.jcodec.containers.mp4.boxes.IListBox
+import org.jcodec.containers.mp4.boxes.MovieBox
+import org.jcodec.containers.mp4.boxes.NodeBox
+import org.jcodec.containers.mp4.boxes.UdtaBox
+import org.jcodec.containers.mp4.boxes.UdtaMetaBox
 import java.io.File
+import java.io.FileInputStream
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.util.logging.Level
 import java.util.logging.Logger
 
@@ -214,17 +235,10 @@ actual class MediaMetadataWriter(private val context: Context) {
                 }
                 working = prepareForTagging(scratch, content, context.cacheDir)
 
-                // Saving an MP4 tag rewrites the container, and that rewrite keeps only the
-                // audio: measured on a two-track file, the video samples were dropped and
-                // the file lost more than half its size while the audio came out intact.
-                // A tag edit must not quietly delete part of the file, so a file with a
-                // video track is refused instead.
-                if (content.format == AudioFormat.M4A && hasVideoTrack(working)) {
-                    return@withContext MetadataWriteResult.Failed(
-                        "This file carries a video track — often an embedded cover — and " +
-                            "saving tags would drop it, so Soundvibe left the file alone.",
-                    )
-                }
+                // What the file holds now, to be compared with what it holds once the
+                // tags are in — see the check after the write. Read here because afterwards
+                // there is nothing left to compare against.
+                val tracksBefore = trackSummary(working, content.format)
 
                 // Asked here, and not before the copy: reading the file needs no consent,
                 // so everything that can refuse the edit has already run, and the system
@@ -246,12 +260,11 @@ actual class MediaMetadataWriter(private val context: Context) {
                 }
 
                 val audioFile = readForTagging(working, content.format)
-                // getTagOrCreateAndSetDefault, not getTag: a file with no tag block at all
-                // returns null and every setField below would then fail on it.
-                val tag = audioFile.tagOrCreateAndSetDefault
+                val tag = tagForWriting(audioFile)
                 title?.let { tag.setField(FieldKey.TITLE, it) }
                 artist?.let { tag.setField(FieldKey.ARTIST, it) }
                 album?.let { tag.setField(FieldKey.ALBUM, it) }
+
                 if (cover != null) {
                     // Replaced, not added: a file that already carries three pictures and
                     // gains a fourth shows whichever one the reader picks first, which from
@@ -271,7 +284,28 @@ actual class MediaMetadataWriter(private val context: Context) {
                         },
                     )
                 }
-                AudioFileIO.write(audioFile)
+
+                // MP4 is written by hand — see writeMp4Tag — because the library's own
+                // writer rebuilds the movie and keeps only the audio. Every other format
+                // goes through the writer that belongs to it.
+                if (content.format == AudioFormat.M4A) {
+                    writeMp4Tag(working, tag)
+                } else {
+                    AudioFileIO.write(audioFile)
+                }
+
+                // Nothing above may quietly drop a track. The MP4 write is the one that
+                // could — it rewrites the file's header — so what came out is compared with
+                // what went in, and a file that lost a track is never written back over the
+                // user's own.
+                val tracksAfter = trackSummary(working, content.format)
+                if (tracksAfter != tracksBefore) {
+                    logDebug(LOG, "not writing back ${song.uri}: $tracksBefore became $tracksAfter")
+                    return@withContext MetadataWriteResult.Failed(
+                        "Saving the tags would have changed the tracks in this file, so " +
+                            "Soundvibe left it alone.",
+                    )
+                }
 
                 // "rwt" truncates first. Without it a re-tagged file that came out shorter
                 // than the original would leave the tail of the old one behind, which for
@@ -458,40 +492,125 @@ private fun prepareForTagging(scratch: File, content: AudioContent, cacheDir: Fi
 }
 
 /**
- * Whether the MP4 holds a track of video, which for a file offered as music is usually the
- * cover art carried as a one-frame picture rather than an actual video.
+ * Writes an MP4 tag without letting anything rebuild the movie.
  *
- * Read here rather than through the library because the answer decides whether a file is
- * written at all: JAudiotagger's own check is the one that refuses the file outright, and
- * its writer, once past that check, silently drops the track. Neither is a basis for a
- * decision about the user's file.
+ * The library's own `Mp4TagWriter` hands the file to jcodec's `ReplaceMP4Editor`, which
+ * writes the movie out again from the tracks it understands, and what it does not
+ * understand does not come back. Measured on a file from this library — 2,387,966 bytes, an
+ * `avc1` track of 2,958 frames beside the audio — the save returned 2,114,186 bytes with
+ * the picture track gone. A tag edit deleting part of somebody's file is not something a
+ * message on screen makes acceptable, and refusing every such file only moved the problem:
+ * a good half of what a phone downloads as music carries a video track.
  *
- * A `vide` handler in `moov/trak/mdia/hdlr` is the marker. Anything unreadable answers
- * false: the write that follows either works or fails on its own terms, which is a better
- * outcome than refusing a file over a box this walk could not follow.
+ * None of that rewrite is needed. The tag lives in `moov/udta/meta/ilst`, no media data is
+ * addressed by it, and the header can be patched where it lies: [InplaceMP4Editor] writes
+ * the new `moov` over the old one and pads what is left over with `free`. When the new one
+ * no longer fits — a longer title, a cover where there was none — the old one becomes free
+ * space and the new one goes at the end of the file, which is a place the format allows it
+ * to be. Either way `mdat` never moves, every chunk offset in the file stays true, and
+ * every track is still there afterwards. It is also a write of a few kilobytes rather than
+ * a copy of the whole track.
+ *
+ * The second path costs the hole the old header leaves behind, once: the next edit fits in
+ * the space that is already there.
  */
-private fun hasVideoTrack(file: File): Boolean = try {
-    RandomAccessFile(file, "r").use { raf ->
-        var video = false
-        raf.forEachBox(0L, raf.length()) { moov, moovStart, moovEnd ->
-            if (moov == "moov") raf.forEachBox(moovStart, moovEnd) { trak, trakStart, trakEnd ->
-                if (trak == "trak") raf.forEachBox(trakStart, trakEnd) { mdia, mdiaStart, mdiaEnd ->
-                    if (mdia == "mdia") raf.forEachBox(mdiaStart, mdiaEnd) { hdlr, hdlrStart, _ ->
-                        // In a hdlr box the handler type follows four bytes of version and
-                        // flags and four reserved ones.
-                        if (hdlr == "hdlr") {
-                            raf.seek(hdlrStart + 8)
-                            val type = ByteArray(4).also(raf::readFully).decodeToString()
-                            if (type == "vide") video = true
+private fun writeMp4Tag(file: File, tag: Tag) {
+    RandomAccessFile(file, "rw").use { raf ->
+        val channel = raf.channel
+        val moov = MP4Util.parseFullMovieChannel(channel).moov
+            ?: throw CannotWriteException("There is no MP4 movie header in this file to write to.")
+
+        // udta and meta are made when the file has never carried a tag. ilst is replaced
+        // rather than merged into: the tag handed in already holds everything the file had,
+        // read from this same box a moment ago.
+        val udta = NodeBox.findFirst(moov, UdtaBox::class.java, UdtaBox.fourcc())
+            ?: UdtaBox.createUdtaBox().also(moov::add)
+        val meta = NodeBox.findFirst(udta, UdtaMetaBox::class.java, UdtaMetaBox.fourcc())
+            ?: UdtaMetaBox.createUdtaMetaBox().also(udta::add)
+        meta.replace(IListBox.fourcc(), Mp4TagCreator().convert(tag))
+
+        if (!InplaceMP4Editor().modify(channel, moov)) relocateMovieHeader(channel, moov)
+    }
+}
+
+/**
+ * Turns the old movie header into free space and writes the new one at the end of the file.
+ *
+ * Four bytes decide the first half: `moov` becomes `free`, the size in front of it is left
+ * alone, and every reader from there on skips the block as the padding it now claims to be.
+ * Nothing else moves.
+ */
+private fun relocateMovieHeader(channel: FileChannel, moov: MovieBox) {
+    val old = MP4Util.getRootAtoms(channel).firstOrNull { it.header.fourcc == "moov" }
+        ?: throw CannotWriteException("There is no MP4 movie header in this file to write to.")
+    channel.position(old.offset + 4)
+    channel.write(ByteBuffer.wrap(Header.FOURCC_FREE))
+    channel.position(channel.size())
+    MP4Util.writeMovie(channel, moov)
+}
+
+/**
+ * The tracks in an MP4: what each one carries and how many samples it has.
+ *
+ * Read before the save and again after it, and compared. The tag is what a tag edit may
+ * change; the tracks are what it may not, and a check on the file that came out is worth
+ * more than a rule about which files are allowed in — the rule refused music over cover art
+ * while the check catches anything that actually went missing, whatever it was.
+ *
+ * Formats other than MP4 answer with an empty list. Their writers put a tag block in front
+ * of or behind the audio without touching it, and nothing here would know how to read them.
+ *
+ * Internal so the walk can be exercised on files built byte by byte — see `Mp4TracksTest`.
+ */
+internal fun trackSummary(file: File, format: AudioFormat): List<String> {
+    if (format != AudioFormat.M4A) return emptyList()
+    return try {
+        RandomAccessFile(file, "r").use { raf ->
+            val tracks = mutableListOf<String>()
+            raf.forEachBox(0L, raf.length()) { moov, moovStart, moovEnd ->
+                if (moov == "moov") raf.forEachBox(moovStart, moovEnd) { trak, trakStart, trakEnd ->
+                    if (trak == "trak") tracks += raf.summariseTrack(trakStart, trakEnd)
+                }
+            }
+            tracks
+        }
+    } catch (e: Exception) {
+        // Answered the same way before and after, so a file this cannot walk at all is left
+        // to the write: it either worked or it threw. What must not happen is one side of
+        // the comparison failing quietly and the other reading fine.
+        listOf(UNREADABLE_TRACKS)
+    }
+}
+
+private const val UNREADABLE_TRACKS = "unreadable"
+
+/** One `trak`: its handler and the number of samples its table declares. */
+private fun RandomAccessFile.summariseTrack(trakStart: Long, trakEnd: Long): String {
+    var handler = "????"
+    var samples = -1
+    forEachBox(trakStart, trakEnd) { mdia, mdiaStart, mdiaEnd ->
+        if (mdia == "mdia") forEachBox(mdiaStart, mdiaEnd) { box, start, end ->
+            when (box) {
+                // In a hdlr box the handler type follows four bytes of version and flags
+                // and four reserved ones.
+                "hdlr" -> {
+                    seek(start + 8)
+                    handler = ByteArray(4).also(::readFully).decodeToString()
+                }
+                // The count sits in the sample table, two levels further in, behind the
+                // version, the flags and the size the samples share.
+                "minf" -> forEachBox(start, end) { minf, minfStart, minfEnd ->
+                    if (minf == "stbl") forEachBox(minfStart, minfEnd) { stbl, stblStart, _ ->
+                        if (stbl == "stsz") {
+                            seek(stblStart + 8)
+                            samples = readInt()
                         }
                     }
                 }
             }
         }
-        video
     }
-} catch (e: Exception) {
-    false
+    return "$handler:$samples"
 }
 
 /**
@@ -626,23 +745,119 @@ private fun describeMp4Boxes(file: File): String = try {
  * Nothing in a tag edit needs the audio header — sample rate and bitrate are read from the
  * file, never written back — so the MP4 path skips it: [Mp4TagReader] alone, wrapped in the
  * same [AudioFile] the writer expects. `Mp4TagWriter` has no such check, so the save that
- * follows still goes through the normal `AudioFileIO.write`. Every other format keeps the
- * two-pass read, where the header pass is not in the way.
+ * follows still goes through the normal `AudioFileIO.write`. MP3 is taken apart too, for a
+ * different reason — see [readMp3ForTagging]. Every other format keeps the two-pass read,
+ * where neither problem is in the way.
  */
-private fun readForTagging(file: File, format: AudioFormat): AudioFile =
-    if (format == AudioFormat.M4A) {
-        RandomAccessFile(file, "r").use { raf ->
-            AudioFile(file, Mp4AudioHeader(), Mp4TagReader().read(raf)).apply {
-                // Normally set by the reader that was skipped here, and not decoration:
-                // `AudioFileIO.write` picks the writer from this field and not from the
-                // file's name, so without it the save ends in "No Writer associated with
-                // this extension:null".
-                ext = AudioFormat.M4A.tagExtension
-            }
+private fun readForTagging(file: File, format: AudioFormat): AudioFile = when (format) {
+    AudioFormat.M4A -> RandomAccessFile(file, "r").use { raf ->
+        AudioFile(file, Mp4AudioHeader(), Mp4TagReader().read(raf)).apply {
+            // Normally set by the reader that was skipped here, and not decoration:
+            // `AudioFileIO.write` picks the writer from this field and not from the
+            // file's name, so without it the save ends in "No Writer associated with
+            // this extension:null".
+            ext = AudioFormat.M4A.tagExtension
         }
-    } else {
-        AudioFileIO.read(file)
     }
+    AudioFormat.MP3 -> readMp3ForTagging(file)
+    else -> AudioFileIO.read(file)
+}
+
+/**
+ * Opens an MP3 without letting JAudiotagger convert its tag to ID3v2.4.
+ *
+ * `MP3File` keeps two tags: the one in the file and a v2.4 rendering of it for clients that
+ * would rather deal with one version. The second is built by [MP3File.setID3v2Tag], which
+ * every read of a v2.2 or v2.3 file goes through, and building it copies every frame of the
+ * tag — through reflection, because the copy constructor lives on whichever framebody class
+ * the frame id named. When any one of them cannot be reached, the whole read dies with
+ *
+ *     NoSuchMethodException: Error finding constructor to create copy:<class>
+ *
+ * and the file cannot be edited at all, however ordinary the frame that caused it.
+ *
+ * Nothing here wants that second tag: the fields are set on the file's own tag and saved
+ * back in the version the file already used. So the v2 tag is skipped on the way in —
+ * `LOAD_IDV1TAG` alone, the flag for the v1 tag that [MP3File.save] would otherwise delete
+ * for not having been loaded — and read straight from the bytes afterwards, by the same
+ * constructors, in the same order, that `MP3File.readV2Tag` uses. Those parse; they do not
+ * convert.
+ */
+private fun readMp3ForTagging(file: File): AudioFile {
+    val mp3 = TaggableMP3File(file)
+    // Where the audio begins is where the tag block ends, and the tag is read out of
+    // everything in front of it.
+    val audioStart = (mp3.audioHeader as MP3AudioHeader).mp3StartByte
+    mp3.attach(readId3v2(file, audioStart.toInt()) ?: TagOptionSingleton.createDefaultID3Tag())
+    // The writer is picked from this and not from the file's name.
+    mp3.ext = AudioFormat.MP3.tagExtension
+    return mp3
+}
+
+/**
+ * An [MP3File] that answers with the tag it was handed.
+ *
+ * `setTag` cannot be used to hand it one — that is the call that builds the v2.4 copy this
+ * whole path exists to avoid — and `setID3v2TagOnly`, which does not, leaves
+ * [AudioFile.getTag] pointing at whatever the read found, which here is the v1 tag or
+ * nothing. `AudioFileWriter.write` reads that before it writes, so it is answered from the
+ * one field that was actually set.
+ */
+private class TaggableMP3File(file: File) : MP3File(file, MP3File.LOAD_IDV1TAG) {
+
+    private var attached: AbstractID3v2Tag? = null
+
+    fun attach(tag: AbstractID3v2Tag) {
+        attached = tag
+        setID3v2TagOnly(tag)
+    }
+
+    override fun getTag(): Tag? = attached
+}
+
+/**
+ * The ID3v2 tag in the first [audioStart] bytes of [file], or null if there is none.
+ *
+ * Newest version first, as JAudiotagger does it: each constructor throws
+ * `TagNotFoundException` when the block is not of its version, and rewinds the buffer on
+ * the way, so the next one gets to look at the same bytes from the start.
+ */
+private fun readId3v2(file: File, audioStart: Int): AbstractID3v2Tag? {
+    if (audioStart < AbstractID3v2Tag.TAG_HEADER_LENGTH) return null
+
+    val block = ByteBuffer.allocate(audioStart)
+    FileInputStream(file).use { it.channel.read(block, 0L) }
+
+    val versions = listOf<(ByteBuffer) -> AbstractID3v2Tag>(
+        { ID3v24Tag(it, file.name) },
+        { ID3v23Tag(it, file.name) },
+        { ID3v22Tag(it, file.name) },
+    )
+    for (read in versions) {
+        block.rewind()
+        try {
+            return read(block)
+        } catch (e: TagNotFoundException) {
+            // Not this version. A tag that is of this version and broken throws something
+            // else, which is left to the caller — same as in the library.
+            continue
+        }
+    }
+    return null
+}
+
+/**
+ * The tag to write the fields into.
+ *
+ * The file's own tag where it has one, and otherwise a new default one, set on the file:
+ * `getTagOrCreateAndSetDefault` rather than `getTag`, because a file with no tag block at
+ * all returns null from the second and every `setField` would then fail on it. It is only
+ * reached when there is nothing to return, since an MP3 opened by [readMp3ForTagging]
+ * already carries the tag it is going to be saved with, and going back through `setTag` is
+ * exactly what that path avoids.
+ */
+private fun tagForWriting(audioFile: AudioFile): Tag =
+    audioFile.tag ?: audioFile.tagOrCreateAndSetDefault
 
 /**
  * The file extension to hand JAudiotagger, or null where it cannot write that container.
