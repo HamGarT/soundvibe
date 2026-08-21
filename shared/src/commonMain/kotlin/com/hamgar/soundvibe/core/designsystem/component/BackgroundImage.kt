@@ -28,6 +28,11 @@ import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
  *
  * Surfaces are left opaque on purpose for now: cards therefore cover the image wherever they
  * fall, and it shows through the margins and the gaps between sections.
+ *
+ * **The frosting is the image's, not the app's.** [frostedStrength] blurs the photograph and
+ * nothing else — the scrim then washes the result toward the page colour, and blur plus wash in
+ * that order is what frosted glass is. Reversed it would achieve nothing: a flat fill blurs to
+ * itself.
  */
 @Composable
 fun BackgroundImage(
@@ -35,6 +40,11 @@ fun BackgroundImage(
     /** 0..100, as stored in `AppSettings.backgroundScrim`. */
     scrimPercent: Int,
     modifier: Modifier = Modifier,
+    /**
+     * 0..100, as stored in `AppSettings.frostedGlass` and `frostedGlassStrength`; 0 leaves the
+     * photograph sharp — see [frostedGlass].
+     */
+    frostedStrength: Int = 0,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         AsyncImage(
@@ -43,7 +53,12 @@ fun BackgroundImage(
             model = "file://$path",
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
+            // On the image and not on the Box around it, so the scrim below stays out of the
+            // blur. Crop already fills the bounds, so there is no transparent margin for the
+            // blur to pull in at the edges.
+            modifier = Modifier
+                .fillMaxSize()
+                .frostedGlass(enabled = frostedStrength > 0, strength = frostedStrength),
         )
         Box(
             modifier = Modifier

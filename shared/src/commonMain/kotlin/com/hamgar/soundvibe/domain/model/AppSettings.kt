@@ -88,6 +88,37 @@ data class AppSettings(
      */
     val filmGrainStrength: Int = 50,
     /**
+     * Whether a background photograph is frosted — blurred behind the app rather than shown
+     * sharp. See `Modifier.frostedGlass`.
+     *
+     * Sits beside [filmGrain] because it is the same kind of preference and lands on the same
+     * layer: what the app's background *is*, as opposed to anything drawn on top of it. Grain
+     * needed three answers because it had a choice of surfaces to land on; this has one, so it
+     * is a switch.
+     *
+     * **Only ever the photograph.** With no [backgroundImagePath] set the backdrop is a page
+     * fill and the ambient glow, and blurring a smooth gradient returns the same gradient.
+     * Nothing is broken there — there is simply nothing to frost.
+     *
+     * On by default, like [spinRecord] and [filmGrain]: it is part of what the app looks like
+     * rather than an extra, and it also makes most photographs work as backgrounds on the first
+     * try, which is the same argument [backgroundScrim] defaults low but not to zero for.
+     *
+     * Not every device honours it. Android below 12 cannot blur at all and quietly shows the
+     * photograph sharp — the preference still stores true there, because it is a statement
+     * about how the app should look and not a claim about the hardware. See
+     * `isBackdropBlurSupported`.
+     */
+    val frostedGlass: Boolean = true,
+    /**
+     * How far out of focus it goes, as a percentage where **50 is the design's own weight** —
+     * the same scale [filmGrainStrength] uses, and read the same way.
+     *
+     * Worth a dial rather than a constant because the right answer is the photograph's, not the
+     * app's: a busy street scene wants far more of this than a flat gradient wallpaper does.
+     */
+    val frostedGlassStrength: Int = 50,
+    /**
      * How each shelf of the Crates screen is laid out — see [ShelfViewMode] and
      * [ShelfGridStyle].
      *

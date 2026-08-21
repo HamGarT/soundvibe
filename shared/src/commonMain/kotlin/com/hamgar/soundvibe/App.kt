@@ -64,6 +64,7 @@ import com.hamgar.soundvibe.feature.playlists.detail.PlaylistDetailScreen
 import com.hamgar.soundvibe.core.designsystem.component.BackgroundImage
 import com.hamgar.soundvibe.core.designsystem.component.FilmGrainSettings
 import com.hamgar.soundvibe.core.designsystem.component.filmGrain
+import com.hamgar.soundvibe.core.designsystem.component.isBackdropBlurSupported
 import com.hamgar.soundvibe.feature.settings.SettingsScreen
 import com.hamgar.soundvibe.feature.settings.advanced.AdvancedAppearanceScreen
 import com.hamgar.soundvibe.feature.songs.SongsScreen
@@ -187,7 +188,18 @@ fun App() {
                 ),
         ) {
             if (backgroundImage != null) {
-                BackgroundImage(path = backgroundImage, scrimPercent = settings.backgroundScrim)
+                BackgroundImage(
+                    path = backgroundImage,
+                    scrimPercent = settings.backgroundScrim,
+                    // Resolved here rather than inside the component: a device that cannot
+                    // blur should not be paying for a layer that produces the same pixels
+                    // it was already showing. See isBackdropBlurSupported.
+                    frostedStrength = if (settings.frostedGlass && isBackdropBlurSupported) {
+                        settings.frostedGlassStrength
+                    } else {
+                        0
+                    },
+                )
             }
 
             // The BACKDROP answer: a layer of its own, above the page fill and above a

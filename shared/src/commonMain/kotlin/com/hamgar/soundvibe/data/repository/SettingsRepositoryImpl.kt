@@ -41,6 +41,8 @@ private const val KEY_GAPLESS = "gapless_playback"
 private const val KEY_SPIN_RECORD = "spin_record"
 private const val KEY_FILM_GRAIN = "film_grain"
 private const val KEY_FILM_GRAIN_STRENGTH = "film_grain_strength"
+private const val KEY_FROSTED_GLASS = "frosted_glass"
+private const val KEY_FROSTED_GLASS_STRENGTH = "frosted_glass_strength"
 private const val KEY_CRATES_VIEW_MODE = "crates_view_mode"
 private const val KEY_CRATES_GRID_STYLE = "crates_grid_style"
 private const val KEY_ALBUMS_VIEW_MODE = "albums_view_mode"
@@ -122,6 +124,10 @@ class SettingsRepositoryImpl(
             filmGrain = stored.enum(KEY_FILM_GRAIN, defaults.filmGrain, FilmGrainScope.entries),
             filmGrainStrength = stored[KEY_FILM_GRAIN_STRENGTH]?.toIntOrNull()
                 ?.coerceIn(0, 100) ?: defaults.filmGrainStrength,
+            frostedGlass = stored[KEY_FROSTED_GLASS]?.toBooleanStrictOrNull()
+                ?: defaults.frostedGlass,
+            frostedGlassStrength = stored[KEY_FROSTED_GLASS_STRENGTH]?.toIntOrNull()
+                ?.coerceIn(0, 100) ?: defaults.frostedGlassStrength,
             cratesViewMode = stored.enum(KEY_CRATES_VIEW_MODE, defaults.cratesViewMode, ShelfViewMode.entries),
             cratesGridStyle = stored.enum(KEY_CRATES_GRID_STYLE, defaults.cratesGridStyle, ShelfGridStyle.entries),
             albumsViewMode = stored.enum(KEY_ALBUMS_VIEW_MODE, defaults.albumsViewMode, ShelfViewMode.entries),
@@ -183,6 +189,11 @@ class SettingsRepositoryImpl(
             queries.upsert(KEY_SPIN_RECORD, settings.spinRecord.toString())
             queries.upsert(KEY_FILM_GRAIN, settings.filmGrain.name)
             queries.upsert(KEY_FILM_GRAIN_STRENGTH, settings.filmGrainStrength.toString())
+            queries.upsert(KEY_FROSTED_GLASS, settings.frostedGlass.toString())
+            queries.upsert(
+                KEY_FROSTED_GLASS_STRENGTH,
+                settings.frostedGlassStrength.toString(),
+            )
             queries.upsert(KEY_CRATES_VIEW_MODE, settings.cratesViewMode.name)
             queries.upsert(KEY_CRATES_GRID_STYLE, settings.cratesGridStyle.name)
             queries.upsert(KEY_ALBUMS_VIEW_MODE, settings.albumsViewMode.name)

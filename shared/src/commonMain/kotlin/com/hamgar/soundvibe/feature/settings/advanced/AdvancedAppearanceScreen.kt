@@ -49,6 +49,7 @@ import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.BackgroundImage
 import com.hamgar.soundvibe.core.designsystem.component.ChevronLeft
 import com.hamgar.soundvibe.core.designsystem.component.SectionLabel
+import com.hamgar.soundvibe.core.designsystem.component.SoundvibeSwitch
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.designsystem.theme.accentSpec
 import com.hamgar.soundvibe.core.designsystem.component.LocalFilmGrain
@@ -215,6 +216,68 @@ fun AdvancedAppearanceScreen(
                     onColorDraftChanged = viewModel::onColorDraftChanged,
                     onClearColor = viewModel::onClearColor,
                 )
+
+                // Under the background card rather than in a section of its own, because it
+                // is a property of the photograph and means nothing without one. Hidden when
+                // no image is set, the same way the grain's strength is hidden under "Off":
+                // a control for a thing that is not there is a question the user cannot
+                // answer.
+                if (uiState.backgroundImagePath != null) {
+                    // Inert where the platform cannot blur, rather than gone: a setting that
+                    // vanishes on some phones is one the user cannot ask about. The row stays,
+                    // says why, and does nothing.
+                    val toggleFrosted: (() -> Unit)? =
+                        if (uiState.frostedGlassSupported) {
+                            viewModel::onFrostedGlassToggled
+                        } else {
+                            null
+                        }
+                    val frostedOn = uiState.frostedGlass && uiState.frostedGlassSupported
+
+                    FlatCard(modifier = Modifier.padding(top = 12.dp)) {
+                        SettingsRow(
+                            title = "Frosted glass",
+                            // Three sentences for three different situations, because an
+                            // unsupported device is not an off switch and should not be told
+                            // the same thing. The unsupported one names the version, so it
+                            // reads as a fact about the phone rather than a fault in the app.
+                            subtitle = when {
+                                !uiState.frostedGlassSupported ->
+                                    "Needs Android 12 or newer. This device shows the image " +
+                                        "sharp."
+                                frostedOn -> "The image sits out of focus behind the app."
+                                else -> "The image is shown sharp."
+                            },
+                            showDivider = false,
+                            onClick = toggleFrosted,
+                        ) {
+                            SoundvibeSwitch(
+                                checked = frostedOn,
+                                onToggle = { toggleFrosted?.invoke() },
+                                accent = accent,
+                            )
+                        }
+                    }
+
+                    if (frostedOn) {
+                        Text(
+                            // The midpoint is named for the same reason the grain's is: it is
+                            // the weight the design was drawn at, not the middle of an
+                            // arbitrary range.
+                            text = "${uiState.frostedGlassStrength}% · 50 is the " +
+                                "intended weight",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                            color = SoundvibeColors.TextMuted,
+                            modifier = Modifier.padding(top = 14.dp),
+                        )
+                        PercentSlider(
+                            value = uiState.frostedGlassStrength,
+                            accent = accent,
+                            onValueChange = viewModel::onFrostedGlassStrengthChanged,
+                            modifier = Modifier.padding(top = 10.dp),
+                        )
+                    }
+                }
 
                 SectionLabel("Texture", modifier = Modifier.padding(top = 28.dp, bottom = 12.dp))
 
