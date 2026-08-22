@@ -15,6 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,6 +34,20 @@ import kotlin.math.absoluteValue
 
 /** Wide enough that a name reads as cover lettering, narrow enough that the third tile peeks. */
 private val TileWidth = 160.dp
+
+/**
+ * How far out of focus the lead tile's sleeve goes under the accent.
+ *
+ * Barely more than a breath on it. The sleeve stays legible — faces, lettering, the lot —
+ * and only loses its edges, which is what separates a tile seen through glass from one that
+ * is simply tinted. Double it and the picture starts to go; at four times it is gone
+ * altogether and the tile is a swatch.
+ *
+ * Android 11 and below cannot blur at all: `Modifier.blur` is a no-op there, and the tile
+ * quietly falls back to the plain fusion. Nothing to handle — the tint is the part that
+ * carries the design.
+ */
+private val LeadFrost = 4.dp
 
 /** Slightly taller than square, matching [CratesGrid] — `aspect-ratio: 1 / 1.05`. */
 private const val TileAspectRatio = 1f / 1.05f
@@ -166,7 +182,19 @@ private fun CrateCard(
                 placeholder = { Box(modifier = Modifier.fillMaxSize().background(tint)) },
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (isLead) Modifier.duotone(accent) else Modifier),
+                    .then(
+                        // Tint over frost: the blur is applied to the sleeve and the accent
+                        // is laid on the result, which is the order glass works in. The other
+                        // way round would blur the flat colour, and a blurred flat colour is
+                        // the same flat colour.
+                        if (isLead) {
+                            Modifier
+                                .duotone(accent)
+                                .blur(LeadFrost, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
             // Painted up from the bottom edge, so the sleeve keeps its own colours where the
             // fade has not reached it — which is what tells one crate from the next.
