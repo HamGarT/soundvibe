@@ -4,6 +4,7 @@ import com.hamgar.soundvibe.domain.model.Friend
 import com.hamgar.soundvibe.domain.model.PlaybackState
 import com.hamgar.soundvibe.domain.model.Playlist
 import com.hamgar.soundvibe.domain.model.Song
+import com.hamgar.soundvibe.domain.model.SongArtwork
 import com.hamgar.soundvibe.domain.model.SongPlayStats
 
 /**
@@ -21,6 +22,15 @@ data class HomeUiState(
     val listeningNow: List<Friend> = emptyList(),
     /** Every crate, in storage order. [visibleCrates] is what the grid shows. */
     val crates: List<Playlist> = emptyList(),
+    /**
+     * The art of the first track in each crate, by crate id.
+     *
+     * Kept beside the crates rather than on them: a [Playlist] stores song ids, and what those
+     * point at is the library's business. Joining the two is the ViewModel's job, and a crate
+     * whose first track has since been deleted falls through to the next one that is still
+     * there — see `HomeViewModel`.
+     */
+    val crateCovers: Map<String, SongArtwork> = emptyMap(),
     val recentlyPlayed: List<Song> = emptyList(),
 ) {
     /**

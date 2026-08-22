@@ -75,6 +75,7 @@ fun HomeScreen(
             item {
                 CratesRow(
                     crates = uiState.visibleCrates,
+                    covers = uiState.crateCovers,
                     onCrateClick = { onOpenCrate(it.id) },
                 )
             }

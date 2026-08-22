@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.model.StatsPeriod
+import com.hamgar.soundvibe.domain.model.crateCovers
+import com.hamgar.soundvibe.domain.usecase.library.ObserveSongsUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveRecentlyPlayedUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.ObservePlaybackStateUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.PlayQueueUseCase
@@ -32,6 +34,7 @@ class HomeViewModel(
     observeListeningStats: ObserveListeningStatsUseCase,
     observeFriends: ObserveFriendsUseCase,
     observePlaylists: ObservePlaylistsUseCase,
+    observeSongs: ObserveSongsUseCase,
     observeRecentlyPlayed: ObserveRecentlyPlayedUseCase,
     private val playQueue: PlayQueueUseCase,
 ) : ViewModel() {
@@ -53,19 +56,33 @@ class HomeViewModel(
     // Whenever anything inside one of those pipes changes, the blender automatically mixes a fresh batch of display data
     // (HomeUiState) and sends it straight to the screen.
     //The combine function sits there watching all 5 streams at once. As soon as any single one updates, it grabs the newest values from all 5 and packages them cleanly into your HomeUiState.
+    /**
+     * The crates, and the cover each of them wears, from one collection of both sources.
+     *
+     * One combine rather than two arms of the outer one, so a crate and its cover are always
+     * the same age: read separately, a crate added to a moment ago could arrive next to a
+     * cover map that has not heard of it yet, and the tile would flash its flat colour before
+     * settling on the picture.
+     */
+    private val cratesWithCovers = combine(observePlaylists(), observeSongs()) { crates, songs ->
+        crates to crateCovers(crates, songs)
+    }
+
     val uiState: StateFlow<HomeUiState> = combine(  //a StateFlow is observable. It says:  "Here's my current value, and I'll notify you whenever it changes. Whenever the ViewModel updates the state, everyone listening immediately receives the new value."
         //These 5 streams bring in live data from different parts of your app:
         observePlaybackState(),
         observeListeningStats(StatsPeriod.DAILY), // combine() says: "Whenever any of these streams changes, build a new HomeUiState."
         observeFriends(),
-        observePlaylists(),
+        cratesWithCovers,
         observeRecentlyPlayed(RecentlyPlayedLimit),
-    ) { playback, stats, friends, playlists, recentlyPlayed -> //{ playback, stats, friends, playlists, recentlyPlayed -> is just receiving the latest value from each stream.
+    ) { playback, stats, friends, crates, recentlyPlayed -> //{ playback, stats, friends, crates, recentlyPlayed -> is just receiving the latest value from each stream.
+        val (playlists, covers) = crates
         HomeUiState(
             nowSpinning = playback,
             topSongs = stats.ranked.take(5),
             listeningNow = friends.filter { it.isOnline },
             crates = playlists,
+            crateCovers = covers,
             recentlyPlayed = recentlyPlayed,
         )
         //stateIn converts that raw combined stream into a StateFlow—a special container that always holds the absolute latest state so the screen can read it instantly on startup.
