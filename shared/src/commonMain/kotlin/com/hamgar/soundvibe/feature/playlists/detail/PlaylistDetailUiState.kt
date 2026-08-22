@@ -17,6 +17,9 @@ data class PlaylistDetailUiState(
     val isMenuVisible: Boolean = false,
     val isRenaming: Boolean = false,
     val isConfirmingDelete: Boolean = false,
+    /** The track a long press offered to take out of the crate, while it is being asked
+     *  about. Null the rest of the time. */
+    val pendingRemoval: Song? = null,
     /** True once the library has loaded and the crate still is not in it — deleted, either
      *  from this screen's own menu or elsewhere. */
     val isMissing: Boolean = false,

@@ -25,7 +25,7 @@ val featureModule = module {
     viewModel { PlayerViewModel(get(), get(), get()) }
     viewModel { HomeViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { SongsViewModel(get(), get(), get(), get(), get()) }
-    viewModel { PlaylistsViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { PlaylistsViewModel(get(), get(), get(), get(), get(), get(), get()) }
 
     // Scoped to one album, like the crate page above: the key is the grouping key
     // `ObserveAlbumsUseCase` derived, handed in as `parametersOf(albumId)`.
@@ -34,7 +34,7 @@ val featureModule = module {
     // The only view model taking a runtime argument: the crate it is showing, handed in by
     // the screen as `koinViewModel { parametersOf(playlistId) }`.
     viewModel { params ->
-        PlaylistDetailViewModel(params.get(), get(), get(), get(), get(), get(), get(), get())
+        PlaylistDetailViewModel(params.get(), get(), get(), get(), get(), get(), get(), get(), get())
     }
     viewModel { TopSongsViewModel(get(), get()) }
     viewModel {

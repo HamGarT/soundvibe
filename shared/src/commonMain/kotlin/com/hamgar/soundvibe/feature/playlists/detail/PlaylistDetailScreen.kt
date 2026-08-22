@@ -1,7 +1,9 @@
 package com.hamgar.soundvibe.feature.playlists.detail
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -119,7 +121,8 @@ fun PlaylistDetailScreen(
         if (uiState.isMissing) onBack()
     }
 
-    val modalVisible = uiState.isMenuVisible || uiState.isRenaming || uiState.isConfirmingDelete
+    val modalVisible = uiState.isMenuVisible || uiState.isRenaming ||
+        uiState.isConfirmingDelete || uiState.pendingRemoval != null
     LaunchedEffect(modalVisible) { onModalVisibleChange(modalVisible) }
     // Leaving with a sheet open would otherwise strand the flag raised and cost the mini
     // player everywhere else.
@@ -204,6 +207,7 @@ fun PlaylistDetailScreen(
                         song = song,
                         isCurrent = song.id == uiState.currentSongId,
                         onClick = { viewModel.onTrackClick(index) },
+                        onLongClick = { viewModel.onTrackLongPress(song) },
                     )
                 }
             }
@@ -221,6 +225,24 @@ fun PlaylistDetailScreen(
             currentName = uiState.name,
             onConfirm = viewModel::onRenameConfirm,
             onDismiss = viewModel::onRenameDismiss,
+        )
+
+        SoundvibeDialog(
+            visible = uiState.pendingRemoval != null,
+            title = "Take \"${uiState.pendingRemoval?.title.orEmpty()}\" out?",
+            confirmLabel = "Take out",
+            confirmColor = DangerRed,
+            onConfirm = viewModel::onRemoveConfirm,
+            onDismiss = viewModel::onRemoveDismiss,
+            content = {
+                Text(
+                    // The same reassurance the crate's own delete gives, for the same reason:
+                    // red type over a list of songs reads as "this deletes the song".
+                    text = "It leaves this crate. The file stays on your device.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SoundvibeColors.TextSecondary,
+                )
+            },
         )
 
         SoundvibeDialog(
@@ -459,18 +481,20 @@ private fun SquareAction(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TrackRow(
     position: Int,
     song: Song,
     isCurrent: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
 ) {
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
                 .padding(horizontal = PageMargin, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,

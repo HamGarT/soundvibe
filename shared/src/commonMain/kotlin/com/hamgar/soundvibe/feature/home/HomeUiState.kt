@@ -34,8 +34,14 @@ data class HomeUiState(
     val recentlyPlayed: List<Song> = emptyList(),
 ) {
     /**
-     * The crates Home actually shows: the user's own first, then as many seeded ones as there
-     * is room left for.
+     * The crates Home actually shows: the one being listened to first, then the user's own,
+     * then as many seeded ones as there is room left for.
+     *
+     * **The crate holding the track that is playing opens the row**, which also hands it the
+     * accent tile — the row gives that to whatever comes first. Nothing records which crate a
+     * queue was started from, so it is worked out from the track instead: the first crate that
+     * holds it wins, and a track sitting in three crates picks whichever of them was already
+     * highest. Close enough for a shortcut, and it costs no new state.
      *
      * **A seeded crate with tracks in it counts as the user's.** Otherwise putting a song into
      * "Late Shift" and then making a second crate would push "Late Shift" — now holding real
@@ -48,6 +54,12 @@ data class HomeUiState(
     val visibleCrates: List<Playlist>
         get() {
             val (spare, kept) = crates.partition { it.isSeeded && it.songIds.isEmpty() }
-            return (kept + spare).take(CrateSlots)
+            val ordered = kept + spare
+            // Looked for across the whole order rather than inside the four that fit, so a
+            // crate being played is pulled up onto the row instead of being cut from it.
+            val playing = nowSpinning.currentSong?.id
+                ?.let { song -> ordered.firstOrNull { song in it.songIds } }
+            return (listOfNotNull(playing) + ordered.filterNot { it.id == playing?.id })
+                .take(CrateSlots)
         }
 }

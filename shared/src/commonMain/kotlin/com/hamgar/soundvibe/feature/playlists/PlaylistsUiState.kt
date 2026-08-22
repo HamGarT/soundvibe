@@ -4,12 +4,18 @@ import com.hamgar.soundvibe.domain.model.Album
 import com.hamgar.soundvibe.domain.model.Playlist
 import com.hamgar.soundvibe.domain.model.ShelfGridStyle
 import com.hamgar.soundvibe.domain.model.ShelfViewMode
+import com.hamgar.soundvibe.domain.model.SongArtwork
 
 data class PlaylistsUiState(
     /** Already filtered by [query] — see the view model. */
     val playlists: List<Playlist> = emptyList(),
     /** Already filtered by [query] — see the view model. */
     val albums: List<Album> = emptyList(),
+    /**
+     * The art each crate wears when no cover has been set on it — the newest track in it
+     * that the library still has. See [com.hamgar.soundvibe.domain.model.crateCovers].
+     */
+    val crateCovers: Map<String, SongArtwork> = emptyMap(),
     /**
      * Which shelf is showing. Held here rather than in the composable so it survives the pane
      * being torn down and rebuilt — and so the screen has one source of truth, not two.

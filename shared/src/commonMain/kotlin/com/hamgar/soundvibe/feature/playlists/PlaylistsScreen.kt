@@ -35,10 +35,13 @@ import com.hamgar.soundvibe.core.designsystem.component.RefreshBox
 import com.hamgar.soundvibe.core.designsystem.component.SearchField
 import com.hamgar.soundvibe.core.designsystem.component.StripedArtwork
 import com.hamgar.soundvibe.core.designsystem.component.diagonalStripes
+import com.hamgar.soundvibe.core.designsystem.component.duotone
+import com.hamgar.soundvibe.core.designsystem.component.stripeFilter
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.designsystem.theme.readableOn
 import com.hamgar.soundvibe.domain.model.Album
 import com.hamgar.soundvibe.domain.model.Playlist
+import com.hamgar.soundvibe.domain.model.SongArtwork
 import com.hamgar.soundvibe.domain.model.ShelfGridStyle
 import com.hamgar.soundvibe.domain.model.ShelfViewMode
 import com.hamgar.soundvibe.feature.playlists.component.AlbumsList
@@ -124,6 +127,7 @@ fun PlaylistsScreen(
                         CratesTab.CRATES -> when (uiState.viewMode) {
                             ShelfViewMode.GRID -> CratesPane(
                                 crates = uiState.playlists,
+                                covers = uiState.crateCovers,
                                 isSearching = uiState.isSearching,
                                 onClick = onPlaylistClick,
                             )
@@ -176,6 +180,7 @@ fun PlaylistsScreen(
 @Composable
 private fun CratesPane(
     crates: List<Playlist>,
+    covers: Map<String, SongArtwork>,
     isSearching: Boolean,
     onClick: (Playlist) -> Unit,
 ) {
@@ -196,7 +201,10 @@ private fun CratesPane(
         mosaicShelf(
             items = crates,
             key = Playlist::id,
-            tile = { crate, slot, height -> CrateTile(crate, skinFor(slot), height, onClick) },
+            tile = { crate, slot, height ->
+                // A cover the user chose beats the one the crate happens to end with.
+                CrateTile(crate, crate.coverUri ?: covers[crate.id], skinFor(slot), height, onClick)
+            },
             wideRow = { crate -> WideCrateRow(crate, onClick) },
         )
     }
@@ -214,6 +222,10 @@ private enum class TileSkin { Accent, Surface, Wash, Cover }
  * now deliberate, at the alpha it had when it was a bug.
  */
 private const val WashAlpha = 0.09f
+
+/** The bands the striped slot lays over its sleeve, and how much of them there is. */
+private val StripeBand = 14.dp
+private const val StripeFilterAlpha = 0.5f
 
 /**
  * The fill for a slot on the shelf.
@@ -236,23 +248,38 @@ private fun skinFor(slot: Int): TileSkin = when (slot % 5) {
 @Composable
 private fun CrateTile(
     crate: Playlist,
+    cover: Any?,
     skin: TileSkin,
     height: Dp,
     onClick: (Playlist) -> Unit,
 ) {
     val accent = SoundvibeColors.Accent
-    val isCover = skin == TileSkin.Cover
+
+    // The colour this tile is made of, which over a picture becomes the filter laid on it
+    // rather than the fill behind it. The cover slot has none: it is the striped one, and its
+    // stripes go over the picture the same way — see the filters below.
+    val fill = when (skin) {
+        TileSkin.Accent -> accent
+        TileSkin.Surface -> SoundvibeColors.Surface
+        TileSkin.Wash -> SoundvibeColors.Overlay
+        TileSkin.Cover -> null
+    }
 
     // On the accent tile both the name and the count come from one decision, so the small text
     // can never end up light on a light fill while the name is dark.
-    val content = when (skin) {
-        TileSkin.Accent -> readableOn(accent)
+    val content = when {
+        // Over a filtered picture the ink follows the filter, which is what the tile has been
+        // pulled towards — and paper over the striped one, whose bands are laid on a
+        // photograph rather than on the page.
+        cover != null -> fill?.let(::readableOn) ?: Color.White
+        skin == TileSkin.Accent -> readableOn(accent)
         else -> SoundvibeColors.TextPrimary
     }
-    val muted = when (skin) {
+    val muted = when {
+        cover != null -> content.copy(alpha = 0.8f)
         // 70% of the ink on the accent, rather than the theme's muted grey, which is tuned for
         // the page and disappears against a saturated fill.
-        TileSkin.Accent -> content.copy(alpha = 0.7f)
+        skin == TileSkin.Accent -> content.copy(alpha = 0.7f)
         else -> SoundvibeColors.TextMuted
     }
 
@@ -274,12 +301,12 @@ private fun CrateTile(
             .gridEdges()
             .clickable { onClick(crate) },
     ) {
-        if (isCover) {
+        if (cover != null) {
             // ArtworkFill rather than ArtworkImage: that one owns a square size, which is
             // wrong for a tile of arbitrary height. The stand-in is the design's own stripes
-            // at the accent, so a crate with no cover still reads as cover art.
+            // at the accent, so a crate whose art fails to load still reads as cover art.
             ArtworkFill(
-                model = crate.coverUri,
+                model = cover,
                 placeholder = {
                     Box(
                         modifier = Modifier
@@ -291,12 +318,22 @@ private fun CrateTile(
                             ),
                     )
                 },
-                modifier = Modifier.fillMaxSize(),
+                // The tile's own colour, over the whole picture rather than fading up from
+                // the bottom of it. The slot that has no colour gets the bands instead, laid
+                // over the sleeve at an alpha that leaves it visible through them.
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        fill?.let { Modifier.duotone(it) }
+                            ?: Modifier.stripeFilter(accent, StripeBand, StripeFilterAlpha),
+                    ),
             )
         }
 
         Box(modifier = Modifier.fillMaxSize().padding(TilePadding)) {
-            if (!isCover) {
+            // Over artwork the count is a third thing competing with the sleeve's own
+            // lettering, and the sleeve wins that fight every time.
+            if (cover == null) {
                 Text(
                     text = trackCountLabel(crate.trackCount),
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
@@ -311,7 +348,10 @@ private fun CrateTile(
             }
 
             Column(modifier = Modifier.align(Alignment.BottomStart)) {
-                if (isCover) {
+                // Only on the striped slot. It used to mark the one tile that showed a
+                // sleeve; now they all do, and four of them saying so is a caption repeated
+                // until it means nothing.
+                if (skin == TileSkin.Cover) {
                     Text(
                         text = "COVER ART",
                         style = MaterialTheme.typography.labelSmall.copy(
@@ -329,12 +369,14 @@ private fun CrateTile(
                     // The tile's whole point is that the name reads as cover lettering rather
                     // than as a caption.
                     style = MaterialTheme.typography.displaySmall.copy(
-                        fontSize = if (isCover) 20.sp else 27.sp,
-                        lineHeight = if (isCover) 22.sp else 28.sp,
+                        // A step down over artwork: 27sp was sized for a tile with nothing
+                        // else on it, and a name that long now runs off the picture.
+                        fontSize = if (cover != null) 20.sp else 27.sp,
+                        lineHeight = if (cover != null) 22.sp else 28.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.8).sp,
                     ),
-                    color = if (isCover) Color.White else content,
+                    color = content,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

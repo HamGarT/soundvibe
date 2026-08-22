@@ -9,6 +9,7 @@ import com.hamgar.soundvibe.domain.usecase.playback.PlayQueueUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.SetShuffleUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.DeletePlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.ObservePlaylistsUseCase
+import com.hamgar.soundvibe.domain.usecase.playlist.RemoveSongFromPlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.RenamePlaylistUseCase
 import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -39,22 +41,32 @@ class PlaylistDetailViewModel(
     private val setShuffle: SetShuffleUseCase,
     private val renamePlaylist: RenamePlaylistUseCase,
     private val deletePlaylist: DeletePlaylistUseCase,
+    private val removeSong: RemoveSongFromPlaylistUseCase,
 ) : ViewModel() {
 
-    private val isMenuVisible = MutableStateFlow(false)
-    private val isRenaming = MutableStateFlow(false)
-    private val isConfirmingDelete = MutableStateFlow(false)
+    /**
+     * Everything this screen can have open, as one value.
+     *
+     * One flow rather than four: `combine` tops out at five typed arguments and three
+     * are already spoken for, and these are mutually exclusive anyway — opening the
+     * rename dialog closes the menu it came from.
+     */
+    private data class Modals(
+        val menu: Boolean = false,
+        val rename: Boolean = false,
+        val delete: Boolean = false,
+        /** The track a long press asked to take out of the crate, awaiting an answer. */
+        val removing: Song? = null,
+    )
+
+    private val modals = MutableStateFlow(Modals())
 
     val uiState: StateFlow<PlaylistDetailUiState> = combine(
         observePlaylists(),
         observeSongs(),
         observePlaybackState(),
-        // Three booleans as one flow: `combine` tops out at five arguments before it falls
-        // back to the vararg overload, which loses the typed destructuring below.
-        combine(isMenuVisible, isRenaming, isConfirmingDelete) { menu, rename, delete ->
-            Triple(menu, rename, delete)
-        },
-    ) { playlists, songs, playback, dialogs ->
+        modals,
+    ) { playlists, songs, playback, open ->
         val playlist = playlists.firstOrNull { it.id == playlistId }
         // Indexed once rather than searched per id: a crate of 60 tracks over a library of a
         // few thousand is 60 lookups instead of 60 scans.
@@ -66,9 +78,13 @@ class PlaylistDetailViewModel(
             // blank row that cannot be played.
             tracks = playlist?.songIds?.mapNotNull(byId::get).orEmpty(),
             currentSongId = playback.currentSong?.id,
-            isMenuVisible = dialogs.first,
-            isRenaming = dialogs.second,
-            isConfirmingDelete = dialogs.third,
+            isMenuVisible = open.menu,
+            isRenaming = open.rename,
+            isConfirmingDelete = open.delete,
+            // Held as the track rather than as its id, because the dialog names it —
+            // and a track removed from under the dialog would leave the id pointing at
+            // nothing to name.
+            pendingRemoval = open.removing,
             // Only once there is a list to be absent from — before the first emission every
             // crate would look deleted, and the screen would pop itself on open.
             isMissing = playlists.isNotEmpty() && playlist == null,
@@ -109,39 +125,65 @@ class PlaylistDetailViewModel(
     }
 
     fun onMenuClick() {
-        isMenuVisible.value = true
+        modals.value = Modals(menu = true)
     }
 
     fun onMenuDismiss() {
-        isMenuVisible.value = false
+        modals.value = Modals()
+    }
+
+    /* ── Taking a track out ───────────────────────────────────────────────── */
+
+    /**
+     * A long press on a row asks to take that track out of the crate.
+     *
+     * A press rather than a button on every row: the row already carries a number, a
+     * cover, two lines of type and a duration, and a fifth thing on it would be there
+     * a hundred times over to be used once. The confirm step is what makes the gesture
+     * safe to discover by accident.
+     */
+    fun onTrackLongPress(song: Song) {
+        modals.value = Modals(removing = song)
+    }
+
+    fun onRemoveDismiss() {
+        modals.update { it.copy(removing = null) }
+    }
+
+    /**
+     * Takes the track out of this crate. The file stays on the device — this is a list
+     * of ids, and removing one from it is not a delete.
+     */
+    fun onRemoveConfirm() {
+        val song = modals.value.removing ?: return
+        modals.update { it.copy(removing = null) }
+        viewModelScope.launch { removeSong(playlistId, song.id) }
     }
 
     /* ── Rename ───────────────────────────────────────────────────────────── */
 
     /** Closes the menu on the way, so the dialog is not stacked over a sheet it replaced. */
     fun onRenameClick() {
-        isMenuVisible.value = false
-        isRenaming.value = true
+        modals.value = Modals(rename = true)
     }
 
     fun onRenameDismiss() {
-        isRenaming.value = false
+        modals.update { it.copy(rename = false) }
     }
 
     fun onRenameConfirm(name: String) {
-        isRenaming.value = false
+        modals.update { it.copy(rename = false) }
         viewModelScope.launch { renamePlaylist(playlistId, name) }
     }
 
     /* ── Delete ───────────────────────────────────────────────────────────── */
 
     fun onDeleteClick() {
-        isMenuVisible.value = false
-        isConfirmingDelete.value = true
+        modals.value = Modals(delete = true)
     }
 
     fun onDeleteDismiss() {
-        isConfirmingDelete.value = false
+        modals.update { it.copy(delete = false) }
     }
 
     /**

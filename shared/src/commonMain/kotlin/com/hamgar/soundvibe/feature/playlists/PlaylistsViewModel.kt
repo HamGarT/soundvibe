@@ -7,7 +7,9 @@ import com.hamgar.soundvibe.domain.model.AppSettings
 import com.hamgar.soundvibe.domain.model.Playlist
 import com.hamgar.soundvibe.domain.model.ShelfGridStyle
 import com.hamgar.soundvibe.domain.model.ShelfViewMode
+import com.hamgar.soundvibe.domain.model.crateCovers
 import com.hamgar.soundvibe.domain.usecase.library.ObserveAlbumsUseCase
+import com.hamgar.soundvibe.domain.usecase.library.ObserveSongsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ScanLibraryUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.CreatePlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.ObservePlaylistsUseCase
@@ -23,6 +25,7 @@ import kotlinx.coroutines.launch
 
 class PlaylistsViewModel(
     observePlaylists: ObservePlaylistsUseCase,
+    observeSongs: ObserveSongsUseCase,
     observeAlbums: ObserveAlbumsUseCase,
     private val createPlaylist: CreatePlaylistUseCase,
     private val scanLibrary: ScanLibraryUseCase,
@@ -61,15 +64,29 @@ class PlaylistsViewModel(
         CratesTab.ALBUMS -> albumsGridStyle
     }
 
+    /**
+     * The crates and the cover each of them falls back to, from one collection of both
+     * sources.
+     *
+     * One combine rather than two arms of the outer one, so a crate and its cover are
+     * always the same age: read separately, a crate added to a moment ago could arrive
+     * beside a cover map that has not heard of it yet, and the tile would show its flat
+     * fill before settling on the picture.
+     */
+    private val cratesWithCovers = combine(observePlaylists(), observeSongs()) { crates, songs ->
+        crates to crateCovers(crates, songs)
+    }
+
     val uiState: StateFlow<PlaylistsUiState> = combine(
-        observePlaylists(),
+        cratesWithCovers,
         observeAlbums(),
         controls,
         observeSettings(),
-    ) { playlists, albums, own, settings ->
+    ) { (playlists, covers), albums, own, settings ->
         val term = own.query.trim()
         PlaylistsUiState(
             playlists = playlists.filter { it.matches(term) },
+            crateCovers = covers,
             albums = albums.filter { it.matches(term) },
             tab = own.tab,
             isSearchOpen = own.isSearchOpen,

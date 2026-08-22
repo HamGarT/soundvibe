@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkFill
 import com.hamgar.soundvibe.core.designsystem.component.coverGradient
+import com.hamgar.soundvibe.core.designsystem.component.duotone
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.designsystem.theme.TintPaper
 import com.hamgar.soundvibe.core.designsystem.theme.readableOn
@@ -121,9 +122,11 @@ private fun CrateCard(
 ) {
     val accent = SoundvibeColors.Accent
 
-    // The gradient ends on the very colour this tile would have been filled with, and the
-    // palette is the one the shelf already had: the accent on the first tile, that crate's
-    // step of the page on the rest. A picture on a tile is still that tile.
+    // Two ways of putting a tile's colour on its picture, and the first tile gets the
+    // louder one. The accent is mixed into the whole sleeve — it has the chroma to survive a
+    // blend and the row opens on it, so it may as well be a colour rather than a corner.
+    // Every tile after it keeps the fade, because a step of the page has nothing to give a
+    // blend and would only turn its sleeve grey.
     val gradient = tint
 
     // The light scheme's accent tile takes paper on request rather than the colour readableOn()
@@ -161,13 +164,13 @@ private fun CrateCard(
                 // leaves a tile rather than a hole — and one that loads late does not flash
                 // through some other colour on the way.
                 placeholder = { Box(modifier = Modifier.fillMaxSize().background(tint)) },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (isLead) Modifier.duotone(accent) else Modifier),
             )
-            // The tile's own colour, painted up from the bottom: the accent on the first,
-            // each following tile's own step of the page on the rest. The sleeve keeps its
-            // own colours where the gradient has not reached it, which is what tells one
-            // crate from the next.
-            Box(modifier = Modifier.fillMaxSize().coverGradient(gradient))
+            // Painted up from the bottom edge, so the sleeve keeps its own colours where the
+            // fade has not reached it — which is what tells one crate from the next.
+            if (!isLead) Box(modifier = Modifier.fillMaxSize().coverGradient(gradient))
         }
 
         // Inside the fills rather than around them: the padding is for the type, and the
