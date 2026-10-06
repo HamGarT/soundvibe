@@ -21,13 +21,16 @@ actual class SessionStore {
 
     private var session: StoredSession? = null
 
-    override fun load(): StoredSession? = session
+    override suspend fun load(): StoredSession? = session
 
-    override fun save(session: StoredSession) {
+    // In-memory only: nothing on disk to recover, so a restore can never be deferred.
+    override suspend fun canRetryLoad(): Boolean = false
+
+    override suspend fun save(session: StoredSession) {
         this.session = session
     }
 
-    override fun clear() {
+    override suspend fun clear() {
         session = null
     }
 }

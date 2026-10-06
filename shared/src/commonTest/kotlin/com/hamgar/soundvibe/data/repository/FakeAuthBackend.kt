@@ -108,7 +108,10 @@ class FakeAuthBackend(
 }
 
 /** Keeps the session in memory and records what the repository did to it. */
-class FakeSessionStore(initial: StoredSession?) : SessionStorage {
+class FakeSessionStore(
+    initial: StoredSession?,
+    var locked: Boolean = false,
+) : SessionStorage {
 
     var saved: StoredSession? = initial
         private set
@@ -116,16 +119,35 @@ class FakeSessionStore(initial: StoredSession?) : SessionStorage {
     var cleared = false
         private set
 
-    override fun load(): StoredSession? = saved
+    // The same latch as the real store: set when a load fails on a locked Keystore, cleared
+    // once the load succeeds or the credential is saved/cleared. It survives unlocking, which
+    // is exactly what lets a foreground retry succeed afterwards.
+    private var retryable = false
 
-    override fun save(session: StoredSession) {
-        saved = session
-        cleared = false
+    override suspend fun load(): StoredSession? {
+        if (locked) {
+            retryable = true
+            return null
+        }
+        val current = saved
+        if (current != null) retryable = false
+        return current
     }
 
-    override fun clear() {
+    override suspend fun canRetryLoad(): Boolean = retryable
+
+    override suspend fun save(session: StoredSession) {
+        saved = session
+        cleared = false
+        locked = false
+        retryable = false
+    }
+
+    override suspend fun clear() {
         saved = null
         cleared = true
+        locked = false
+        retryable = false
     }
 }
 

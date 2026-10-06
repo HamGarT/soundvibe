@@ -7,6 +7,7 @@ import com.hamgar.soundvibe.data.player.PlaybackSessionRecorder
 import com.hamgar.soundvibe.data.push.PushRegistrar
 import com.hamgar.soundvibe.data.streaming.PresenceAnnouncer
 import com.hamgar.soundvibe.domain.usecase.auth.RestoreSessionUseCase
+import com.hamgar.soundvibe.domain.usecase.auth.RetryRestoreSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ScanLibraryUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.RestorePlaybackSessionUseCase
 import kotlinx.coroutines.launch
@@ -40,6 +41,7 @@ class AppViewModel(
     private val permissionController: PermissionController,
     private val restorePlaybackSession: RestorePlaybackSessionUseCase,
     private val restoreSession: RestoreSessionUseCase,
+    private val retryRestoreSession: RetryRestoreSessionUseCase,
     @Suppress("unused") private val recorder: PlaybackSessionRecorder,
     @Suppress("unused") private val presenceAnnouncer: PresenceAnnouncer,
     @Suppress("unused") private val pushRegistrar: PushRegistrar,
@@ -60,5 +62,15 @@ class AppViewModel(
             // library has been read.
             restorePlaybackSession()
         }
+    }
+
+    /**
+     * The startup [restoreSession] can fail on a device that was rebooted and opened before
+     * being unlocked once — the Keystore is not available yet, not because the session is
+     * gone. Redone on foreground (App.kt), so the moment the phone is usable the session comes
+     * back instead of forcing a fresh sign-in. Cheap no-op for everyone else.
+     */
+    fun onForeground() {
+        viewModelScope.launch { retryRestoreSession() }
     }
 }

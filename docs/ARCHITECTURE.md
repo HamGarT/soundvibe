@@ -297,9 +297,14 @@ elsewhere) signs the user out and wipes storage, while an **unreachable** server
 session — otherwise every subway tunnel would log people out.
 
 Storage is `SessionStorage`, an interface, with `SessionStore` as the platform implementation:
-`EncryptedSharedPreferences` behind an Android Keystore key on Android, because a 30-day
-refresh token has no business sitting in plaintext preferences. **iOS keeps it in memory
-only** — a deliberate gap documented in `SessionStore.ios`, since the social features are
+on Android a single AES-GCM blob in a DataStore preference, whose 256-bit key is generated in
+and never leaves the Android Keystore — a 30-day refresh token has no business sitting in
+plaintext preferences. (It used to be `EncryptedSharedPreferences`, which wrapped the same
+Keystore crypto but is deprecated and loses data on specific devices/ROMs; the app now does
+the encryption itself and logs failures instead of swallowing them. A restore that comes up
+empty only because the Keystore was locked — a reboot before first unlock — is re-run on
+foreground rather than asking for a fresh sign-in.) **iOS keeps it in memory only** — a
+deliberate gap documented in `SessionStore.ios`, since the social features are
 Android-only today, and falling back to `NSUserDefaults` would leak a standing credential into
 unencrypted backups.
 

@@ -50,6 +50,7 @@ import com.hamgar.soundvibe.domain.usecase.auth.LogoutUseCase
 import com.hamgar.soundvibe.domain.usecase.auth.ObserveAuthStateUseCase
 import com.hamgar.soundvibe.domain.usecase.auth.RegisterUseCase
 import com.hamgar.soundvibe.domain.usecase.auth.RestoreSessionUseCase
+import com.hamgar.soundvibe.domain.usecase.auth.RetryRestoreSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.library.DeleteSongUseCase
 import com.hamgar.soundvibe.domain.usecase.library.DeleteSongsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ObserveAlbumsUseCase
@@ -240,6 +241,7 @@ val appModule = module {
 
     factory { ObserveAuthStateUseCase(get()) }
     factory { RestoreSessionUseCase(get()) }
+    factory { RetryRestoreSessionUseCase(get()) }
     factory { LoginUseCase(get()) }
     factory { RegisterUseCase(get()) }
     factory { LogoutUseCase(get(), get()) }

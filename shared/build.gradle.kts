@@ -61,7 +61,9 @@ kotlin {
             implementation(libs.jaudiotagger)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.livekit.android)
-            implementation(libs.androidx.security.crypto)
+            // Hosts the encrypted session blob — see SessionStore.android. Android-only because
+            // the Keystore that protects it is an Android mechanism.
+            implementation(libs.androidx.datastore.preferences)
             // FCM lives here rather than in :androidApp because PushTokens.android is the
             // actual of a common expect — the Kotlin side of push is shared code, and only
             // the SDK underneath is Android's.

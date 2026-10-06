@@ -14,6 +14,15 @@ class RestoreSessionUseCase(private val repository: AuthRepository) {
     suspend operator fun invoke() = repository.restore()
 }
 
+/**
+ * Re-reads stored credentials when a startup restore came up empty only because the Keystore
+ * was temporarily unavailable (e.g. the device restarted and had not been unlocked). Runs when
+ * the app returns to the foreground, so a reboot does not force a fresh sign-in.
+ */
+class RetryRestoreSessionUseCase(private val repository: AuthRepository) {
+    suspend operator fun invoke() = repository.retryRestore()
+}
+
 class LoginUseCase(private val repository: AuthRepository) {
     suspend operator fun invoke(email: String, password: String) = repository.login(email, password)
 }

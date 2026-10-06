@@ -50,6 +50,34 @@ class AuthRepositoryImplTest {
     }
 
     @Test
+    fun `a startup restore that only failed on a locked keystore is redone on foreground`() = runTest {
+        // A device rebooted and opened before being unlocked once keeps its Keystore closed:
+        // the blob is on disk, but load() cannot read it yet.
+        val store = FakeSessionStore(storedSession(), locked = true)
+        val repository = authRepository(store = store)
+        repository.restore()
+
+        assertIs<AuthState.SignedOut>(repository.authState.value)
+        assertTrue(store.canRetryLoad(), "el fallo es retryable")
+
+        store.locked = false
+        repository.retryRestore()
+
+        assertIs<AuthState.SignedIn>(repository.authState.value)
+        assertTrue(!store.cleared, "la sesion nunca se borro, solo no se podia leer")
+    }
+
+    @Test
+    fun `foreground retry is a no-op for an ordinary sign-out`() = runTest {
+        val repository = authRepository(store = FakeSessionStore(null))
+
+        repository.restore()
+        repository.retryRestore()
+
+        assertIs<AuthState.SignedOut>(repository.authState.value)
+    }
+
+    @Test
     fun `login persists the session so it survives a relaunch`() = runTest {
         val store = FakeSessionStore(null)
         val repository = authRepository(store = store)

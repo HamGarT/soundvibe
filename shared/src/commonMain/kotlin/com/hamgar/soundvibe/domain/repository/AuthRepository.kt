@@ -18,6 +18,14 @@ interface AuthRepository {
     /** Reads any stored session on startup, moving [AuthState] off `Unknown`. */
     suspend fun restore()
 
+    /**
+     * Re-runs [restore] when the startup one failed only because the store's Keystore was
+     * temporarily unavailable — a device restarted and was opened before being unlocked once.
+     * Called when the app returns to the foreground, so a reboot does not cost a sign-in for
+     * someone who stayed signed in everywhere else. A no-op when there is nothing retryable.
+     */
+    suspend fun retryRestore()
+
     suspend fun register(username: String, email: String, password: String)
 
     suspend fun login(email: String, password: String)

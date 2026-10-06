@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
@@ -148,9 +150,12 @@ fun App() {
         // draw over it: the bar is an overlay on top of the content, so it outranks anything
         // a screen raises from inside its own slot. See PlaylistDetailScreen.
         var modalOpen by remember { mutableStateOf(false) }
-        // Constructed for its side effect: loading the device library once per process, so no
-        // screen depends on Songs having been visited first. See AppViewModel.
-        koinViewModel<AppViewModel>()
+        val appViewModel: AppViewModel = koinViewModel()
+        // The one thing app start cannot wait for: a device opened before first unlock keeps
+        // its Keystore closed until then, so the startup restore fails with nothing wrong. Redo
+        // it whenever the app returns to the foreground — AppViewModel decides whether the
+        // failure was actually retryable, so this stays a cheap no-op for everyone else.
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { appViewModel.onForeground() }
         val playerViewModel: PlayerViewModel = koinViewModel()
         val playbackState by playerViewModel.playbackState.collectAsStateWithLifecycle()
 

@@ -44,6 +44,18 @@ class AuthRepositoryImpl(
         _authState.value = stored?.let { AuthState.SignedIn(it.toAccount()) } ?: AuthState.SignedOut
     }
 
+    override suspend fun retryRestore() {
+        // Only someone with no session and a store that says a credential is waiting on disk.
+        // Re-restoring over a SignedIn state (a fresh login since) would be pointless churn,
+        // and retrying an ordinary sign-out would do nothing but spin the DataStore.
+        if (_authState.value !is AuthState.SignedOut) return
+        if (!store.canRetryLoad()) return
+
+        val stored = store.load()
+        session = stored
+        _authState.value = stored?.let { AuthState.SignedIn(it.toAccount()) } ?: AuthState.SignedOut
+    }
+
     override suspend fun register(username: String, email: String, password: String) {
         // The server owns the rules — length, charset, uniqueness — and re-implementing them
         // here would only create a second opinion to keep in sync. The @ is stripped because
@@ -98,7 +110,7 @@ class AuthRepositoryImpl(
         }
     }
 
-    private fun adopt(response: AuthResponse) {
+    private suspend fun adopt(response: AuthResponse) {
         val stored = StoredSession(
             accessToken = response.tokens.accessToken,
             refreshToken = response.tokens.refreshToken,
@@ -112,7 +124,7 @@ class AuthRepositoryImpl(
         _authState.value = AuthState.SignedIn(stored.toAccount())
     }
 
-    private fun forgetSession() {
+    private suspend fun forgetSession() {
         session = null
         accessTokenObtainedAt = null
         store.clear()
