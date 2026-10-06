@@ -7,6 +7,7 @@ import com.hamgar.soundvibe.data.local.database.DatabaseDriverFactory
 import com.hamgar.soundvibe.data.push.PushRegistrar
 import com.hamgar.soundvibe.data.push.PushTokens
 import com.hamgar.soundvibe.data.remote.auth.AuthApi
+import com.hamgar.soundvibe.data.remote.onlinemusic.YtMusicApi
 import com.hamgar.soundvibe.data.remote.push.DevicesApi
 import com.hamgar.soundvibe.data.repository.AuthRepositoryImpl
 import com.hamgar.soundvibe.data.streaming.BroadcastClient
@@ -30,6 +31,7 @@ import com.hamgar.soundvibe.data.repository.FriendsRepositoryImpl
 import com.hamgar.soundvibe.data.repository.ListeningStatsRepositoryImpl
 import com.hamgar.soundvibe.data.repository.LyricsRepositoryImpl
 import com.hamgar.soundvibe.data.repository.MusicLibraryRepositoryImpl
+import com.hamgar.soundvibe.data.repository.OnlineMusicRepositoryImpl
 import com.hamgar.soundvibe.data.repository.PlaybackRepositoryImpl
 import com.hamgar.soundvibe.data.repository.PlaybackSessionRepositoryImpl
 import com.hamgar.soundvibe.data.repository.PlaylistRepositoryImpl
@@ -39,6 +41,7 @@ import com.hamgar.soundvibe.domain.repository.FriendsRepository
 import com.hamgar.soundvibe.domain.repository.ListeningStatsRepository
 import com.hamgar.soundvibe.domain.repository.LyricsRepository
 import com.hamgar.soundvibe.domain.repository.MusicLibraryRepository
+import com.hamgar.soundvibe.domain.repository.OnlineMusicRepository
 import com.hamgar.soundvibe.domain.repository.PlaybackRepository
 import com.hamgar.soundvibe.domain.repository.PlaybackSessionRepository
 import com.hamgar.soundvibe.domain.repository.PlaylistRepository
@@ -61,6 +64,7 @@ import com.hamgar.soundvibe.domain.usecase.library.UpdateSongMetadataUseCase
 import com.hamgar.soundvibe.domain.usecase.lyrics.GetLyricsUseCase
 import com.hamgar.soundvibe.domain.usecase.lyrics.ObserveLyricsUseCase
 import com.hamgar.soundvibe.domain.usecase.lyrics.SaveLyricsUseCase
+import com.hamgar.soundvibe.domain.usecase.onlinemusic.SearchOnlineUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.ObservePlaybackStateUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.ObserveQueueUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.PlayQueueUseCase
@@ -128,7 +132,7 @@ val appModule = module {
     single { get<SoundvibeDatabase>().playbackSessionQueries }
 
     single<MusicLibraryRepository> { MusicLibraryRepositoryImpl(get(), get(), get(), get()) }
-    single<PlaybackRepository> { PlaybackRepositoryImpl(get(), get(), get(), get()) }
+    single<PlaybackRepository> { PlaybackRepositoryImpl(get(), get(), get(), get(), get()) }
     single { get<SoundvibeDatabase>().playlistQueries }
     single<PlaylistRepository> { PlaylistRepositoryImpl(get(), get()) }
     single<ListeningStatsRepository> { ListeningStatsRepositoryImpl(get(), get(), get()) }
@@ -152,6 +156,11 @@ val appModule = module {
 
     // Auth is only reached for by the social features; the rest of the app works signed out.
     single { soundvibeHttpClient() }
+    // Internet music over YouTube Music's InnerTube API. Shares the process-wide client
+    // above — the same engine, timeout and JSON config — because there is nothing about a
+    // search request that needs its own.
+    single { YtMusicApi(get()) }
+    single<OnlineMusicRepository> { OnlineMusicRepositoryImpl(get()) }
     single { AuthApi(get(), Server.CORE_BASE_URL) }
     single<AuthRepository> { AuthRepositoryImpl(get(), get()) }
     single { BroadcastClient(get(), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
@@ -249,6 +258,8 @@ val appModule = module {
 
     factory { ObserveSettingsUseCase(get()) }
     factory { UpdateSettingsUseCase(get()) }
+
+    factory { SearchOnlineUseCase(get()) }
 }
 
 /** All Koin modules shared across platforms. iOS loads only these; Android additionally

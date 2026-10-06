@@ -31,6 +31,15 @@ data class SongArtwork(
  * Deliberately not the raw [Song.albumArtUri]: that one stays as it is, the album-art URI and
  * nothing else, because the media session hands it straight to the platform player for the
  * notification and lock screen, where it has to be a plain image URI.
+ *
+ * Online songs are resolved differently — see [isOnline]: there is no file to read a picture
+ * out of, and their [Song.uri] is a `ytmusic:` marker rather than anything fetchable, so the
+ * thumbnail URL *is* the artwork and goes in [SongArtwork.songUri]. The platform loader's
+ * http branch is the one that knows how to fetch it.
  */
 val Song.artwork: SongArtwork
-    get() = SongArtwork(songUri = uri, albumArtUri = albumArtUri, version = modifiedAtMs)
+    get() = if (isOnline) {
+        SongArtwork(songUri = albumArtUri ?: uri, version = modifiedAtMs)
+    } else {
+        SongArtwork(songUri = uri, albumArtUri = albumArtUri, version = modifiedAtMs)
+    }

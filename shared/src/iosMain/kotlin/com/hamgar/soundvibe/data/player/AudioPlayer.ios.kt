@@ -70,8 +70,7 @@ actual class AudioPlayer {
     }
 
     actual fun play(song: Song) {
-        val url = NSURL.fileURLWithPath(song.uri)
-        val item = AVPlayerItem(url)
+        val item = AVPlayerItem(mediaUrl(song))
         player.replaceCurrentItemWithPlayerItem(item)
         // setRate rather than play(): play() is defined as rate = 1.0 and would drop the
         // session's speed on every track change.
@@ -85,8 +84,7 @@ actual class AudioPlayer {
     }
 
     actual fun prepare(song: Song, positionMs: Long) {
-        val url = NSURL.fileURLWithPath(song.uri)
-        val item = AVPlayerItem(url)
+        val item = AVPlayerItem(mediaUrl(song))
         // replaceCurrentItemWithPlayerItem leaves an AVPlayer paused unless rate is set, so
         // the item simply loads and waits at the seeked position.
         player.replaceCurrentItemWithPlayerItem(item)
@@ -99,6 +97,23 @@ actual class AudioPlayer {
             speed = speed,
         )
     }
+
+    /**
+     * The AVPlayer item's URL for [song] — a file URL for a library track, a network URL for
+     * an online one (see `isOnline` in the domain model).
+     *
+     * The distinction exists because `fileURLWithPath` on `https://…` builds a *file* URL
+     * pointing at a file literally named `https://…`, which then fails to open with no error
+     * the user would ever see. `NSURL(string:)` is the network form, and a nil back from it
+     * means the string was not a URL at all — fall back to the file interpretation, which is
+     * the only one left, rather than hand AVPlayer a null item.
+     */
+    private fun mediaUrl(song: Song): NSURL =
+        if (song.uri.startsWith("http")) {
+            NSURL(string = song.uri) ?: NSURL.fileURLWithPath(song.uri)
+        } else {
+            NSURL.fileURLWithPath(song.uri)
+        }
 
     actual fun togglePlayPause() {
         if (player.rate == 0f) {

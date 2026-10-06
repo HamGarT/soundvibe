@@ -60,6 +60,7 @@ import com.hamgar.soundvibe.feature.friends.sent.SentRequestsScreen
 import com.hamgar.soundvibe.feature.home.HomeScreen
 import com.hamgar.soundvibe.feature.lyricseditor.LyricsEditorScreen
 import com.hamgar.soundvibe.feature.nowplaying.NowPlayingScreen
+import com.hamgar.soundvibe.feature.onlinesearch.OnlineSearchScreen
 import com.hamgar.soundvibe.feature.player.PlayerViewModel
 import com.hamgar.soundvibe.feature.playlists.PlaylistsScreen
 import com.hamgar.soundvibe.feature.playlists.detail.PlaylistDetailScreen
@@ -316,6 +317,15 @@ fun App() {
                                 isPlaying = playbackState.isPlaying,
                                 // A tab, not a page pushed over Home: the way elsewhere is the bar.
                                 onBack = null,
+                                onOpenOnlineSearch = { push(Route.OnlineSearch) },
+                                modifier = contentModifier,
+                            )
+                            // Pushed over Songs, so back returns to the library it was
+                            // reached from — the detour is the whole shape of the feature.
+                            Route.OnlineSearch -> OnlineSearchScreen(
+                                onBack = { pop() },
+                                currentSongId = playbackState.currentSong?.id,
+                                isPlaying = playbackState.isPlaying,
                                 modifier = contentModifier,
                             )
                             Route.Playlists -> PlaylistsScreen(
@@ -471,4 +481,6 @@ private fun titleFor(route: Route): String = when (route) {
     Route.Settings -> "Settings"
     Route.LyricsEditor -> "Edit lyrics"
     Route.AdvancedAppearance -> "Advanced"
+    // Never shown — the screen draws its own header. Present to keep this exhaustive.
+    Route.OnlineSearch -> "Online search"
 }

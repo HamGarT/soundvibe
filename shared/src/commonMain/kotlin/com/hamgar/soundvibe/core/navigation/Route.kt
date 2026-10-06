@@ -54,6 +54,17 @@ sealed interface Route {
     /** Reached from the Lyrics tab. Owns the transport while open, so it is a route rather
      *  than a sheet over the player — see LyricsEditorScreen. */
     data object LyricsEditor : Route
+
+    /**
+     * Search for music on the internet, pushed over [Songs].
+     *
+     * A route and not an expansion of the Songs search field because the two answer different
+     * questions — one asks what is already on the device, the other asks what exists at all —
+     * and sharing a field would make every keystroke do both. A pushed page rather than a tab
+     * because it is reached *from* Songs and has nowhere on the bottom bar to live: online
+     * results are a detour from the library, not a fourth place to be.
+     */
+    data object OnlineSearch : Route
 }
 
 /** The three tabs inside [Route.NowPlaying]. */

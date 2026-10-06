@@ -15,7 +15,8 @@ folders like this:
 | 2. Now Playing (turntable) | `feature/nowplaying` | Hosts the Library · Song · Lyrics tabs (below) plus shared transport/seek/queue state. |
 | 3. Lyrics | `feature/nowplaying/lyrics` | A tab inside Now Playing, not a standalone route. |
 | 4. Library (in-player) | `feature/nowplaying/library` | 2-up album grid tab, distinct from the flat `feature/songs` list. |
-| 5. Songs | `feature/songs` | Every file on the device; format filter chips, sort, rescan. |
+| 5. Songs | `feature/songs` | Every file on the device; format filter chips, sort, rescan. Its header's globe opens Online search. |
+| — Online search | `feature/onlinesearch` | Internet results over YouTube Music, pushed over Songs. The only screen that talks to `data/remote/onlinemusic`; results are plain `Song`s and play through the same queue — see §6. |
 | 6. Playlists | `feature/playlists` | The "Crates" destination: a Crates ⇄ Albums toggle over two panes — the crates mosaic and a 2-up album grid derived from the same `ObserveAlbumsUseCase` the in-player Library tab reads. |
 | — Album detail | `feature/albums/detail` | One album's tracks, pushed over the Albums shelf. Sibling of `feature/playlists/detail`, minus the rename/delete menu — an album is a reading of the tags, not something the user assembled. |
 | 7. Top songs | `feature/topsongs` | Period toggle over `ListeningStatsRepository`. |
@@ -109,7 +110,7 @@ soundvibe/
 │   │       │       └── component/       # SongRow, MiniPlayerBar — shared across features
 │   │       │
 │   │       ├── domain/                  # unchanged shape — model/, repository/, usecase/{library,
-│   │       │                            # playback, playlist, lyrics, social, stats}/
+│   │       │                            # playback, playlist, lyrics, social, stats, onlinemusic}/
 │   │       │
 │   │       ├── data/
 │   │       │   ├── repository/          # *RepositoryImpl for every domain repository interface —
@@ -121,6 +122,7 @@ soundvibe/
 │   │       │   │                        # (DatabaseDriverFactory) is expect/actual.
 │   │       │   ├── remote/friends/      # FriendsApi / ActiveHostsApi / ShareSettingsApi — core and
 │   │       │   │                        # signaling over HTTP and WebSocket
+│   │       │   ├── remote/onlinemusic/  # YtMusicApi — YouTube Music InnerTube: search + player
 │   │       │   ├── remote/push/         # DevicesApi — registers this phone's FCM token with core
 │   │       │   ├── push/                # PushRegistrar (common, watches auth) + expect PushTokens
 │   │       │   │                        # (FCM on Android, none on iOS)
@@ -146,6 +148,7 @@ soundvibe/
 │   │           │   ├── library/         # NowPlayingLibraryTab/ViewModel/UiState — 2-up album grid
 │   │           │   └── lyrics/          # LyricsTab/ViewModel/UiState — synced lines
 │   │           ├── songs/               # SongsScreen/ViewModel/UiState — flat device file list
+│   │           ├── onlinesearch/        # OnlineSearchScreen/ViewModel/UiState — internet search
 │   │           ├── playlists/           # PlaylistsScreen/ViewModel/UiState — crates grid
 │   │           ├── topsongs/            # TopSongsScreen/ViewModel/UiState — ranked + period toggle
 │   │           ├── friends/             # FriendsScreen/ViewModel/UiState — presence + sessions
@@ -452,3 +455,37 @@ features, the shared part belongs in `core/designsystem` or `domain`.
 | Images | Coil 3 (multiplatform) |
 | Navigation | hand-rolled `Route` state today (see §0); Compose Multiplatform Navigation once it needs a real back stack or deep links |
 | Testing | kotlin-test, Turbine, Koin-test |
+
+## 6. Online music
+
+Search and playback of internet music over YouTube Music, Android-first. This lives only on
+the `musica-online` branch: `main` is the Play Store build and stays a device-only player,
+so nothing here may write to the library, the database, or the session — an online track
+leaves no residue when the screen that found it goes away.
+
+**Two endpoints, no SDK.** `data/remote/onlinemusic/YtMusicApi.kt` posts to InnerTube
+directly: search as `WEB_REMIX` (the YouTube Music web client), the player as `ANDROID`
+(the client whose responses carry unciphered stream URLs — the web client's are behind a
+`signatureCipher` that would need YouTube's obfuscated JS to open). Parsers are
+`internal` functions pinned against captured fixtures in `commonTest`.
+
+**An online track is a `Song`.** Everything downstream — queue, transport, stats, session
+— already speaks `Song`, so results are `Song`s carrying two markers instead of parallel
+types: `id = "yt:<videoId>"` (stable, what everything keys on) and `uri = "ytmusic:<videoId>"`
+(deliberately *not* a URL — see below). `domain/model/OnlineSong.kt` owns the markers and
+the one factory that makes them.
+
+**Resolve at play time.** YouTube stream URLs expire in hours, so `Song.uri` stays a marker
+and `PlaybackRepositoryImpl.start()` swaps in the live URL via
+`OnlineMusicRepository.resolveStream()` just before the player is handed the track — the
+one place already responsible for "a track actually begins", cancelled by whatever plays
+next so two resolves cannot race. Local files take the old synchronous path untouched.
+`resolveStream` is identity for them, which is what lets both kinds share the seam.
+
+**Artwork** rides `albumArtUri` as a thumbnail URL; `Song.artwork` hands it to the loader as
+`songUri`, and Android's `SongArtworkFetcher` grew an http branch to fetch it. iOS artwork
+is unsupported across the whole app today, online included — the placeholder shows.
+
+**Status by platform:** Android is complete (search, play, artwork, notification). iOS gets
+the search screen and AVPlayer streaming (`NSURL(string:)` for http), but could not be
+compile-verified from this machine and its artwork is placeholder-only.

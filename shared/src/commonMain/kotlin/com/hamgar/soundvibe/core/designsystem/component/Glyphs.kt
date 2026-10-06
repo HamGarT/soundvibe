@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -106,6 +107,54 @@ fun SearchGlyph(
             strokeWidth = stroke,
             cap = StrokeCap.Round,
         )
+    }
+}
+
+/**
+ * A wireframe globe — the online-music affordance next to [SearchGlyph] in Songs' header.
+ *
+ * Outer circle, equator, one meridian: three strokes that read as "the rest of the world"
+ * without importing an icon set for a single glyph. Same line weight as the search glass, so
+ * the two sit together as one pair of choices rather than two unrelated icons.
+ */
+@Composable
+fun GlobeGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 22.dp,
+    color: Color = Color(0xFFC3C3CD),
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.077f
+        val center = Offset(w * 0.5f, w * 0.5f)
+        val radius = w * 0.36f
+
+        drawCircle(
+            color = color,
+            radius = radius,
+            center = center,
+            style = Stroke(width = stroke),
+        )
+        // The equator, spanning exactly the circle's width at its middle.
+        drawLine(
+            color = color,
+            start = Offset(center.x - radius, center.y),
+            end = Offset(center.x + radius, center.y),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        // The meridian, as a narrow oval standing in for the sphere's edge-on longitude.
+        val path = Path().apply {
+            addOval(
+                Rect(
+                    left = center.x - w * 0.14f,
+                    top = center.y - radius,
+                    right = center.x + w * 0.14f,
+                    bottom = center.y + radius,
+                ),
+            )
+        }
+        drawPath(path = path, color = color, style = Stroke(width = stroke))
     }
 }
 

@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hamgar.soundvibe.core.common.formatStorageSize
+import com.hamgar.soundvibe.core.designsystem.component.GlobeGlyph
 import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.RefreshBox
 import com.hamgar.soundvibe.core.designsystem.component.ScreenHeader
@@ -56,6 +57,7 @@ fun SongsScreen(
     currentSongId: String?,
     isPlaying: Boolean,
     onBack: (() -> Unit)?,
+    onOpenOnlineSearch: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SongsViewModel = koinViewModel(),
 ) {
@@ -81,18 +83,30 @@ fun SongsScreen(
                         onClick = viewModel::onDeleteSelectedClick,
                     )
                 } else {
-                    SearchGlyph(
-                        // Tinted while open, so the header still says why the list is short
-                        // once the field has scrolled out of mind.
-                        color = if (uiState.isSearchOpen) {
-                            SoundvibeColors.Accent
-                        } else {
-                            SoundvibeColors.TextSecondary
-                        },
-                        modifier = Modifier.clickable {
-                            if (uiState.isSearchOpen) viewModel.onSearchClose() else viewModel.onSearchOpen()
-                        },
-                    )
+                    // The globe and the glass, as a pair of questions: "the rest of the
+                    // world" and "this device". Sizing the row rather than the glyphs keeps
+                    // the hit targets the same distance apart as the icons sit.
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GlobeGlyph(
+                            color = SoundvibeColors.TextSecondary,
+                            modifier = Modifier.clickable(onClick = onOpenOnlineSearch),
+                        )
+                        SearchGlyph(
+                            // Tinted while open, so the header still says why the list is short
+                            // once the field has scrolled out of mind.
+                            color = if (uiState.isSearchOpen) {
+                                SoundvibeColors.Accent
+                            } else {
+                                SoundvibeColors.TextSecondary
+                            },
+                            modifier = Modifier.clickable {
+                                if (uiState.isSearchOpen) viewModel.onSearchClose() else viewModel.onSearchOpen()
+                            },
+                        )
+                    }
                 }
             },
         )

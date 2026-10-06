@@ -10,6 +10,7 @@ import com.hamgar.soundvibe.feature.lyricseditor.LyricsEditorViewModel
 import com.hamgar.soundvibe.feature.nowplaying.NowPlayingViewModel
 import com.hamgar.soundvibe.feature.nowplaying.library.NowPlayingLibraryViewModel
 import com.hamgar.soundvibe.feature.nowplaying.lyrics.LyricsViewModel
+import com.hamgar.soundvibe.feature.onlinesearch.OnlineSearchViewModel
 import com.hamgar.soundvibe.feature.player.PlayerViewModel
 import com.hamgar.soundvibe.feature.playlists.PlaylistsViewModel
 import com.hamgar.soundvibe.feature.playlists.detail.PlaylistDetailViewModel
@@ -37,6 +38,7 @@ val featureModule = module {
         PlaylistDetailViewModel(params.get(), get(), get(), get(), get(), get(), get(), get(), get())
     }
     viewModel { TopSongsViewModel(get(), get()) }
+    viewModel { OnlineSearchViewModel(get(), get()) }
     viewModel {
         FriendsViewModel(
             get(), get(), get(), get(), get(), get(),

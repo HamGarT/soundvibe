@@ -17,6 +17,8 @@ import kotlinx.coroutines.withContext
 import okio.Buffer
 import okio.buffer
 import okio.source
+import java.net.HttpURLConnection
+import java.net.URL
 
 actual fun ImageLoader.Builder.withPlatformArtwork(): ImageLoader.Builder = components {
     add(SongArtworkFetcher.Factory())
@@ -43,6 +45,11 @@ private class SongArtworkFetcher(
 ) : Fetcher {
 
     override suspend fun fetch(): FetchResult? = withContext(Dispatchers.IO) {
+        // Online songs carry a thumbnail URL in songUri rather than a file: neither
+        // MediaMetadataRetriever nor ContentResolver can open it, and both below would fail
+        // on it. The network is the only source for it, so it is asked first and alone.
+        if (data.songUri.startsWith("http")) return@withContext remoteArtwork()
+
         val context = options.context
         embeddedPicture(context)?.let { bytes ->
             return@withContext SourceFetchResult(
@@ -55,6 +62,43 @@ private class SongArtworkFetcher(
             )
         }
         albumArt(context)
+    }
+
+    /**
+     * The online artwork: a YouTube thumbnail fetched over http(s).
+     *
+     * Read fully into memory rather than streamed into Coil's disk cache through a temp file,
+     * which is what the source-based paths below do for local content: these images are a
+     * few dozen kilobytes, the fetch is already on [Dispatchers.IO], and Buffer-backed
+     * sources keep the fetcher free of cache-directory bookkeeping it would only get wrong.
+     * Coil's own memory/disk caches still key on the URL, so each thumbnail is downloaded
+     * once.
+     *
+     * Any failure — no network, a 404, an unreadable body — is a miss rather than an error:
+     * the row falls back to the placeholder, exactly as a file with no cover would.
+     */
+    private fun remoteArtwork(): FetchResult? {
+        val connection = runCatching {
+            URL(data.songUri).openConnection() as HttpURLConnection
+        }.getOrNull() ?: return null
+        return try {
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 10_000
+            val bytes = connection.inputStream.use { it.readBytes() }
+            if (bytes.isEmpty()) return null
+            SourceFetchResult(
+                source = ImageSource(
+                    source = Buffer().apply { write(bytes) },
+                    fileSystem = options.fileSystem,
+                ),
+                mimeType = null,
+                dataSource = DataSource.NETWORK,
+            )
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection.disconnect()
+        }
     }
 
     /** The file's own APIC/covr frame, or null when it has none — or cannot be read. */

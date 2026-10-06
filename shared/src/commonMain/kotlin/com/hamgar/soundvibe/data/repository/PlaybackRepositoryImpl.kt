@@ -1,6 +1,7 @@
 package com.hamgar.soundvibe.data.repository
 
 import com.hamgar.soundvibe.core.common.currentTimeMillis
+import com.hamgar.soundvibe.core.common.logDebug
 import com.hamgar.soundvibe.data.player.AudioPlayer
 import com.hamgar.soundvibe.data.player.QueueManager
 import com.hamgar.soundvibe.domain.model.PlaybackSpeed
@@ -9,11 +10,15 @@ import com.hamgar.soundvibe.domain.model.Queue
 import com.hamgar.soundvibe.domain.model.RepeatMode
 import com.hamgar.soundvibe.domain.model.SleepTimer
 import com.hamgar.soundvibe.domain.model.Song
+import com.hamgar.soundvibe.domain.model.isOnline
 import com.hamgar.soundvibe.domain.repository.ListeningStatsRepository
+import com.hamgar.soundvibe.domain.repository.OnlineMusicRepository
 import com.hamgar.soundvibe.domain.repository.PlaybackRepository
 import com.hamgar.soundvibe.domain.repository.SettingsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -21,17 +26,31 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val LOG = "PlaybackRepositoryImpl"
 
 class PlaybackRepositoryImpl(
     private val audioPlayer: AudioPlayer,
     private val queueManager: QueueManager,
     private val listeningStats: ListeningStatsRepository,
     private val settings: SettingsRepository,
+    private val online: OnlineMusicRepository,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : PlaybackRepository {
 
     override val playbackState: StateFlow<PlaybackState> = audioPlayer.state
     override val queue: StateFlow<Queue> = queueManager.queue
+
+    /**
+     * The in-flight resolution of an online track, cancelled by whatever plays next.
+     *
+     * Resolving means a network round trip before anything is audible, and a second tap while
+     * one is out is a decision, not a queue: the later tap wins, the earlier answer is
+     * discarded before it can reach the player. Without this, two resolves racing would play
+     * whichever googlevideo host answered first — not the song that was pressed.
+     */
+    private var startJob: Job? = null
 
     init {
         // Auto-advance. The player knows a track finished but nothing about what follows it;
@@ -109,6 +128,9 @@ class PlaybackRepositoryImpl(
         shuffle: Boolean,
         repeatMode: RepeatMode,
     ) {
+        // A restore arriving while an online resolve is still out would be played over the
+        // moment the answer lands — and the resolve's caller believed it had been superseded.
+        startJob?.cancel()
         val song = queueManager.set(songs, startIndex) ?: return
         queueManager.setShuffle(shuffle)
         queueManager.setRepeatMode(repeatMode)
@@ -124,7 +146,12 @@ class PlaybackRepositoryImpl(
     override fun skipToIndex(index: Int) { queueManager.jumpTo(index)?.let(::start) }
     override fun setShuffle(enabled: Boolean) = queueManager.setShuffle(enabled)
     override fun setRepeatMode(mode: RepeatMode) = queueManager.setRepeatMode(mode)
-    override fun stop() = audioPlayer.stop()
+
+    override fun stop() {
+        // Stop means stop, including for a track that has not finished resolving yet.
+        startJob?.cancel()
+        audioPlayer.stop()
+    }
 
     override fun refreshSongMetadata(song: Song) {
         queueManager.replaceSong(song)
@@ -140,9 +167,36 @@ class PlaybackRepositoryImpl(
      * track, skipping forward or back — arrives here and counts once. Equally, the skips
      * above only reach it when the queue actually yielded a track, so pressing next at the
      * end of a queue with repeat off counts nothing, because nothing plays.
+     *
+     * Local files still play synchronously, exactly as they always did: the [Song] they
+     * arrive in is already playable. An online track is not — its [Song.uri] is a `ytmusic:`
+     * marker until [OnlineMusicRepository.resolveStream] swaps in a live URL, which is a
+     * network round trip and so runs on [startJob], off the calling thread, with the player
+     * handed the result on the main dispatcher where ExoPlayer expects to be touched.
      */
     private fun start(song: Song) {
-        audioPlayer.play(song)
-        scope.launch { listeningStats.recordPlay(song.id, currentTimeMillis()) }
+        startJob?.cancel()
+        if (!song.isOnline) {
+            audioPlayer.play(song)
+            scope.launch { listeningStats.recordPlay(song.id, currentTimeMillis()) }
+            return
+        }
+
+        startJob = scope.launch {
+            val playable = try {
+                online.resolveStream(song)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Exception) {
+                // No stream, no play: the queue and whatever was playing before stay put, and
+                // the log says why. The screen that offered the track has no channel back to
+                // here, and inventing an error state in the player for one failed tap would
+                // be a bigger surface than the failure deserves.
+                logDebug(LOG, "resolve failed for ${song.id}: ${failure.message}")
+                return@launch
+            }
+            withContext(Dispatchers.Main) { audioPlayer.play(playable) }
+            listeningStats.recordPlay(song.id, currentTimeMillis())
+        }
     }
 }
