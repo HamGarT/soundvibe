@@ -1,5 +1,5 @@
 [versions]
-agp = "9.0.1"
+agp = "9.1.1"
 android-compileSdk = "36"
 # 29 (Android 10) is the floor because that is where MediaCodec gained an Opus
 # encoder, and broadcasting to friends depends on it. See OpusStreamEncoder.
