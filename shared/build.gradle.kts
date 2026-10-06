@@ -61,6 +61,9 @@ kotlin {
             implementation(libs.jaudiotagger)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.livekit.android)
+            // Renders the turntable deck on Android — the actual of TurntableDeck's expect.
+            // iOS keeps drawing the deck by hand (see turntable.kt), so this dep is Android-only.
+            implementation(libs.rive.android)
             // Hosts the encrypted session blob — see SessionStore.android. Android-only because
             // the Keystore that protects it is an Android mechanism.
             implementation(libs.androidx.datastore.preferences)

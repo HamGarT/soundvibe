@@ -17,6 +17,9 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.koin.core)
     implementation(libs.koin.android)
+    // Runs the RiveInitializer declared in the manifest, so Rive's native runtime is linked
+    // before any composable can reach for it. See AndroidManifest.xml.
+    implementation(libs.androidx.startup.runtime)
 
     // PlaybackService hosts the MediaSession the system draws its media controls from; it
     // attaches to the ExoPlayer that lives in :shared.
@@ -43,7 +46,7 @@ android {
         versionCode = 1
         versionName = "1.0"
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            abiFilters += listOf("arm64-v8a")
         }
     }
     packaging {
