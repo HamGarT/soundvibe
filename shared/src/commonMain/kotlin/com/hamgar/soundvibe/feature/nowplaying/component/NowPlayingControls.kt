@@ -332,15 +332,15 @@ private fun UtilityRow(
 
     // Why sharing did not start. Without this the whole failure is invisible: the button
     // simply stays grey and the user has no idea whether they missed it or it refused.
-    broadcastMessage?.let { message ->
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodySmall,
-            color = UtilityGrey,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(start = 30.dp, end = 30.dp, top = 10.dp),
-        )
-    }
+//    broadcastMessage?.let { message ->
+//        Text(
+//            text = message,
+//            style = MaterialTheme.typography.bodySmall,
+//            color = UtilityGrey,
+//            textAlign = TextAlign.Center,
+//            modifier = Modifier.fillMaxWidth().padding(start = 30.dp, end = 30.dp, top = 10.dp),
+//        )
+//    }
     }
 }
 
