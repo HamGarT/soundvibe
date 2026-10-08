@@ -7,6 +7,10 @@ import com.hamgar.soundvibe.data.local.database.DatabaseDriverFactory
 import com.hamgar.soundvibe.data.push.PushRegistrar
 import com.hamgar.soundvibe.data.push.PushTokens
 import com.hamgar.soundvibe.data.remote.auth.AuthApi
+import com.hamgar.soundvibe.data.remote.lyrics.LrclibProvider
+import com.hamgar.soundvibe.data.remote.lyrics.LyricsProvider
+import com.hamgar.soundvibe.data.remote.lyrics.RemoteLyricsFetcher
+import com.hamgar.soundvibe.data.remote.lyrics.SimpmusicProvider
 import com.hamgar.soundvibe.data.remote.onlinemusic.YtMusicApi
 import com.hamgar.soundvibe.data.remote.push.DevicesApi
 import com.hamgar.soundvibe.data.repository.AuthRepositoryImpl
@@ -151,7 +155,19 @@ val appModule = module {
     single<ListeningStatsRepository> { ListeningStatsRepositoryImpl(get(), get(), get(), get()) }
     single { get<SoundvibeDatabase>().lyricLineQueries }
     single { get<SoundvibeDatabase>().lyricDocumentQueries }
-    single<LyricsRepository> { LyricsRepositoryImpl(get(), get()) }
+    // The two lyric catalogues and the resolver that asks them in the configured order —
+    // which is read from settings at call time, not fixed here, so swapping the order needs
+    // no new graph. One binding per type rather than a bound list, to keep the graph
+    // checkable one entry at a time.
+    single { LrclibProvider(get()) }
+    single { SimpmusicProvider(get()) }
+    single {
+        RemoteLyricsFetcher(
+            get(),
+            listOf<LyricsProvider>(get<LrclibProvider>(), get<SimpmusicProvider>()),
+        )
+    }
+    single<LyricsRepository> { LyricsRepositoryImpl(get(), get(), get(), get()) }
     // A single instance for the process: Settings writes preferences that Now Playing reads.
     single<SettingsRepository> { SettingsRepositoryImpl(get()) }
     single<PlaybackSessionRepository> { PlaybackSessionRepositoryImpl(get()) }

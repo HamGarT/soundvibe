@@ -3,6 +3,7 @@ package com.hamgar.soundvibe.core.di
 import android.app.Application
 import android.content.Context
 import app.cash.sqldelight.db.SqlDriver
+import com.hamgar.soundvibe.data.remote.lyrics.LyricsProvider
 import com.hamgar.soundvibe.feature.onlinemusic.OnlineSource
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +55,14 @@ class DiGraphTest {
             // is handed in as a parameter by navigation (`parametersOf(source)`), never
             // resolved from the graph; see FeatureModule.
             OnlineSource::class,
+            // RemoteLyricsFetcher takes its provider queue as `List<LyricsProvider>`, but the
+            // queue is assembled inside its own definition
+            // (`listOf(get<LrclibProvider>(), get<SimpmusicProvider>())` in AppModule), so the
+            // graph holds the two concrete providers and no binding for the interface — nor
+            // could it: Koin maps one type to one definition, and this slot needs two.
+            // verify() unwraps a List<T> constructor parameter and checks only T against the
+            // graph, so the interface's absence reads as a missing definition.
+            LyricsProvider::class,
         )
 
         // Verified as one graph, not module by module: view models live in featureModule but

@@ -1,0 +1,11 @@
+-- Version 8 → 9: records where a song's lyrics came from.
+--
+-- Required for the same reason as every migration before it: columns added to a .sq file only
+-- change what a freshly created database gets, and without these an existing install's fetched
+-- documents would have nowhere to record their origin — the label at the top of the Lyrics tab
+-- reads it, and a refetch deciding whether the words were the user's needs it too.
+--
+-- NULL rather than a default: rows written before this version genuinely do not have an origin
+-- anyone recorded, and inventing one would be worse than the honest empty.
+ALTER TABLE lyricDocument ADD COLUMN source TEXT;
+ALTER TABLE lyricDocument ADD COLUMN videoId TEXT;

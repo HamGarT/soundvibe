@@ -28,6 +28,15 @@ data class LyricLine(
 data class Lyrics(
     val songId: String,
     val lines: List<LyricLine>,
+    /**
+     * Which catalogue supplied these lines — a [LyricsSource] id, or null for lyrics the user
+     * entered themselves (or fetched before origins were recorded).
+     *
+     * Carried on the document rather than looked up when needed: it is a property of what the
+     * words *are* — the label at the top of the Lyrics tab — and a document without a recorded
+     * origin does not become somebody's because a service was consulted later.
+     */
+    val source: String? = null,
 ) {
     companion object {
         fun empty(songId: String) = Lyrics(songId, emptyList())

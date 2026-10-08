@@ -41,6 +41,7 @@ import com.hamgar.soundvibe.domain.model.AccentChoice
 import com.hamgar.soundvibe.domain.model.DisplayFont
 import com.hamgar.soundvibe.domain.model.GlowLevel
 import com.hamgar.soundvibe.domain.model.GlowStyle
+import com.hamgar.soundvibe.domain.model.LyricsProviderOrder
 import com.hamgar.soundvibe.domain.model.SleepTimer
 import com.hamgar.soundvibe.domain.model.ThemeMode
 import com.hamgar.soundvibe.feature.settings.component.FlatCard
@@ -232,6 +233,44 @@ fun SettingsScreen(
                         SettingsSwitch(
                             checked = settings.showUtilityRow,
                             onToggle = viewModel::onUtilityRowToggled,
+                            accent = accent,
+                        )
+                    }
+                }
+
+                SectionLabel("Lyrics", modifier = Modifier.padding(top = 28.dp, bottom = 12.dp))
+
+                // The order is the whole choice: whichever leads still has the other as its
+                // fallback, so no option can leave a song unasked-about.
+                SegmentedControl(
+                    options = LyricsProviderOrder.entries,
+                    selected = settings.lyricsProviderOrder,
+                    label = { it.label },
+                    onSelect = viewModel::onLyricsProviderOrderSelected,
+                    fill = true,
+                    accent = accent,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                FlatCard(modifier = Modifier.padding(top = 14.dp)) {
+                    SettingsRow(
+                        title = "Prefer timed lyrics",
+                        subtitle = "Highlight lines as the song plays",
+                    ) {
+                        SettingsSwitch(
+                            checked = settings.lyricsPreferSynced,
+                            onToggle = viewModel::onLyricsPreferSyncedToggled,
+                            accent = accent,
+                        )
+                    }
+                    SettingsRow(
+                        title = "Keep saved lyrics",
+                        subtitle = "Fetching only fills in songs that have none",
+                        showDivider = false,
+                    ) {
+                        SettingsSwitch(
+                            checked = settings.lyricsDontOverwrite,
+                            onToggle = viewModel::onLyricsDontOverwriteToggled,
                             accent = accent,
                         )
                     }

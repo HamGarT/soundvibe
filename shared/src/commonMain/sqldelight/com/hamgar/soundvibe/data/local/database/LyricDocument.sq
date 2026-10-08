@@ -13,7 +13,17 @@ CREATE TABLE lyricDocument (
     songId     TEXT PRIMARY KEY NOT NULL,
     title      TEXT    NOT NULL,
     artist     TEXT    NOT NULL,
-    durationMs INTEGER NOT NULL
+    durationMs INTEGER NOT NULL,
+
+    -- Which catalogue supplied the words: 'lrclib' or 'simpmusic' — the two constants in
+    -- LyricsSource. NULL for lyrics the user entered themselves, or fetched before this
+    -- column existed; the honest empty rather than a guess.
+    source     TEXT,
+
+    -- The video a catalogue keyed the words under when it had to search for them. Stored
+    -- because it is only learnable at fetch time: the next lookup for the same song can go
+    -- straight at this video instead of searching the catalogue all over again.
+    videoId    TEXT
 );
 
 -- The fallback lookup is by title and artist; duration is then compared in a range, so it
@@ -26,9 +36,16 @@ FROM lyricDocument
 WHERE title = ? AND artist = ? AND durationMs BETWEEN ? AND ?
 LIMIT 1;
 
+-- The origin travels with every write of the metadata: INSERT OR REPLACE replaces the whole
+-- row, so a caller that means to leave the provenance alone passes the current values back.
 upsert:
-INSERT OR REPLACE INTO lyricDocument(songId, title, artist, durationMs)
-VALUES (?, ?, ?, ?);
+INSERT OR REPLACE INTO lyricDocument(songId, title, artist, durationMs, source, videoId)
+VALUES (?, ?, ?, ?, ?, ?);
+
+selectProvenance:
+SELECT source, videoId
+FROM lyricDocument
+WHERE songId = ?;
 
 deleteForSong:
 DELETE FROM lyricDocument

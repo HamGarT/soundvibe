@@ -12,6 +12,7 @@ import com.hamgar.soundvibe.domain.model.DisplayFont
 import com.hamgar.soundvibe.domain.model.GlowLevel
 import com.hamgar.soundvibe.domain.model.GlowStyle
 import com.hamgar.soundvibe.domain.model.ListeningStatsSummary
+import com.hamgar.soundvibe.domain.model.LyricsProviderOrder
 import com.hamgar.soundvibe.domain.model.SleepTimer
 import com.hamgar.soundvibe.domain.model.StatsPeriod
 import com.hamgar.soundvibe.domain.model.ThemeMode
@@ -91,6 +92,14 @@ class SettingsViewModel(
     fun onGaplessToggled() = edit { it.copy(gaplessPlayback = !it.gaplessPlayback) }
     fun onSpinRecordToggled() = edit { it.copy(spinRecord = !it.spinRecord) }
     fun onUtilityRowToggled() = edit { it.copy(showUtilityRow = !it.showUtilityRow) }
+
+    /* ── Lyrics ───────────────────────────────────────────────────────────── */
+    fun onLyricsProviderOrderSelected(order: LyricsProviderOrder) =
+        edit { it.copy(lyricsProviderOrder = order) }
+
+    fun onLyricsPreferSyncedToggled() = edit { it.copy(lyricsPreferSynced = !it.lyricsPreferSynced) }
+
+    fun onLyricsDontOverwriteToggled() = edit { it.copy(lyricsDontOverwrite = !it.lyricsDontOverwrite) }
 
     /** Takes effect immediately — the library is filtered as it is read, not as it is scanned,
      *  so nothing has to be re-read from the device. */

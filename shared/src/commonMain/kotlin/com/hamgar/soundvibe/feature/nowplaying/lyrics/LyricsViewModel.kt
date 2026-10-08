@@ -76,6 +76,7 @@ class LyricsViewModel(
             } else {
                 0f
             },
+            source = currentLyrics.source,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LyricsUiState())
 

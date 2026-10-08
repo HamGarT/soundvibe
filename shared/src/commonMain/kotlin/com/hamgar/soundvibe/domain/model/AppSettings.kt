@@ -156,6 +156,32 @@ data class AppSettings(
      * next to it rather than spread across this class.
      */
     val equalizer: EqualizerSettings = EqualizerSettings(),
+    /**
+     * Which of the two lyric catalogues is asked first — see [LyricsProviderOrder].
+     *
+     * The order matters only when both are worth asking: the first one that answers wins,
+     * and the second is the fallback. Swapping it is for when one catalogue consistently
+     * knows a listener's music better than the other.
+     */
+    val lyricsProviderOrder: LyricsProviderOrder = LyricsProviderOrder.LRCLIB_FIRST,
+    /**
+     * Whether a fetched document prefers the line-timed body when a provider offers both
+     * timed and untimed words.
+     *
+     * On by default because timing is what the player highlights against — it is the whole
+     * difference between lyrics that follow the track and lyrics that scroll. Off, the plain
+     * text wins and the timing is dropped, which is what someone who only reads ahead wants.
+     */
+    val lyricsPreferSynced: Boolean = true,
+    /**
+     * Whether a fetch may replace lyrics that are already saved for a song.
+     *
+     * On by default: what is in the database was either typed by the user or accepted by
+     * them, and neither should be silently overwritten because a catalogue was consulted
+     * again. Off, a fetch may upgrade what is there — the one real case being untimed lines
+     * gaining timing from a provider that has it.
+     */
+    val lyricsDontOverwrite: Boolean = true,
 ) {
     companion object {
         val CROSSFADE_RANGE = 0..12
@@ -235,4 +261,24 @@ enum class SleepTimer(val label: String, val minutes: Int?) {
     M15("15m", 15),
     M30("30m", 30),
     M60("60m", 60),
+}
+
+/**
+ * Which lyric catalogue is asked first when a song has none.
+ *
+ * [preferredId] is the [LyricsSource] that goes to the front of the queue; the other one
+ * follows as the fallback, so both entries name a complete strategy rather than a half
+ * choice — there is no configuration in which the second catalogue is not asked at all.
+ *
+ * [label] is what the settings picker shows: the order is the choice, so the label says so.
+ *
+ * Stored as the enum name by the settings layer; the id inside it is what actually matches
+ * a provider, and it never changes.
+ */
+enum class LyricsProviderOrder(val preferredId: String, val label: String) {
+    /** LRCLIB first — the open catalogue keyed by title and artist; SimpMusic on a miss. */
+    LRCLIB_FIRST(LyricsSource.LRCLIB, "LRCLIB first"),
+
+    /** SimpMusic first — the catalogue keyed by video id; LRCLIB on a miss. */
+    SIMPMUSIC_FIRST(LyricsSource.SIMPMUSIC, "SimpMusic first"),
 }

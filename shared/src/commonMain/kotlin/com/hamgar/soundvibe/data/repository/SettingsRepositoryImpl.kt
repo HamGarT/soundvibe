@@ -9,6 +9,7 @@ import com.hamgar.soundvibe.domain.model.EqualizerSettings
 import com.hamgar.soundvibe.domain.model.GlowLevel
 import com.hamgar.soundvibe.domain.model.FilmGrainScope
 import com.hamgar.soundvibe.domain.model.GlowStyle
+import com.hamgar.soundvibe.domain.model.LyricsProviderOrder
 import com.hamgar.soundvibe.domain.model.ShelfGridStyle
 import com.hamgar.soundvibe.domain.model.ShelfViewMode
 import com.hamgar.soundvibe.domain.model.SleepTimer
@@ -55,6 +56,9 @@ private const val KEY_EQ_GAINS = "eq_gains"
 private const val KEY_EQ_PREAMP = "eq_preamp_db"
 private const val KEY_EQ_BASS_BOOST = "eq_bass_boost"
 private const val KEY_EQ_SPATIAL = "eq_spatial_audio"
+private const val KEY_LYRICS_PROVIDER_ORDER = "lyrics_provider_order"
+private const val KEY_LYRICS_PREFER_SYNCED = "lyrics_prefer_synced"
+private const val KEY_LYRICS_DONT_OVERWRITE = "lyrics_dont_overwrite"
 
 /** Separates the band gains inside [KEY_EQ_GAINS] — one row, six numbers. */
 private const val GAIN_SEPARATOR = ","
@@ -137,6 +141,15 @@ class SettingsRepositoryImpl(
             includeVoiceNotes = stored[KEY_INCLUDE_VOICE_NOTES]?.toBooleanStrictOrNull()
                 ?: defaults.includeVoiceNotes,
             equalizer = stored.equalizer(defaults.equalizer),
+            lyricsProviderOrder = stored.enum(
+                KEY_LYRICS_PROVIDER_ORDER,
+                defaults.lyricsProviderOrder,
+                LyricsProviderOrder.entries,
+            ),
+            lyricsPreferSynced = stored[KEY_LYRICS_PREFER_SYNCED]?.toBooleanStrictOrNull()
+                ?: defaults.lyricsPreferSynced,
+            lyricsDontOverwrite = stored[KEY_LYRICS_DONT_OVERWRITE]?.toBooleanStrictOrNull()
+                ?: defaults.lyricsDontOverwrite,
         )
     }
 
@@ -206,6 +219,9 @@ class SettingsRepositoryImpl(
             queries.upsert(KEY_EQ_PREAMP, settings.equalizer.preampDb.toString())
             queries.upsert(KEY_EQ_BASS_BOOST, settings.equalizer.bassBoost.toString())
             queries.upsert(KEY_EQ_SPATIAL, settings.equalizer.spatialAudio.toString())
+            queries.upsert(KEY_LYRICS_PROVIDER_ORDER, settings.lyricsProviderOrder.name)
+            queries.upsert(KEY_LYRICS_PREFER_SYNCED, settings.lyricsPreferSynced.toString())
+            queries.upsert(KEY_LYRICS_DONT_OVERWRITE, settings.lyricsDontOverwrite.toString())
         }
     }
 }

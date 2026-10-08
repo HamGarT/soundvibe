@@ -124,6 +124,7 @@ fun LyricsTab(
             activeLineIndex = uiState.activeLineIndex,
             onLineClick = viewModel::onLineClick,
             onEditLyrics = onEditLyrics,
+            source = uiState.source,
             modifier = modifier,
         )
     }
@@ -141,6 +142,7 @@ private fun TimedLyrics(
     activeLineIndex: Int,
     onLineClick: (Int) -> Unit,
     onEditLyrics: () -> Unit,
+    source: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -171,8 +173,11 @@ private fun TimedLyrics(
         verticalArrangement = Arrangement.spacedBy(LineGap),
     ) {
         item {
+            // The catalogue's name rides along with the words it supplied — "LYRICS ·
+            // LRCLIB" — and stands alone as before when the document is the user's own,
+            // because there is then no service to name.
             Text(
-                text = "LYRICS",
+                text = source?.let { "LYRICS · ${it.uppercase()}" } ?: "LYRICS",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.4.sp),
                 color = SoundvibeColors.TextSecondary,
             )
