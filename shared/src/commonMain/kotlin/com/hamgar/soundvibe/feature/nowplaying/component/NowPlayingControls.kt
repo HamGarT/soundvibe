@@ -206,9 +206,12 @@ private fun TrackMetadata(
                 )
                 if (isHiRes) HiResChip()
             }
-            album?.let {
+            // Only when there is a name to show: an online track whose response never
+            // carried one (a search result) leaves the album blank, and a blank line
+            // here would read as a missing thing rather than as nothing to say.
+            if (!album.isNullOrBlank()) {
                 Text(
-                    text = it,
+                    text = album,
                     style = MaterialTheme.typography.bodyMedium,
                     color = AlbumGrey,
                     maxLines = 1,

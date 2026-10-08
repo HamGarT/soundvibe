@@ -3,7 +3,6 @@ package com.hamgar.soundvibe.feature.home
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -11,11 +10,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.SectionHeader
-import com.hamgar.soundvibe.core.designsystem.component.SongRow
 import com.hamgar.soundvibe.feature.home.component.CratesRow
 import com.hamgar.soundvibe.feature.home.component.FriendsRow
 import com.hamgar.soundvibe.feature.home.component.HomeHeadline
 import com.hamgar.soundvibe.feature.home.component.ListeningNowRow
+import com.hamgar.soundvibe.feature.home.component.RecentlyPlayedCarousel
 import com.hamgar.soundvibe.feature.home.component.TopSongsRow
 import com.hamgar.soundvibe.feature.home.component.VisualizerPanel
 import org.koin.compose.viewmodel.koinViewModel
@@ -59,6 +58,30 @@ fun HomeScreen(
         // the top of the page hardest on the one visit where nothing has been played yet.
         item {
             HomeHeadline(modifier = Modifier.padding(horizontal = PageMargin))
+        }
+
+        if (uiState.recentlyPlayed.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Recently played",
+                    actionLabel = "All songs",
+                    onActionClick = onOpenSongs,
+                    modifier = Modifier
+                        .padding(horizontal = PageMargin)
+                        .padding(top = 10.dp, bottom = 6.dp),
+                )
+            }
+        }
+        // Hidden until something has actually been played, like the sections above —
+        // "Recently played" with nothing under it reads as broken rather than as empty.
+        item {
+            RecentlyPlayedCarousel(
+                songs = uiState.recentlyPlayed,
+                currentSongId = uiState.nowSpinning.currentSong?.id,
+                isNowPlaying = uiState.nowSpinning.isPlaying,
+                onSongClick = { viewModel.onSongClick(it) },
+                modifier = Modifier.padding(horizontal = PageMargin),
+            )
         }
 
         if (uiState.visibleCrates.isNotEmpty()) {
@@ -114,30 +137,6 @@ fun HomeScreen(
 
 
 
-        // Hidden until something has actually been played, like the sections above —
-        // "Recently played" with nothing under it reads as broken rather than as empty.
-        if (uiState.recentlyPlayed.isNotEmpty()) {
-            item {
-                SectionHeader(
-                    title = "Recently played",
-                    actionLabel = "All songs",
-                    onActionClick = onOpenSongs,
-                    modifier = Modifier
-                        .padding(horizontal = PageMargin)
-                        .padding(top = 10.dp, bottom = 6.dp),
-                )
-            }
-        }
-        itemsIndexed(uiState.recentlyPlayed, key = { _, song -> song.id }) { index, song ->
-            SongRow(
-                song = song,
-                isPlaying = song.id == uiState.nowSpinning.currentSong?.id && uiState.nowSpinning.isPlaying,
-                onClick = { viewModel.onSongClick(song) },
-                // The last row drops its rule so the list does not end on a line with nothing
-                // under it.
-                showDivider = index < uiState.recentlyPlayed.lastIndex,
-                modifier = Modifier.padding(horizontal = PageMargin),
-            )
-        }
+
     }
 }

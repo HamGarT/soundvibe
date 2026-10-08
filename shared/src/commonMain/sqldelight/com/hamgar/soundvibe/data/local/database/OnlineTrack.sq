@@ -1,0 +1,42 @@
+-- Snapshots of internet tracks that have been kept.
+--
+-- An online track only becomes durable when the user does something that expects it to
+-- survive: adds it to a crate, or it appears in the play log. Search results are not written
+-- here — they stay as ephemeral as the screen that found them. This table is the minimal
+-- residue the feature leaves: the handful of facts the app can no longer get from the network
+-- at read time (a crate has to render offline; a play row only ever stored an id).
+--
+-- [id] is the prefixed `Song.id` (`yt:<videoId>`), which every consumer already keys on, so
+-- the crate contents and the play log need no schema change to hold an online track.
+--
+-- No stream URL is stored. A YouTube stream address expires within hours and is resolved at
+-- play time from [videoId] — see OnlineMusicRepository.resolveStream.
+CREATE TABLE onlineTrack (
+    id             TEXT PRIMARY KEY NOT NULL,
+    videoId        TEXT    NOT NULL,
+    title          TEXT    NOT NULL,
+    artist         TEXT    NOT NULL,
+    album          TEXT    NOT NULL,
+    durationMs     INTEGER NOT NULL,
+    artUri         TEXT,
+    -- When this snapshot was taken, so an install can tell a stale row from a fresh one if a
+    -- future version ever wants to refresh titles.
+    addedAtEpochMs INTEGER NOT NULL
+);
+
+selectAll:
+SELECT *
+FROM onlineTrack;
+
+selectById:
+SELECT *
+FROM onlineTrack
+WHERE id = ?;
+
+-- INSERT OR REPLACE rather than an UPSERT: the project compiles against the 3.18 dialect and
+-- UPSERT needs 3.24. Re-saving a track simply refreshes its snapshot.
+insert:
+INSERT OR REPLACE INTO onlineTrack(
+    id, videoId, title, artist, album, durationMs, artUri, addedAtEpochMs
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);

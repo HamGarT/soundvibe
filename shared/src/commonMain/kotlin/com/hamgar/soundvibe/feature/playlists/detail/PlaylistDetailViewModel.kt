@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.usecase.library.ObserveSongsUseCase
+import com.hamgar.soundvibe.domain.usecase.onlinemusic.ObserveOnlineTracksUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.ObservePlaybackStateUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.PlayQueueUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.SetShuffleUseCase
@@ -36,6 +37,7 @@ class PlaylistDetailViewModel(
     private val playlistId: String,
     observePlaylists: ObservePlaylistsUseCase,
     observeSongs: ObserveSongsUseCase,
+    observeOnlineTracks: ObserveOnlineTracksUseCase,
     observePlaybackState: ObservePlaybackStateUseCase,
     private val playQueue: PlayQueueUseCase,
     private val setShuffle: SetShuffleUseCase,
@@ -64,13 +66,16 @@ class PlaylistDetailViewModel(
     val uiState: StateFlow<PlaylistDetailUiState> = combine(
         observePlaylists(),
         observeSongs(),
+        observeOnlineTracks(),
         observePlaybackState(),
         modals,
-    ) { playlists, songs, playback, open ->
+    ) { playlists, songs, onlineTracks, playback, open ->
         val playlist = playlists.firstOrNull { it.id == playlistId }
         // Indexed once rather than searched per id: a crate of 60 tracks over a library of a
-        // few thousand is 60 lookups instead of 60 scans.
-        val byId = songs.associateBy(Song::id)
+        // few thousand is 60 lookups instead of 60 scans. The kept online snapshots are
+        // included so a crate that mixes files and search results resolves both; without them
+        // an online row would drop out exactly like a deleted file.
+        val byId = (songs + onlineTracks).associateBy(Song::id)
         PlaylistDetailUiState(
             playlist = playlist,
             // `mapNotNull` in the crate's order, so the numbering matches how the user

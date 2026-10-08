@@ -3,6 +3,7 @@ package com.hamgar.soundvibe.core.di
 import android.app.Application
 import android.content.Context
 import app.cash.sqldelight.db.SqlDriver
+import com.hamgar.soundvibe.feature.onlinemusic.OnlineSource
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineScope
 import org.koin.core.annotation.KoinExperimentalAPI
@@ -49,6 +50,10 @@ class DiGraphTest {
             // BroadcastClient is handed a scope constructed inline in the module rather than
             // resolved, so it is owned by the definition instead of the graph.
             CoroutineScope::class,
+            // OnlineTracksViewModel's page identity — which collection or channel it shows —
+            // is handed in as a parameter by navigation (`parametersOf(source)`), never
+            // resolved from the graph; see FeatureModule.
+            OnlineSource::class,
         )
 
         // Verified as one graph, not module by module: view models live in featureModule but

@@ -11,6 +11,7 @@ import com.hamgar.soundvibe.domain.model.crateCovers
 import com.hamgar.soundvibe.domain.usecase.library.ObserveAlbumsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ObserveSongsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ScanLibraryUseCase
+import com.hamgar.soundvibe.domain.usecase.onlinemusic.ObserveOnlineTracksUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.CreatePlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.ObservePlaylistsUseCase
 import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
@@ -26,6 +27,7 @@ import kotlinx.coroutines.launch
 class PlaylistsViewModel(
     observePlaylists: ObservePlaylistsUseCase,
     observeSongs: ObserveSongsUseCase,
+    observeOnlineTracks: ObserveOnlineTracksUseCase,
     observeAlbums: ObserveAlbumsUseCase,
     private val createPlaylist: CreatePlaylistUseCase,
     private val scanLibrary: ScanLibraryUseCase,
@@ -72,9 +74,16 @@ class PlaylistsViewModel(
      * always the same age: read separately, a crate added to a moment ago could arrive
      * beside a cover map that has not heard of it yet, and the tile would show its flat
      * fill before settling on the picture.
+     *
+     * Covers resolve against the library *and* the online snapshot store: a crate ends on the
+     * last track added to it, which may be an internet track the library has never heard of.
      */
-    private val cratesWithCovers = combine(observePlaylists(), observeSongs()) { crates, songs ->
-        crates to crateCovers(crates, songs)
+    private val cratesWithCovers = combine(
+        observePlaylists(),
+        observeSongs(),
+        observeOnlineTracks(),
+    ) { crates, songs, onlineTracks ->
+        crates to crateCovers(crates, songs + onlineTracks)
     }
 
     val uiState: StateFlow<PlaylistsUiState> = combine(

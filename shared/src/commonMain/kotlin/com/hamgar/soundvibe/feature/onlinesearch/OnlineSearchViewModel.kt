@@ -2,8 +2,11 @@ package com.hamgar.soundvibe.feature.onlinesearch
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.hamgar.soundvibe.domain.model.OnlineSearchRow
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.SearchOnlineUseCase
+import com.hamgar.soundvibe.domain.usecase.playback.AddToQueueUseCase
+import com.hamgar.soundvibe.domain.usecase.playback.PlayNextUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.PlayQueueUseCase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -23,31 +26,51 @@ import kotlinx.coroutines.launch
  * for the text still in the field. A slower earlier query coming back after a faster later
  * one would otherwise overwrite it, which is the classic way a search box shows answers to
  * questions nobody asked.
+ *
+ * Taps split in two, and the difference is navigation rather than work. A track row queues
+ * what is already on screen, from the tapped row down, so next and previous have somewhere to
+ * go. A collection or artist row has no songs on screen to queue — only a name and an id — so
+ * it opens a page that fetches them: the screen hands that row to [OnlineSearchScreen]'s
+ * `onOpenAlbum`/`onOpenArtist`, and the waiting, the empty list and the failure live on that
+ * page rather than under the results, where they would replace a list the user can still use.
  */
 class OnlineSearchViewModel(
     private val searchOnline: SearchOnlineUseCase,
     private val playQueue: PlayQueueUseCase,
+    private val playNext: PlayNextUseCase,
+    private val addToQueue: AddToQueueUseCase,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
-    private val results = MutableStateFlow<List<Song>>(emptyList())
+    private val results = MutableStateFlow<List<OnlineSearchRow>>(emptyList())
+    private val filter = MutableStateFlow(SearchFilter.ALL)
     private val isSearching = MutableStateFlow(false)
     private val hasSearched = MutableStateFlow(false)
     private val hasError = MutableStateFlow(false)
 
-    val uiState: StateFlow<OnlineSearchUiState> = combine(
+    /** The search's own state, gathered first so the second [combine] stays typed. */
+    private val searchState = combine(
         query,
         results,
         isSearching,
         hasSearched,
         hasError,
     ) { query, results, searching, searched, error ->
+        SearchState(query, results, searching, searched, error)
+    }
+
+    val uiState: StateFlow<OnlineSearchUiState> = combine(
+        searchState,
+        filter,
+    ) { search, filter ->
         OnlineSearchUiState(
-            query = query,
-            results = results,
-            isSearching = searching,
-            hasSearched = searched,
-            hasError = error,
+            query = search.query,
+            rows = search.results.filter { filter.matches(it.type) },
+            filter = filter,
+            hasAnyResults = search.results.isNotEmpty(),
+            isSearching = search.isSearching,
+            hasSearched = search.hasSearched,
+            hasError = search.hasError,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OnlineSearchUiState())
 
@@ -91,12 +114,44 @@ class OnlineSearchViewModel(
         query.value = value
     }
 
-    /** Plays the results from the tapped row down, so next and previous have somewhere to go. */
-    fun onSongClick(song: Song) {
-        val songs = results.value
-        val index = songs.indexOfFirst { it.id == song.id }
-        if (index >= 0) playQueue(songs, index) else playQueue(listOf(song), 0)
+    fun onFilterChange(value: SearchFilter) {
+        filter.value = value
     }
+
+    /**
+     * A tap on a *track* row. Collection and artist rows never reach here — the screen routes
+     * them to navigation, because the page they open owns their loading and failure states.
+     */
+    fun onRowClick(row: OnlineSearchRow) {
+        if (row is OnlineSearchRow.Track) playFrom(row)
+    }
+
+    /** The sheet's "play next": slots the track right after the current one and starts it. */
+    fun onPlayNext(song: Song) = playNext(song)
+
+    /** The sheet's "add to queue": appends to the end without interrupting playback. */
+    fun onAddToQueue(song: Song) = addToQueue(song)
+
+    /**
+     * Plays the *filtered* results from the tapped row down — a queue of tracks only, since
+     * a collection sitting between two songs is not something the player can step through.
+     */
+    private fun playFrom(tapped: OnlineSearchRow.Track) {
+        val tracks = uiState.value.rows
+            .dropWhile { it.id != tapped.id }
+            .filterIsInstance<OnlineSearchRow.Track>()
+            .map { it.song }
+        if (tracks.isNotEmpty()) playQueue(tracks, 0) else playQueue(listOf(tapped.song), 0)
+    }
+
+    /** What the search's flows hold while they are being folded into [OnlineSearchUiState]. */
+    private data class SearchState(
+        val query: String,
+        val results: List<OnlineSearchRow>,
+        val isSearching: Boolean,
+        val hasSearched: Boolean,
+        val hasError: Boolean,
+    )
 
     private companion object {
         const val DEBOUNCE_MS = 400L

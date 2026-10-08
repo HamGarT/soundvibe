@@ -10,6 +10,7 @@ import com.hamgar.soundvibe.feature.lyricseditor.LyricsEditorViewModel
 import com.hamgar.soundvibe.feature.nowplaying.NowPlayingViewModel
 import com.hamgar.soundvibe.feature.nowplaying.library.NowPlayingLibraryViewModel
 import com.hamgar.soundvibe.feature.nowplaying.lyrics.LyricsViewModel
+import com.hamgar.soundvibe.feature.onlinemusic.OnlineTracksViewModel
 import com.hamgar.soundvibe.feature.onlinesearch.OnlineSearchViewModel
 import com.hamgar.soundvibe.feature.player.PlayerViewModel
 import com.hamgar.soundvibe.feature.playlists.PlaylistsViewModel
@@ -24,9 +25,9 @@ import org.koin.dsl.module
 val featureModule = module {
     viewModel { AppViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { PlayerViewModel(get(), get(), get()) }
-    viewModel { HomeViewModel(get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { HomeViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { SongsViewModel(get(), get(), get(), get(), get()) }
-    viewModel { PlaylistsViewModel(get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { PlaylistsViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
 
     // Scoped to one album, like the crate page above: the key is the grouping key
     // `ObserveAlbumsUseCase` derived, handed in as `parametersOf(albumId)`.
@@ -35,10 +36,18 @@ val featureModule = module {
     // The only view model taking a runtime argument: the crate it is showing, handed in by
     // the screen as `koinViewModel { parametersOf(playlistId) }`.
     viewModel { params ->
-        PlaylistDetailViewModel(params.get(), get(), get(), get(), get(), get(), get(), get(), get())
+        PlaylistDetailViewModel(
+            params.get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
+        )
     }
     viewModel { TopSongsViewModel(get(), get()) }
-    viewModel { OnlineSearchViewModel(get(), get()) }
+    viewModel { OnlineSearchViewModel(get(), get(), get(), get()) }
+
+    // One view model for both internet pages. The argument is which kind (an album id or a
+    // channel id), handed in by `koinViewModel { parametersOf(source) }`; the resolved name,
+    // byline and cover come from navigation, so dedup keying on the argument also separates
+    // e.g. two cooked albums that share a title.
+    viewModel { params -> OnlineTracksViewModel(params.get(), get(), get(), get(), get()) }
     viewModel {
         FriendsViewModel(
             get(), get(), get(), get(), get(), get(),

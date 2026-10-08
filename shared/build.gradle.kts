@@ -82,6 +82,9 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
+            // The sheet actions draw on Material's own icons where the reference has one
+            // (Like, Start radio, Add to a playlist) rather than hand-drawn strokes for those.
+            implementation(libs.compose.materialIconsExtended)
             implementation(libs.compose.ui.backhandler)
             implementation(libs.compose.components.resources)
             implementation(libs.compose.uiToolingPreview)

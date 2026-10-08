@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -24,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -38,6 +41,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
+import kotlinx.coroutines.flow.collect
 import com.hamgar.soundvibe.core.designsystem.component.BottomNavBar
 import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.MiniPlayerBar
@@ -50,6 +54,7 @@ import com.hamgar.soundvibe.core.navigation.PendingDeepLink
 import com.hamgar.soundvibe.core.navigation.Route
 import com.hamgar.soundvibe.domain.model.FilmGrainScope
 import com.hamgar.soundvibe.domain.model.artwork
+import com.hamgar.soundvibe.domain.usecase.playback.ObservePlaybackNoticesUseCase
 import com.hamgar.soundvibe.domain.usecase.settings.ObserveSettingsUseCase
 import org.koin.compose.koinInject
 import com.hamgar.soundvibe.feature.albums.detail.AlbumDetailScreen
@@ -60,6 +65,8 @@ import com.hamgar.soundvibe.feature.friends.sent.SentRequestsScreen
 import com.hamgar.soundvibe.feature.home.HomeScreen
 import com.hamgar.soundvibe.feature.lyricseditor.LyricsEditorScreen
 import com.hamgar.soundvibe.feature.nowplaying.NowPlayingScreen
+import com.hamgar.soundvibe.feature.onlinemusic.OnlineSource
+import com.hamgar.soundvibe.feature.onlinemusic.OnlineTracksScreen
 import com.hamgar.soundvibe.feature.onlinesearch.OnlineSearchScreen
 import com.hamgar.soundvibe.feature.player.PlayerViewModel
 import com.hamgar.soundvibe.feature.playlists.PlaylistsScreen
@@ -113,6 +120,12 @@ fun App() {
         val backStack = remember { mutableStateListOf<Route>(Route.Home) }
         val route = backStack.last()
 
+        // Lives for the whole composition, outliving any one screen: this is what lets a page
+        // hand its scroll position to SaveableStateProvider and get it back after a pop.
+        // Deliberately keyed per route — see the when below — rather than held, so every page
+        // keeps its own place and pages with ids never collide.
+        val saveableStateHolder = rememberSaveableStateHolder()
+
         fun push(destination: Route) {
             // Tapping the way you already came in should not stack a second copy to back out of.
             if (backStack.last() != destination) backStack.add(destination)
@@ -159,6 +172,16 @@ fun App() {
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { appViewModel.onForeground() }
         val playerViewModel: PlayerViewModel = koinViewModel()
         val playbackState by playerViewModel.playbackState.collectAsStateWithLifecycle()
+
+        // Failures worth hearing about no matter which screen is up — a track that could not
+        // be played, say — are announced from the root as a snackbar rather than wherever the
+        // failure happened, so the message draws over the whole app and never gets scrolled
+        // away with a list.
+        val snackbarHostState = remember { SnackbarHostState() }
+        val observePlaybackNotices: ObservePlaybackNoticesUseCase = koinInject()
+        LaunchedEffect(Unit) {
+            observePlaybackNotices().collect { snackbarHostState.showSnackbar(it) }
+        }
 
         // The same wash everywhere, applied here rather than per screen so it stays put while
         // content scrolls over it. Now Playing hangs it off the bottom edge, under the deck;
@@ -250,6 +273,7 @@ fun App() {
                 // Screens that edit text in their own body now take the IME themselves — see
                 // LyricsEditorScreen. The sheets already did.
                 contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
+                snackbarHost = { SnackbarHost(snackbarHostState) },
                 bottomBar = {
                     // The nav bar alone. The mini player is *not* here: a bar in this slot has
                     // the layout reserve a strip for it, and content stopping above the strip
@@ -268,8 +292,8 @@ fun App() {
                                         selectTab(
                                             when (destination) {
                                                 NavDestination.HOME -> Route.Home
-                                                NavDestination.SONGS -> Route.Songs
                                                 NavDestination.PLAYLISTS -> Route.Playlists
+                                                NavDestination.SEARCH -> Route.OnlineSearch
                                                 NavDestination.FRIENDS -> Route.Friends
                                                 NavDestination.SETTINGS -> Route.Settings
                                             },
@@ -300,6 +324,12 @@ fun App() {
                     CompositionLocalProvider(
                         LocalMiniPlayerInset provides if (barShowing) barHeight else 0.dp,
                     ) {
+                        // Preserved per route instead of per position in the stack, so a page's
+                        // scroll (and a search's scroll, and its open sheets) survives leaving it
+                        // and coming back — an album visited twice keeps the same spot in the
+                        // list the first visit ended at. Keyed on the route's string so two
+                        // albums, or the same album from two paths, never share a slot.
+                        saveableStateHolder.SaveableStateProvider(route.toString()) {
                         // Captured into a local so the one route carrying an argument can be smart
                         // cast — `route` is a delegated property, which is never smart castable.
                         when (val current = route) {
@@ -315,15 +345,40 @@ fun App() {
                             Route.Songs -> SongsScreen(
                                 currentSongId = playbackState.currentSong?.id,
                                 isPlaying = playbackState.isPlaying,
-                                // A tab, not a page pushed over Home: the way elsewhere is the bar.
-                                onBack = null,
+                                // Reached through Library now — the local library is a page you
+                                // browse, not a tab of its own, so its way out is its own back.
+                                onBack = { pop() },
                                 onOpenOnlineSearch = { push(Route.OnlineSearch) },
                                 modifier = contentModifier,
                             )
-                            // Pushed over Songs, so back returns to the library it was
-                            // reached from — the detour is the whole shape of the feature.
+                            // A tab now, reached from the bar dead centre: the whole internet
+                            // behind the middle slot. The deep-link path still lands here via
+                            // selectTab, which is the same stack shape as a tap.
                             Route.OnlineSearch -> OnlineSearchScreen(
                                 onBack = { pop() },
+                                onOpenAlbum = { row ->
+                                    // The row already carried the header — name, byline, cover —
+                                    // so only its collection id goes to the next page and the
+                                    // header is whole the instant the page appears.
+                                    push(
+                                        Route.OnlineAlbum(
+                                            playlistId = row.playlistId,
+                                            title = row.title,
+                                            subtitle = row.subtitle,
+                                            thumbUrl = row.thumbUrl,
+                                        ),
+                                    )
+                                },
+                                onOpenArtist = { row ->
+                                    push(
+                                        Route.OnlineArtist(
+                                            browseId = row.browseId,
+                                            title = row.title,
+                                            subtitle = row.subtitle,
+                                            thumbUrl = row.thumbUrl,
+                                        ),
+                                    )
+                                },
                                 currentSongId = playbackState.currentSong?.id,
                                 isPlaying = playbackState.isPlaying,
                                 modifier = contentModifier,
@@ -331,6 +386,9 @@ fun App() {
                             Route.Playlists -> PlaylistsScreen(
                                 onPlaylistClick = { push(Route.PlaylistDetail(it.id)) },
                                 onAlbumClick = { push(Route.AlbumDetail(it.id)) },
+                                // The local songs shelf lives here now, as one of the options
+                                // of the user's own library — see PlaylistsScreen.
+                                onOpenSongs = { push(Route.Songs) },
                                 modifier = contentModifier,
                             )
                             // Padding handed over separately, as the crate page below: the list
@@ -349,6 +407,59 @@ fun App() {
                                 contentPadding = contentPadding,
                                 onModalVisibleChange = { modalOpen = it },
                                 modifier = Modifier.fillMaxSize(),
+                            )
+                            // The internet pages are one screen fed by whichever entry point opened them: the album
+                            // case plays the collection's own tracks, the artist case the composer's
+                            // leading songs, and the artist-songs case the "Show all" playlist that
+                            // leading list points at. What they render is identical — see
+                            // OnlineTracksScreen. Header data is the tapped row's own.
+                            is Route.OnlineAlbum -> OnlineTracksScreen(
+                                source = OnlineSource.Album(current.playlistId),
+                                title = current.title,
+                                subtitle = current.subtitle,
+                                thumbUrl = current.thumbUrl,
+                                onBack = { pop() },
+                                contentPadding = contentPadding,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            is Route.OnlineArtist -> OnlineTracksScreen(
+                                source = OnlineSource.Artist(current.browseId),
+                                title = current.title,
+                                subtitle = current.subtitle,
+                                thumbUrl = current.thumbUrl,
+                                onBack = { pop() },
+                                onOpenAllSongs = { allPlaylistId ->
+                                    // The top-songs shelf's "Show all" is the channel's own
+                                    // auto-playlist — the full song list behind the preview —
+                                    // and it plays through the same page an album does, with
+                                    // the artist's own header.
+                                    push(
+                                        Route.OnlineArtistSongs(
+                                            playlistId = allPlaylistId,
+                                            title = current.title,
+                                            subtitle = current.subtitle,
+                                            thumbUrl = current.thumbUrl,
+                                        ),
+                                    )
+                                },
+                                contentPadding = contentPadding,
+                                modifier = Modifier.fillMaxSize(),
+
+                            )
+                            is Route.OnlineArtistSongs -> OnlineTracksScreen(
+                                source = OnlineSource.Album(
+                                    playlistId = current.playlistId,
+                                    // The list is the channel's own, so its header shows one
+                                    // of its tracks once loaded — see the flag's contract.
+                                    randomTrackCover = true,
+                                ),
+                                title = current.title,
+                                subtitle = current.subtitle,
+                                thumbUrl = current.thumbUrl,
+                                onBack = { pop() },
+                                contentPadding = contentPadding,
+                                modifier = Modifier.fillMaxSize(),
+                                fullBleedHeader = true,
                             )
                             Route.TopSongs -> TopSongsScreen(
                                 onBack = { pop() },
@@ -418,6 +529,7 @@ fun App() {
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
+                        }
                     }
 
                 // Over the content, not beside it. Placed clear of whatever the Scaffold has
@@ -453,15 +565,15 @@ fun App() {
 /**
  * Which tab of the bottom bar a route belongs to, or null for pages that are not one.
  *
- * A pushed page returns null on purpose: a crate is reached *from* Crates, and lighting that
+ * A pushed page returns null on purpose: a crate is reached *from* Library, and lighting that
  * tab up while offering three sideways jumps would compete with the back arrow that is the
  * real way out.
  */
 private val Route.navDestination: NavDestination?
     get() = when (this) {
         Route.Home -> NavDestination.HOME
-        Route.Songs -> NavDestination.SONGS
         Route.Playlists -> NavDestination.PLAYLISTS
+        Route.OnlineSearch -> NavDestination.SEARCH
         Route.Friends -> NavDestination.FRIENDS
         Route.Settings -> NavDestination.SETTINGS
         else -> null
@@ -470,10 +582,13 @@ private val Route.navDestination: NavDestination?
 private fun titleFor(route: Route): String = when (route) {
     Route.Home -> "Soundvibe"
     Route.Songs -> "Songs"
-    Route.Playlists -> "Playlists"
+    Route.Playlists -> "Library"
     // Never shown — the screen draws its own header. Present to keep this exhaustive.
     is Route.PlaylistDetail -> "Playlist"
     is Route.AlbumDetail -> "Album"
+    is Route.OnlineAlbum -> "Album"
+    is Route.OnlineArtist -> "Artist"
+    is Route.OnlineArtistSongs -> "Artist"
     Route.TopSongs -> "Top songs"
     Route.Friends -> "Friends"
     Route.SentRequests -> "Sent requests"

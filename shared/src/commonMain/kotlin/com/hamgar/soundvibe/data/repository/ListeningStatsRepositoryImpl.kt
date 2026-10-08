@@ -11,9 +11,11 @@ import com.hamgar.soundvibe.domain.model.ListeningStatsSummary
 import com.hamgar.soundvibe.domain.model.PlayBucket
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.model.SongPlayStats
+import com.hamgar.soundvibe.domain.model.isOnline
 import com.hamgar.soundvibe.domain.model.StatsPeriod
 import com.hamgar.soundvibe.domain.repository.ListeningStatsRepository
 import com.hamgar.soundvibe.domain.repository.MusicLibraryRepository
+import com.hamgar.soundvibe.domain.repository.OnlineTrackRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -49,9 +51,25 @@ private data class BucketWindow(val startMs: Long, val endMs: Long, val label: S
  */
 class ListeningStatsRepositoryImpl(
     private val musicLibraryRepository: MusicLibraryRepository,
+    private val onlineTrackRepository: OnlineTrackRepository,
     private val queries: PlayEventQueries,
     private val lifetimeQueries: LifetimeListeningQueries,
 ) : ListeningStatsRepository {
+
+    /**
+     * Everything the stats can name: the device's files plus the internet tracks the user kept
+     * or played.
+     *
+     * The two never collide — an online id is prefixed and a file's is not — so a plain
+     * concatenation is enough. Without the second half a track that was played from search,
+     * or added to a crate, would be counted in the totals and then dropped from every ranked
+     * list for want of a row to render, which is exactly the "played but nowhere" gap this
+     * table was added to close.
+     */
+    private val allSongs: Flow<List<Song>> =
+        combine(musicLibraryRepository.songs, onlineTrackRepository.tracks) { local, online ->
+            local + online
+        }
 
     // `get()` rather than a stored value so the retention cutoff is evaluated when a collector
     // subscribes, not once when the singleton is built — otherwise a long-running process
@@ -63,7 +81,7 @@ class ListeningStatsRepositoryImpl(
             .map { rows -> rows.map { PlayEvent(it.songId, it.playedAtEpochMs) } }
 
     override fun observeStats(period: StatsPeriod): Flow<ListeningStatsSummary> =
-        combine(events, musicLibraryRepository.songs) { log, songs ->
+        combine(events, allSongs) { log, songs ->
             val offset = currentUtcOffsetMillis()
             val nowLocalMs = currentTimeMillis() + offset
             val buckets = period.bucketWindows(nowLocalMs = nowLocalMs)
@@ -138,7 +156,7 @@ class ListeningStatsRepositoryImpl(
      * walk in memory.
      */
     override fun observeRecentlyPlayed(limit: Int): Flow<List<Song>> =
-        combine(events, musicLibraryRepository.songs) { log, songs ->
+        combine(events, allSongs) { log, songs ->
             val byId = songs.associateBy(Song::id)
             log.asReversed()
                 // The log arrives oldest-first, so reversing puts the newest play of each
@@ -150,19 +168,22 @@ class ListeningStatsRepositoryImpl(
                 .take(limit)
         }
 
-    override suspend fun recordPlay(songId: String, playedAtEpochMs: Long) {
-        // Read now, while the track is still in the library: the accumulator has to be told
-        // how long this play was worth, and a file deleted next week would make it
-        // unknowable. A track the library has never heard of contributes zero time but is
-        // still counted as a play, which is the honest pair of answers.
-        val durationMs = musicLibraryRepository.songs.value
-            .find { it.id == songId }
-            ?.durationMs
-            ?: 0L
+    override suspend fun recordPlay(song: Song, playedAtEpochMs: Long) {
+        // Priced now, from the Song that is actually playing — while the file is still in the
+        // library or the resolved stream is the real length — because the accumulator has to
+        // be told how long this play was worth, and a file deleted next week would make it
+        // unknowable.
+        val durationMs = song.durationMs
+
+        // An online track has no library to be looked up in again once the screen that found
+        // it closes, so this play is what makes it durable: the snapshot the ranked lists
+        // resolve against (see allSongs above) is written here, next to the event that names
+        // it. A local file is already on the device and needs no copy.
+        if (song.isOnline) onlineTrackRepository.save(song)
 
         withContext(Dispatchers.Default) {
             queries.transaction {
-                queries.insert(songId = songId, playedAtEpochMs = playedAtEpochMs)
+                queries.insert(songId = song.id, playedAtEpochMs = playedAtEpochMs)
                 // Pruning here rather than on a timer means retention is enforced by the only
                 // operation that grows the table. One indexed DELETE per play is negligible.
                 queries.deleteOlderThan(playedAtEpochMs - RETENTION_MS)
@@ -192,7 +213,7 @@ class ListeningStatsRepositoryImpl(
     override fun observeAllTimeListeningMs(): Flow<Long> = combine(
         lifetimeQueries.select().asFlow().mapToOneOrNull(Dispatchers.Default),
         events,
-        musicLibraryRepository.songs,
+        allSongs,
     ) { stored, log, songs ->
         val recomputed = log.sumOf { event ->
             songs.find { it.id == event.songId }?.durationMs ?: 0L

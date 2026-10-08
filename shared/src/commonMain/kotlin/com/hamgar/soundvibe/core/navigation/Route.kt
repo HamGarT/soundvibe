@@ -11,6 +11,11 @@ package com.hamgar.soundvibe.core.navigation
 sealed interface Route {
     data object Home : Route
     data object NowPlaying : Route
+
+    /**
+     * The device's own songs, reached from the Library shelf rather than a tab of its own —
+     * a local library is something you browse, not a place you navigate to.
+     */
     data object Songs : Route
     data object Playlists : Route
 
@@ -56,15 +61,62 @@ sealed interface Route {
     data object LyricsEditor : Route
 
     /**
-     * Search for music on the internet, pushed over [Songs].
+     * Search for music on the internet, at the middle tab of the bottom bar.
      *
      * A route and not an expansion of the Songs search field because the two answer different
      * questions — one asks what is already on the device, the other asks what exists at all —
-     * and sharing a field would make every keystroke do both. A pushed page rather than a tab
-     * because it is reached *from* Songs and has nowhere on the bottom bar to live: online
-     * results are a detour from the library, not a fourth place to be.
+     * and sharing a field would make every keystroke do both. It used to be pushed over Songs;
+     * the bar grew a Search tab so the whole internet stays a tap away from every shelf, and
+     * its back arrow hands off to whatever screen sits beneath it.
      */
     data object OnlineSearch : Route
+
+    /**
+     * One internet album, single or playlist, pushed over [OnlineSearch].
+     *
+     * Carries the [title], [subtitle] and [thumbUrl] the search row already showed rather than
+     * only the [playlistId]. The page is opened *from* that row, so it can draw its header the
+     * instant it appears and then fill in tracks — instead of a blank page while a second
+     * request for facts it was already given comes back. Those three are a snapshot by design:
+     * a route describes where you are, and the header is the thing you tapped, not a live
+     * reference to a collection the app has no way to re-read.
+     */
+    data class OnlineAlbum(
+        val playlistId: String,
+        val title: String,
+        val subtitle: String,
+        val thumbUrl: String?,
+    ) : Route
+
+    /**
+     * One internet artist, pushed over [OnlineSearch].
+     *
+     * The same shape as [OnlineAlbum]: [browseId] is what fetches the leading songs, and the
+     * name and avatar the row already showed are what the header draws before they arrive.
+     */
+    data class OnlineArtist(
+        val browseId: String,
+        val title: String,
+        val subtitle: String,
+        val thumbUrl: String?,
+    ) : Route
+
+    /**
+     * The full song list behind an artist's popular ones, pushed over [OnlineArtist].
+     *
+     * Carries no channel id because the list is the auto-playlist ("Show all" on the top songs
+     * shelf) the artist page resolved — a collection like any album, played through the same
+     * round trip. [title] and [subtitle] are still the artist's own, so this page keeps the
+     * artist page's name and byline; its cover is the artist's [thumbUrl] only until the list
+     * loads, then one of the list's own track covers takes over — the playlist has no art of
+     * its own, and the artist is already in his tracks.
+     */
+    data class OnlineArtistSongs(
+        val playlistId: String,
+        val title: String,
+        val subtitle: String,
+        val thumbUrl: String?,
+    ) : Route
 }
 
 /** The three tabs inside [Route.NowPlaying]. */

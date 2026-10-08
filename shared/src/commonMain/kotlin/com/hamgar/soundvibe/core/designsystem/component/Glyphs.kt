@@ -1225,3 +1225,184 @@ fun TuneGlyph(
         }
     }
 }
+
+/** An arrow dropping into a tray — "download this track". */
+@Composable
+fun DownloadGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp,
+    color: Color = SoundvibeColors.TextSecondary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.09f
+        // The shaft, stopping at the arrowhead so the two meet once rather than stacking.
+        drawLine(
+            color = color,
+            start = Offset(w * 0.5f, w * 0.18f),
+            end = Offset(w * 0.5f, w * 0.54f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        // The head: two arms back up from the shaft's foot.
+        val head = Path().apply {
+            moveTo(w * 0.32f, w * 0.42f)
+            lineTo(w * 0.5f, w * 0.62f)
+            lineTo(w * 0.68f, w * 0.42f)
+        }
+        drawPath(head, color, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        // The tray it lands in, the head just touching its lip.
+        drawLine(
+            color = color,
+            start = Offset(w * 0.2f, w * 0.83f),
+            end = Offset(w * 0.8f, w * 0.83f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+/**
+ * Two people — the "artists" of a track.
+ *
+ * The same head-and-shoulders silhouette as [PersonAddGlyph], twice: a smaller figure behind
+ * and right, a larger one in front and left, so the pair reads as a group rather than as the
+ * add affordance.
+ */
+@Composable
+fun PeopleGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp,
+    color: Color = SoundvibeColors.TextSecondary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.06f
+
+        // The rear figure, drawn first so the front one overlaps it.
+        drawCircle(
+            color = color,
+            radius = w * 0.115f,
+            center = Offset(w * 0.68f, w * 0.3f),
+            style = Stroke(width = stroke),
+        )
+        val rear = Path().apply {
+            moveTo(w * 0.49f, w * 0.85f)
+            cubicTo(w * 0.49f, w * 0.63f, w * 0.585f, w * 0.63f, w * 0.68f, w * 0.63f)
+            cubicTo(w * 0.775f, w * 0.63f, w * 0.87f, w * 0.63f, w * 0.87f, w * 0.76f)
+            lineTo(w * 0.87f, w * 0.85f)
+        }
+        drawPath(rear, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
+
+        drawCircle(
+            color = color,
+            radius = w * 0.13f,
+            center = Offset(w * 0.34f, w * 0.31f),
+            style = Stroke(width = stroke),
+        )
+        val front = Path().apply {
+            moveTo(w * 0.12f, w * 0.85f)
+            cubicTo(w * 0.12f, w * 0.61f, w * 0.235f, w * 0.61f, w * 0.34f, w * 0.61f)
+            cubicTo(w * 0.445f, w * 0.61f, w * 0.56f, w * 0.61f, w * 0.56f, w * 0.74f)
+            lineTo(w * 0.56f, w * 0.85f)
+        }
+        drawPath(front, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
+    }
+}
+
+/** A disc — the "this song has an album" mark. Two rings, the inner one the label hole. */
+@Composable
+fun AlbumGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp,
+    color: Color = SoundvibeColors.TextSecondary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.08f
+        val center = Offset(w * 0.5f, w * 0.5f)
+        drawCircle(color, radius = w * 0.33f, center = center, style = Stroke(width = stroke))
+        drawCircle(color, radius = w * 0.08f, center = center, style = Stroke(width = stroke))
+    }
+}
+
+/**
+ * A broadcast marking — "start radio".
+ *
+ * A dot with arcs radiating off it to the upper right: a horn, rather than the widening rings
+ * of [SpatialAudioGlyph], so the two marks never read as the same action. The arcs share the
+ * dot's centre and shrink their sweep as they grow, which is what gives the horn its shape.
+ */
+@Composable
+fun RadioGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp,
+    color: Color = SoundvibeColors.TextSecondary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.08f
+        val center = Offset(w * 0.42f, w * 0.55f)
+        drawCircle(color, radius = w * 0.12f, center = center, style = Stroke(width = stroke))
+        listOf(
+            w * 0.2f to 85f,
+            w * 0.3f to 70f,
+            w * 0.4f to 55f,
+        ).forEach { (radius, sweep) ->
+            drawArc(
+                color = color,
+                startAngle = -42.5f,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = Offset(center.x - radius, center.y - radius),
+                size = Size(radius * 2f, radius * 2f),
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+        }
+    }
+}
+
+/**
+ * A single note — the whole-library mark.
+ *
+ * The stem-and-flag stroke the bottom bar used for its Songs tab, drawn here so the Library's
+ * own shelf can name itself without borrowing a mark that moved.
+ */
+@Composable
+fun NoteGlyph(
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp,
+    color: Color = SoundvibeColors.TextSecondary,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = Stroke(width = w * 0.07f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        // Stem and flag, angled like the bar's own note.
+        drawLine(
+            color = color,
+            start = Offset(w * 0.40f, h * 0.82f),
+            end = Offset(w * 0.40f, h * 0.20f),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round,
+        )
+        drawPath(
+            Path().apply {
+                moveTo(w * 0.40f, h * 0.20f)
+                lineTo(w * 0.78f, h * 0.30f)
+                lineTo(w * 0.78f, h * 0.45f)
+                lineTo(w * 0.40f, h * 0.37f)
+            },
+            color = color,
+            style = stroke,
+        )
+        // The head, sitting on the same baseline as the stem's base.
+        drawCircle(
+            color = color,
+            radius = w * 0.22f,
+            center = Offset(w * 0.40f, h * 0.82f),
+            style = stroke,
+        )
+    }
+}

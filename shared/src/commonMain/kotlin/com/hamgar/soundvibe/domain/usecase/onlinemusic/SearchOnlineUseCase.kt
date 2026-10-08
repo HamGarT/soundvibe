@@ -1,6 +1,6 @@
 package com.hamgar.soundvibe.domain.usecase.onlinemusic
 
-import com.hamgar.soundvibe.domain.model.Song
+import com.hamgar.soundvibe.domain.model.OnlineSearchRow
 import com.hamgar.soundvibe.domain.repository.OnlineMusicRepository
 
 /**
@@ -11,5 +11,5 @@ import com.hamgar.soundvibe.domain.repository.OnlineMusicRepository
  */
 class SearchOnlineUseCase(private val online: OnlineMusicRepository) {
 
-    suspend operator fun invoke(query: String): List<Song> = online.search(query.trim())
+    suspend operator fun invoke(query: String): List<OnlineSearchRow> = online.search(query.trim())
 }

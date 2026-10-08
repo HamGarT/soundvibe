@@ -39,19 +39,30 @@ val Song.videoId: String?
  * round trip — duration, bitrate, the stream URL — arrives later through
  * [com.hamgar.soundvibe.domain.repository.OnlineMusicRepository.resolveStream].
  *
- * The thumbnail is the standard YouTube still for the video id rather than the URL the search
- * response happens to carry: those come at 60–120px, while `hqdefault` is large enough for
- * the player's artwork and exists for every upload.
+ * [album] is the release the response named, and it names one only on collection pages —
+ * a shelf row links the album it sits on, a search result does not (see
+ * [com.hamgar.soundvibe.data.remote.onlinemusic.YtMusicApi.Track.album]). So it is blank
+ * exactly when the platform did not say, which the player shows as no album line rather
+ * than as an invented one — a guessed album name would read as fact in the queue and in the
+ * media notification alike.
+ *
+ * The thumbnail is the standard YouTube still for the video id: it exists for every upload
+ * and is large enough for the full-screen surfaces that read [Song.albumArtUri] (the
+ * turntable, the media session). The response's own row thumbnails ride alongside on
+ * [OnlineSearchRow] rather than replacing this one — they come at 60–544px, pre-cropped for
+ * a list box, which is the opposite of what a full-screen surface wants.
  */
-fun onlineSong(videoId: String, title: String, artist: String): Song = Song(
+fun onlineSong(
+    videoId: String,
+    title: String,
+    artist: String,
+    album: String = "",
+): Song = Song(
     id = ONLINE_SONG_ID_PREFIX + videoId,
     uri = ONLINE_SONG_URI_PREFIX + videoId,
     title = title,
     artist = artist,
-    // No album: a search result is one track, and inventing an album name out of the channel
-    // would show up as one in the library-shaped rows. Screens for online results show the
-    // artist instead.
-    album = "",
+    album = album,
     durationMs = 0L,
     // The real container is only known once the stream is resolved — YouTube serves AAC in
     // mp4 or Opus in webm depending on the upload.

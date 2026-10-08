@@ -6,6 +6,7 @@ import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.model.StatsPeriod
 import com.hamgar.soundvibe.domain.model.crateCovers
 import com.hamgar.soundvibe.domain.usecase.library.ObserveSongsUseCase
+import com.hamgar.soundvibe.domain.usecase.onlinemusic.ObserveOnlineTracksUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveRecentlyPlayedUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.ObservePlaybackStateUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.PlayQueueUseCase
@@ -26,8 +27,8 @@ import kotlinx.coroutines.flow.stateIn
  *  exposes ordered play history rather than just per-period aggregates. */
 
 //A ViewModel is an object whose job is to hold and manage the UI's data.
-/** Rows the design's "Recently played" section shows. */
-private const val RecentlyPlayedLimit = 4
+/** Tracks the "Recently played" carousel shows, three to a page. */
+private const val RecentlyPlayedLimit = 12
 
 class HomeViewModel(
     observePlaybackState: ObservePlaybackStateUseCase,
@@ -35,6 +36,7 @@ class HomeViewModel(
     observeFriends: ObserveFriendsUseCase,
     observePlaylists: ObservePlaylistsUseCase,
     observeSongs: ObserveSongsUseCase,
+    observeOnlineTracks: ObserveOnlineTracksUseCase,
     observeRecentlyPlayed: ObserveRecentlyPlayedUseCase,
     private val playQueue: PlayQueueUseCase,
 ) : ViewModel() {
@@ -63,9 +65,17 @@ class HomeViewModel(
      * the same age: read separately, a crate added to a moment ago could arrive next to a
      * cover map that has not heard of it yet, and the tile would flash its flat colour before
      * settling on the picture.
+     *
+     * The covers resolve against the library *and* the online snapshot store: a crate ends on
+     * the last track added to it, which may be an internet track the library has never heard
+     * of. Its art lives in the store, so both lists go in.
      */
-    private val cratesWithCovers = combine(observePlaylists(), observeSongs()) { crates, songs ->
-        crates to crateCovers(crates, songs)
+    private val cratesWithCovers = combine(
+        observePlaylists(),
+        observeSongs(),
+        observeOnlineTracks(),
+    ) { crates, songs, onlineTracks ->
+        crates to crateCovers(crates, songs + onlineTracks)
     }
 
     val uiState: StateFlow<HomeUiState> = combine(  //a StateFlow is observable. It says:  "Here's my current value, and I'll notify you whenever it changes. Whenever the ViewModel updates the state, everyone listening immediately receives the new value."

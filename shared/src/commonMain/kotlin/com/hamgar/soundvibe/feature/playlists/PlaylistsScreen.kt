@@ -31,6 +31,7 @@ import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.ArrowUpRight
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkFill
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkImage
+import com.hamgar.soundvibe.core.designsystem.component.NoteGlyph
 import com.hamgar.soundvibe.core.designsystem.component.RefreshBox
 import com.hamgar.soundvibe.core.designsystem.component.SearchField
 import com.hamgar.soundvibe.core.designsystem.component.StripedArtwork
@@ -63,16 +64,21 @@ import org.koin.compose.viewmodel.koinViewModel
 // shared with the album shelf so the two panes are the same layout with different things in it.
 
 /**
- * The Crates destination: two shelves — the user's crates and the device's albums — under one
+ * The Library destination: two shelves — the user's crates and the device's albums — under one
  * masthead that doubles as the switch between them. See [CratesTabs].
  *
  * The crates pane is an editorial mosaic; the albums pane is a plain two-up grid. That asymmetry
  * is the point, and is argued where each one is defined.
+ *
+ * One more thing lives here: the local songs screen, as a single option pinned under the
+ * masthead. The bar holds Library and Search as peers now, so the whole song list — the oldest
+ * shelf of the app — is an option *of* the library rather than a place of its own to stand.
  */
 @Composable
 fun PlaylistsScreen(
     onPlaylistClick: (Playlist) -> Unit,
     onAlbumClick: (Album) -> Unit,
+    onOpenSongs: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PlaylistsViewModel = koinViewModel(),
 ) {
@@ -92,6 +98,14 @@ fun PlaylistsScreen(
                 onToggleSearch = viewModel::onToggleSearch,
                 isOptionsOpen = uiState.isOptionsSheetVisible,
                 onOpenOptions = viewModel::onOpenOptions,
+            )
+
+            // The whole local library in one row: the songs screen, now an option of the
+            // library rather than a tab of its own. Pinned like the search field below it,
+            // because a door you have to scroll for is a door that stops existing.
+            SongsOptionRow(
+                onClick = onOpenSongs,
+                modifier = Modifier.padding(horizontal = 22.dp).padding(bottom = 4.dp),
             )
 
             // Pinned under the masthead rather than placed in the pane: a field that scrolls
@@ -162,6 +176,40 @@ fun PlaylistsScreen(
             onGridStyleSelected = viewModel::onGridStyleSelected,
             onDismiss = viewModel::onOptionsDismiss,
         )
+    }
+}
+
+/**
+ * The door to the local songs screen, as an option of the library.
+ *
+ * A quiet row rather than a tile: the panes below are about what a crate or an album *is*,
+ * and this is a place to go, so it borrows the wide-row language (a surface, a mark, a label,
+ * an arrow) instead of asking to be read as cover art.
+ */
+@Composable
+private fun SongsOptionRow(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(SoundvibeColors.Surface)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NoteGlyph(size = 24.dp, color = SoundvibeColors.TextSecondary)
+        Text(
+            text = "Songs",
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+            color = SoundvibeColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        ArrowUpRight(size = 18.dp, color = SoundvibeColors.TextMuted)
     }
 }
 

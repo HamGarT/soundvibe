@@ -1,12 +1,15 @@
 package com.hamgar.soundvibe.data.remote.onlinemusic
 
 import com.hamgar.soundvibe.domain.model.AudioFormat
+import com.hamgar.soundvibe.domain.model.OnlineSearchRowType
 import io.ktor.client.HttpClient
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -19,42 +22,66 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
+
 /**
- * YouTube Music's private InnerTube API: search, and the stream behind one of its videos.
+ * YouTube Music's private InnerTube API: search, the collections behind its rows, and the
+ * stream behind one of its videos.
  *
  * Written against the wire format rather than a library, because every Android client for
- * this service pins it down to a conversation between two endpoints — and because the app
- * only needs those two. A third-party library would be another dependency, another set of
+ * this service pins it down to a conversation between three endpoints — and because the app
+ * only needs those three. A third-party library would be another dependency, another set of
  * version bumps when YouTube changes a field name, and (for the popular ones) a licence the
  * app does not want on its classpath.
  *
- * Two contexts, on purpose. Search runs as `WEB_REMIX` — the YouTube Music web app — because
- * that flavour answers with the music-shaped result list (title, artist, plays) instead of
- * the general YouTube one. The player runs as `ANDROID`, because that is the client whose
- * responses carry a plain, unciphered stream URL: the web client would hand back a
- * `signatureCipher` that can only be opened by running YouTube's obfuscated player JS, which
- * this app has no interpreter for. The Android client is also honest about what this is —
- * the user agent below is the real one, and a browser UA would be turned away.
+ * Two contexts, on purpose. Search and browse run as `WEB_REMIX` — the YouTube Music web app
+ * — because that flavour answers with the music-shaped result list (title, artist, plays)
+ * instead of the general YouTube one. The player runs as `ANDROID`, because that is the
+ * client whose responses carry a plain, unciphered stream URL: the web client would hand
+ * back a `signatureCipher` that can only be opened by running YouTube's obfuscated player
+ * JS, which this app has no interpreter for. The Android client is also honest about what
+ * this is — the user agent below is the real one, and a browser UA would be turned away.
  *
- * Both shapes are frozen fixtures in the tests: [parseSearchResponse] and
- * [parsePlayerResponse] are where the format knowledge lives, and they do not care which
- * client asked.
+ * All three shapes are frozen fixtures in the tests: [parseSearchResponse],
+ * [parseBrowseTracks] and [parsePlayerCandidates] are where the format knowledge lives, and
+ * they do not care which client asked.
  */
 class YtMusicApi(private val client: HttpClient) {
 
-    /** One row of search results, with everything the screen shows on it. */
+    /** One row of results — search's or a collection page's — with everything the screen
+     *  shows on it. A row is playable as it stands only when [videoId] is set; collection
+     *  rows point at [collectionId] and artist rows at [artistBrowseId] instead. */
     data class Track(
-        val videoId: String,
+        val videoId: String?,
         val title: String,
+        /** The people, from the linked runs of the second column: artists or channels. */
         val artist: String,
+        /** What the row points at — parsed from the response's type label, never matched
+         *  as text downstream. */
+        val type: OnlineSearchRowType,
+        /** The second line as the row shows it: "Song · Daft Punk". */
+        val subtitle: String,
+        /** The response's own thumbnail for this row — square cover art or a cropped video
+         *  still — or null when it carried none. */
+        val thumbUrl: String?,
+        /** The release this track sits on, read from the column linked to an album page
+         *  (`MPREb…` is YouTube Music's id for one). Blank when the response does not show
+         *  it, which is every search result: those carry the album's id in a menu item
+         *  somewhere but never its name. */
+        val album: String = "",
+        /** The playlist id of an album, single or playlist row (`OLAK5uy…`, `PL…`). */
+        val collectionId: String? = null,
+        /** The channel id of an artist row (`UC…`). */
+        val artistBrowseId: String? = null,
     )
 
     /**
      * A playable stream and the facts search could not know.
      *
-     * [url] is live: it points at a googlevideo host with an `expire` parameter a few hours
-     * out, so it is fetched for one play and never stored — see
-     * [com.hamgar.soundvibe.domain.repository.OnlineMusicRepository.resolveStream].
+     * [url] is live twice over: it points at a googlevideo host with an `expire` parameter a
+     * few hours out, so it is fetched for one play and never stored — see
+     * [com.hamgar.soundvibe.domain.repository.OnlineMusicRepository.resolveStream] — and it
+     * has just answered a request for its first byte, because YouTube hands out plenty of
+     * URLs that never do.
      */
     data class Stream(
         val url: String,
@@ -81,10 +108,80 @@ class YtMusicApi(private val client: HttpClient) {
     }
 
     /**
+     * The tracks of a playlist, in order — which is also how an album plays.
+     *
+     * An album or single on YouTube Music *is* a playlist: its auto-playlist id (`OLAK5uy…`)
+     * is what a collection row carries, and this is the round trip that turns the row's name
+     * and cover into a queue. User playlists (`PL…`) answer the same way.
+     *
+     * @param playlistId the collection's own id; `VL` is the browse prefix YouTube Music
+     * itself uses to ask for a playlist rendered as a page.
+     * @throws YtMusicException when the request fails or the response carries no track shelf.
+     */
+    suspend fun browsePlaylistTracks(playlistId: String): List<Track> = browse("VL$playlistId")
+
+    /**
+     * The songs an artist's page leads with, and the fuller list behind them.
+     *
+     * The shelf YouTube Music shows first is the handful enough for a tap on an artist row to
+     * start hearing them, without walking the shelves of albums, singles and videos around it.
+     * The same shelf's own "Show all" is the door to the whole song list — the channel's
+     * auto-playlist (`OLAK5uy_…`) — which [ArtistTopSongs.allSongsPlaylistId] names so the
+     * artist page can offer it as "more".
+     *
+     * @param browseId the artist's channel id (`UC…`).
+     * @throws YtMusicException when the request fails or the response carries no song shelf.
+     */
+    suspend fun browseArtistTopTracks(browseId: String): ArtistTopSongs {
+        val response = client.post(BROWSE_URL) {
+            contentType(ContentType.Application.Json)
+            header("User-Agent", WEB_USER_AGENT)
+            setBody(browseRequest(browseId))
+        }
+        if (response.status.value !in 200..299) {
+            throw YtMusicException("Browse failed: HTTP ${response.status.value}")
+        }
+        return parseArtistTopSongs(response.bodyAsText())
+    }
+
+    /**
+     * One artist page's answer: the top songs, and the "Show all" id behind them.
+     *
+     * [allSongsPlaylistId] is the channel's auto-playlist (`OLAK5uy_…`) the shelf's "Show all"
+     * button points at — fetched exactly like any playlist, but only when the fuller list is
+     * actually asked for, so a tap on an artist never pays for the whole catalog up front.
+     */
+    data class ArtistTopSongs(
+        val topSongs: List<Track>,
+        val allSongsPlaylistId: String?,
+    )
+
+    private suspend fun browse(browseId: String): List<Track> {
+        val response = client.post(BROWSE_URL) {
+            contentType(ContentType.Application.Json)
+            header("User-Agent", WEB_USER_AGENT)
+            setBody(browseRequest(browseId))
+        }
+        if (response.status.value !in 200..299) {
+            throw YtMusicException("Browse failed: HTTP ${response.status.value}")
+        }
+        return parseBrowseTracks(response.bodyAsText())
+    }
+
+    /**
      * The live stream for one video id.
      *
+     * The URLs in the response are not taken on faith. YouTube's adaptive (audio-only)
+     * URLs are minted and then refused — every request to them answers 403, whatever the
+     * user agent, address family or freshness of the link — while the muxed one (audio and
+     * video together, lower bitrate) keeps working. So each candidate is asked for its
+     * first byte with the very `Range: bytes=0-` GET ExoPlayer will issue a moment later,
+     * and the first one that answers 2xx wins. A refused adaptive URL costs one probe and
+     * falls through to the muxed entry; if nothing answers, that is an error rather than a
+     * player failure three seconds into a spin-up.
+     *
      * @throws YtMusicException when the video cannot be played (region-blocked, removed,
-     * age-restricted) or answers without a direct URL.
+     * age-restricted), or when every URL in the response is refused.
      */
     suspend fun player(videoId: String): Stream {
         val response = client.post(PLAYER_URL) {
@@ -98,8 +195,28 @@ class YtMusicApi(private val client: HttpClient) {
         if (response.status.value !in 200..299) {
             throw YtMusicException("Player failed: HTTP ${response.status.value}")
         }
-        return parsePlayerResponse(response.bodyAsText())
+        for (candidate in parsePlayerCandidates(response.bodyAsText())) {
+            if (reachable(candidate.url)) return candidate
+        }
+        throw YtMusicException("No stream answered: every URL in the response was refused")
     }
+
+    /**
+     * Whether [url] answers a request for its first byte — the one the player will make next.
+     *
+     * A ranged GET, not a download: a reachable stream replies 200 or 206 with a single byte,
+     * a refused one replies 403 (or similar) with nothing at all. Any failure — a dead URL,
+     * a socket that never opens — counts as unreachable, because the caller offers the next
+     * candidate its turn either way, and when the list runs out "nothing worked" surfaces as
+     * the [YtMusicException] the repository already knows how to report.
+     */
+    private suspend fun reachable(url: String): Boolean = runCatching {
+        val probe = client.get(url) { header(HttpHeaders.Range, "bytes=0-") }
+        val answered = probe.status.value in 200..299
+        // Drains the one byte (or the empty error body) so the connection returns to the pool.
+        probe.bodyAsText()
+        answered
+    }.getOrDefault(false)
 
     private fun searchRequest(query: String): String = buildJsonObject {
         putJsonObject("context") {
@@ -113,6 +230,18 @@ class YtMusicApi(private val client: HttpClient) {
             }
         }
         put("query", query)
+    }.toString()
+
+    private fun browseRequest(browseId: String): String = buildJsonObject {
+        putJsonObject("context") {
+            putJsonObject("client") {
+                put("clientName", "WEB_REMIX")
+                put("clientVersion", WEB_REMIX_VERSION)
+                put("hl", "en")
+                put("gl", "US")
+            }
+        }
+        put("browseId", browseId)
     }.toString()
 
     private fun playerRequest(videoId: String): String = buildJsonObject {
@@ -135,6 +264,7 @@ class YtMusicApi(private val client: HttpClient) {
 
     private companion object {
         const val SEARCH_URL = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false"
+        const val BROWSE_URL = "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"
         const val PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
         const val WEB_REMIX_VERSION = "1.20250310.01.00"
         const val ANDROID_CLIENT_VERSION = "20.10.38"
@@ -148,13 +278,20 @@ class YtMusicApi(private val client: HttpClient) {
 class YtMusicException(message: String) : Exception(message)
 
 /**
- * Pulls the playable rows out of a search response.
+ * Pulls the rows out of a search response.
  *
  * The response is a tree of optional wrappers three deep before it reaches anything useful,
  * so every step here is a nullable lookup: a section that is a shelf rather than a list, a
- * row that is an artist rather than a track, a run with no link in it — each is skipped, not
- * fatal. The one thing a row must have to become a [YtMusicApi.Track] is a video id: albums,
- * artists and playlists carry none, and a video is what the player can actually open.
+ * row that is a top card rather than a row, a run with no link in it — each is skipped, not
+ * fatal. What a row must have is one of the three things a tap can use: a video id, a
+ * collection id, or — for an artist — the channel its own link points at. Rows with none of
+ * those (profiles, podcasts the player will not open) are dropped rather than shown as
+ * dead taps.
+ *
+ * The one exception is the top-result card above the list: when the query names an artist,
+ * the card *is* that artist — its name, audience and avatar live on the card, and its tap
+ * carries the channel. A card for any other top result (a song, an album) is skipped, but
+ * an artist card becomes exactly the row the artist would otherwise be missed for.
  *
  * Internal rather than private purely so the fixtures in the tests can exercise it.
  */
@@ -173,42 +310,209 @@ internal fun parseSearchResponse(text: String): List<YtMusicApi.Track> {
 
     val tracks = buildList {
         for (section in sections) {
+            val card = section.objOrNull("musicCardShelfRenderer")
+            if (card != null) {
+                card.toCardArtistRow()?.let(::add)
+                continue
+            }
             val item = section
                 .objOrNull("itemSectionRenderer")
                 ?.arrOrNull("contents")
                 ?.firstOrNull()
                 ?.objOrNull("musicResponsiveListItemRenderer") ?: continue
 
-            val videoId = item.objOrNull("playlistItemData")?.strOrNull("videoId") ?: continue
-            val columns = item.arrOrNull("flexColumns")
-            val title = columns.titleText() ?: continue
-            if (title.isEmpty()) continue
-
-            add(
-                YtMusicApi.Track(
-                    videoId = videoId,
-                    title = title,
-                    artist = columns.artistText(),
-                ),
-            )
+            add(parseResponsiveRow(item) ?: continue)
         }
     }
 
     // The same track can appear as both the top card's list row and a normal row. LazyColumn
     // keys on the id, where a repeat is a crash rather than an inconvenience.
-    return tracks.distinctBy(YtMusicApi.Track::videoId)
+    return tracks.distinctBy(YtMusicApi.Track::rowKey)
 }
 
 /**
- * Turns a player response into the one URL the platform players can open.
+ * Pulls the tracks out of a browse response — an album/playlist page or an artist page.
  *
- * Prefers `audio/mp4` (AAC) over `audio/webm` (Opus) at the highest bitrate offered: mp4 is
- * what both ExoPlayer and AVPlayer play without a codec surprise, while webm/Opus would work
- * on Android and fail silently on iOS. The muxed `formats` list — audio and video together —
- * is the last resort, for uploads that offer nothing else; it plays, it just pulls video
- * pixels nobody will see.
+ * The two pages wrap their shelf differently (a playlist sits in the secondary column of a
+ * two-column layout, an artist's songs in the single-column one), so rather than pinning two
+ * walks this finds the first shelf in document order that actually carries items and reads
+ * it: the top shelf is the songs on an artist page and the track list on a collection page,
+ * which is exactly what the caller asked for. Rows come out through the same
+ * [parseResponsiveRow] as search, because they are the same row shape — YouTube renders a
+ * list item once.
+ *
+ * Internal rather than private purely so the fixtures in the tests can exercise it.
  */
-internal fun parsePlayerResponse(text: String): YtMusicApi.Stream {
+internal fun parseBrowseTracks(text: String): List<YtMusicApi.Track> {
+    val root = parseJson(text) ?: throw YtMusicException("Browse response was not JSON")
+    val shelf = root.findShelf() ?: throw YtMusicException("Browse response had no track shelf")
+
+    val tracks = shelf.arrOrNull("contents").orEmpty()
+        .mapNotNull { item ->
+            item.objOrNull("musicResponsiveListItemRenderer")?.let(::parseResponsiveRow)
+        }
+    return tracks.distinctBy(YtMusicApi.Track::rowKey)
+}
+
+/**
+ * An artist page's songs shelf: the top songs, and the "Show all" id behind them.
+ *
+ * The same shelf [parseBrowseTracks] reads, plus the door the shelf advertises at its foot:
+ * `bottomText`/`bottomEndpoint` is YouTube's "Show all" button, whose `browseEndpoint` names
+ * the channel's auto-playlist (`VLOLAK5uy_…`). The `VL` browse prefix is peeled off because
+ * the caller asks for the playlist by its own id — the same round trip an album row makes.
+ * A shelf without the button (an artist YouTube has not built the playlist for) leaves the id
+ * null, and the page offers no "more" than the songs it shows.
+ *
+ * Internal rather than private purely so the fixtures in the tests can exercise it.
+ */
+internal fun parseArtistTopSongs(text: String): YtMusicApi.ArtistTopSongs {
+    val root = parseJson(text) ?: throw YtMusicException("Browse response was not JSON")
+    val shelf = root.findShelf() ?: throw YtMusicException("Browse response had no track shelf")
+
+    val tracks = shelf.arrOrNull("contents").orEmpty()
+        .mapNotNull { item ->
+            item.objOrNull("musicResponsiveListItemRenderer")?.let(::parseResponsiveRow)
+        }
+    val allSongsPlaylistId = shelf
+        .objOrNull("bottomEndpoint")
+        ?.objOrNull("browseEndpoint")
+        ?.strOrNull("browseId")
+        ?.removePrefix("VL")
+        ?.takeIf(String::isNotBlank)
+    return YtMusicApi.ArtistTopSongs(
+        topSongs = tracks.distinctBy(YtMusicApi.Track::rowKey),
+        allSongsPlaylistId = allSongsPlaylistId,
+    )
+}
+
+/**
+ * One responsive list item — search's row or a shelf's row — or null when it is a dead end.
+ *
+ * Shared because YouTube renders both through the same renderer; only the presence of the
+ * fields differs (search rows carry a type label, shelf rows usually carry only artists).
+ */
+private fun parseResponsiveRow(item: JsonElement): YtMusicApi.Track? {
+    val columns = item.arrOrNull("flexColumns")
+    val title = columns.titleText().orEmpty()
+    if (title.isEmpty()) return null
+
+    val videoId = item.videoId()
+    val typeLabel = columns.typeLabel()
+    val type = typeLabel.toRowType(videoId, item.musicVideoType()) ?: return null
+
+    val browseId = item
+        .objOrNull("navigationEndpoint")
+        ?.objOrNull("browseEndpoint")
+        ?.strOrNull("browseId")
+    if (type == OnlineSearchRowType.ARTIST) {
+        // The row's own link is the channel; without it there is nothing to resolve.
+        if (browseId == null) return null
+    } else if (videoId == null && item.collectionId() == null) {
+        return null
+    }
+
+    val artist = columns.artistText()
+    return YtMusicApi.Track(
+        videoId = videoId,
+        title = title,
+        artist = artist,
+        type = type,
+        subtitle = listOfNotNull(
+            typeLabel?.takeIf(String::isNotBlank),
+            artist.takeIf(String::isNotBlank),
+        ).joinToString(" · "),
+        thumbUrl = item.thumbUrl(),
+        album = columns.albumText(),
+        collectionId = item.collectionId(),
+        artistBrowseId = browseId.takeIf { type == OnlineSearchRowType.ARTIST },
+    )
+}
+
+/** The row's identity for dedupe: whatever it points at, falling back to its name. */
+private fun YtMusicApi.Track.rowKey(): String =
+    videoId ?: collectionId ?: artistBrowseId ?: title
+
+/**
+ * The artist a top-result card points at, or null when the card is any other top result.
+ *
+ * A search that names a person answers with that person first, drawn not as a list row but
+ * as the card above the list: the name, the audience line and the circular avatar sit on
+ * the card itself, and its tap carries the same `UC…` channel a parsed artist row carries.
+ * Reading them off the card is the one place an artist is not a `musicResponsiveListItem
+ * Renderer`, so the rows loop asks this instead of pretending the card is a row. A card
+ * whose tap is a watch (a song) or another browse id (an album) is skipped — nothing here
+ * is built from those, and before this helper the artist card was skipped the same way,
+ * which is how a search for an artist could come back with only their songs.
+ */
+private fun JsonObject.toCardArtistRow(): YtMusicApi.Track? {
+    val endpoint = objOrNull("onTap")?.objOrNull("browseEndpoint") ?: return null
+    val isArtist = endpoint
+        .objOrNull("browseEndpointContextSupportedConfigs")
+        ?.objOrNull("browseEndpointContextMusicConfig")
+        ?.strOrNull("pageType") == "MUSIC_PAGE_TYPE_ARTIST"
+    if (!isArtist) return null
+    val browseId = endpoint.strOrNull("browseId") ?: return null
+    val title = objOrNull("title")
+        ?.arrOrNull("runs")
+        ?.joinToString("") { it.strOrNull("text").orEmpty() }
+        ?.takeIf(String::isNotBlank) ?: return null
+    val subtitle = objOrNull("subtitle")
+        ?.arrOrNull("runs")
+        ?.joinToString("") { it.strOrNull("text").orEmpty() }
+        .orEmpty()
+    return YtMusicApi.Track(
+        videoId = null,
+        title = title,
+        artist = "",
+        type = OnlineSearchRowType.ARTIST,
+        subtitle = subtitle,
+        thumbUrl = thumbUrl(),
+        album = "",
+        collectionId = null,
+        artistBrowseId = browseId,
+    )
+}
+
+/**
+ * The first shelf in the tree that carries items — see [parseBrowseTracks].
+ *
+ * Depth-first in document order, so "first" means the topmost shelf the page drew.
+ */
+private fun JsonElement.findShelf(): JsonObject? {
+    when (this) {
+        is JsonObject -> {
+            val shelf = (get("musicPlaylistShelfRenderer") ?: get("musicShelfRenderer"))
+                as? JsonObject
+            if (shelf?.arrOrNull("contents")?.isNotEmpty() == true) return shelf
+            values.forEach { child -> child.findShelf()?.let { return it } }
+        }
+        is JsonArray -> forEach { it.findShelf()?.let { return it } }
+        // Literals and nulls hold no shelf to find.
+        else -> Unit
+    }
+    return null
+}
+
+/**
+ * Turns a player response into the stream URLs worth trying, best first — at most two.
+ *
+ * The first candidate is the preferred adaptive entry: `audio/mp4` (AAC) over `audio/webm`
+ * (Opus) at the highest bitrate offered, because mp4 is what both ExoPlayer and AVPlayer
+ * play without a codec surprise, while webm/Opus would work on Android and fail silently on
+ * iOS. The second is the muxed `formats` entry — audio and video together, a lower bitrate
+ * nobody asked for. Historically that entry existed only for uploads with nothing else to
+ * offer; these days it is usually the one that plays, because YouTube mints the adaptive
+ * URLs and then refuses them (see `YtMusicApi.player`, which probes before committing).
+ *
+ * The sibling adaptive flavour is deliberately not offered: when one adaptive URL is
+ * refused, its sibling on the same host is refused with it, and a third probe would only
+ * slow the fallback down.
+ *
+ * Internal rather than private purely so the fixtures in the tests can exercise it;
+ * [parsePlayerResponse] is the single-stream view the older tests pin.
+ */
+internal fun parsePlayerCandidates(text: String): List<YtMusicApi.Stream> {
     val root = parseJson(text) ?: throw YtMusicException("Player response was not JSON")
 
     val playability = root.objOrNull("playabilityStatus")
@@ -217,26 +521,39 @@ internal fun parsePlayerResponse(text: String): YtMusicApi.Stream {
         throw YtMusicException("Video is $reason")
     }
 
-    val chosen = pickFormat(root.objOrNull("streamingData"))
-        ?: throw YtMusicException("No direct stream URL (ciphered or absent)")
-    val url = chosen.strOrNull("url")
-        ?: throw YtMusicException("No direct stream URL (ciphered or absent)")
-
+    val streaming = root.objOrNull("streamingData")
     val durationMs = root.objOrNull("videoDetails")
         ?.strOrNull("lengthSeconds")
         ?.toLongOrNull()
         ?.times(1000L)
         ?: 0L
 
-    return YtMusicApi.Stream(
-        url = url,
-        durationMs = durationMs,
-        format = chosen.strOrNull("mimeType").orEmpty().toAudioFormat(),
-    )
+    val candidates = listOfNotNull(pickAdaptive(streaming), pickMuxed(streaming))
+    if (candidates.isEmpty()) {
+        throw YtMusicException("No direct stream URL (ciphered or absent)")
+    }
+
+    return candidates.mapNotNull { chosen ->
+        val url = chosen.strOrNull("url") ?: return@mapNotNull null
+        YtMusicApi.Stream(
+            url = url,
+            durationMs = durationMs,
+            format = chosen.strOrNull("mimeType").orEmpty().toAudioFormat(),
+        )
+    }
 }
 
-/** The best audio entry in `streamingData`, or null when every one of them is unusable. */
-private fun pickFormat(streaming: JsonObject?): JsonObject? {
+/** The single-stream view of [parsePlayerCandidates] — the preferred candidate, always. */
+internal fun parsePlayerResponse(text: String): YtMusicApi.Stream =
+    parsePlayerCandidates(text).first()
+
+/**
+ * The best audio-only entry in `streamingData`, or null when none carries a plain URL.
+ *
+ * Both branches are filtered for `url` first: an entry behind a `signatureCipher` cannot be
+ * opened and must not be offered as a candidate.
+ */
+private fun pickAdaptive(streaming: JsonObject?): JsonObject? {
     val audioOnly = streaming
         ?.arrOrNull("adaptiveFormats")
         .orEmpty()
@@ -251,16 +568,21 @@ private fun pickFormat(streaming: JsonObject?): JsonObject? {
             .maxByOrNull { it.intOrNull("averageBitrate") ?: 0 }
     }
 
-    // AAC first, Opus second — see parsePlayerResponse.
-    val muxed = streaming?.arrOrNull("formats").orEmpty().filterIsInstance<JsonObject>()
-    return bestOf("audio/mp4")
-        ?: bestOf("audio/webm")
-        ?: muxed.firstOrNull { it.strOrNull("url") != null }
+    // AAC first, Opus second — see parsePlayerCandidates.
+    return bestOf("audio/mp4") ?: bestOf("audio/webm")
 }
+
+/** The muxed (audio+video) fallback entry — the one that carries a plain URL, if any do. */
+private fun pickMuxed(streaming: JsonObject?): JsonObject? =
+    streaming?.arrOrNull("formats").orEmpty().filterIsInstance<JsonObject>()
+        .firstOrNull { it.strOrNull("url") != null }
 
 private fun String.toAudioFormat(): AudioFormat = when {
     startsWith("audio/webm") -> AudioFormat.OPUS
     startsWith("audio/mp4") -> AudioFormat.M4A
+    // What itag 18 actually is: AAC in an MP4 container under a name that says video, for
+    // the video track riding along with the audio.
+    startsWith("video/mp4") -> AudioFormat.M4A
     else -> AudioFormat.fromMimeType(substringBefore(';').trim())
 }
 
@@ -303,6 +625,168 @@ private fun JsonArray?.artistText(): String {
     return runs.drop(1)
         .joinToString("") { it.strOrNull("text").orEmpty() }
         .trim(' ', '·', '-', '|')
+}
+
+/**
+ * The name of the album a shelf row links to — the run whose browse id is `MPREb…`,
+ * YouTube Music's id for an album.
+ *
+ * Searched for by the link rather than by position: the column moves with the page (third
+ * beside an artist on an album, fourth behind the play count on an artist's), and the link
+ * is the one thing that says "this text is an album" rather than another playlist or the
+ * channel again. Rows with no album shown — a search result, a video uploaded without one —
+ * carry no such run at all, which is what leaves the field blank instead of guessing.
+ */
+private fun JsonArray?.albumText(): String {
+    for (column in this ?: return "") {
+        val runs = column
+            .objOrNull("musicResponsiveListItemFlexColumnRenderer")
+            ?.objOrNull("text")
+            ?.arrOrNull("runs") ?: continue
+        val album = runs.firstOrNull { run ->
+            run.objOrNull("navigationEndpoint")
+                ?.objOrNull("browseEndpoint")
+                ?.strOrNull("browseId")
+                ?.startsWith("MPREb_") == true
+        } ?: continue
+        return album.strOrNull("text").orEmpty()
+    }
+    return ""
+}
+
+/**
+ * The type label at the head of the second flex column — "Song", "Album", "Artist" — or null
+ * when the head is something else.
+ *
+ * Null for a linked first run (a row whose second column starts with a person) and for rows
+ * that carry no label at all: a shelf row on a collection page lists artists directly, and
+ * guessing a type from a name is how a person gets filtered as a genre.
+ */
+private fun JsonArray?.typeLabel(): String? {
+    val run = this?.getOrNull(1)
+        ?.objOrNull("musicResponsiveListItemFlexColumnRenderer")
+        ?.objOrNull("text")
+        ?.arrOrNull("runs")
+        ?.firstOrNull() ?: return null
+    if (run.objOrNull("navigationEndpoint") != null) return null
+    return run.strOrNull("text")?.takeIf { it.isNotBlank() }
+}
+
+/**
+ * The row's type, from its label — and only from its label when the label is one this app
+ * knows. An unknown label with a video id is still a video (the conservative reading: it
+ * plays as one), while an unknown label without one is nothing a tap could open, so the row
+ * drops out. The video's own `musicVideoType` breaks the tie where a label is missing
+ * entirely: `ATV` is catalog audio, anything else is an upload.
+ */
+private fun String?.toRowType(
+    videoId: String?,
+    musicVideoType: String?,
+): OnlineSearchRowType? = when (this) {
+    "Song" -> OnlineSearchRowType.SONG
+    "Video" -> OnlineSearchRowType.VIDEO
+    "Episode" -> OnlineSearchRowType.EPISODE
+    "Album" -> OnlineSearchRowType.ALBUM
+    "Single" -> OnlineSearchRowType.SINGLE
+    "Playlist" -> OnlineSearchRowType.PLAYLIST
+    "Artist" -> OnlineSearchRowType.ARTIST
+    else -> when {
+        videoId == null -> null
+        musicVideoType == "MUSIC_VIDEO_TYPE_ATV" -> OnlineSearchRowType.SONG
+        else -> OnlineSearchRowType.VIDEO
+    }
+}
+
+/** The row's video id, from wherever this flavour of row keeps it. */
+private fun JsonElement.videoId(): String? =
+    objOrNull("playlistItemData")?.strOrNull("videoId")
+        ?: objOrNull("overlay")
+            ?.objOrNull("musicItemThumbnailOverlayRenderer")
+            ?.objOrNull("content")
+            ?.objOrNull("musicPlayButtonRenderer")
+            ?.objOrNull("playNavigationEndpoint")
+            ?.objOrNull("watchEndpoint")
+            ?.strOrNull("videoId")
+        ?: arrOrNull("flexColumns")
+            ?.firstOrNull()
+            ?.objOrNull("musicResponsiveListItemFlexColumnRenderer")
+            ?.objOrNull("text")
+            ?.arrOrNull("runs")
+            ?.firstOrNull()
+            ?.objOrNull("navigationEndpoint")
+            ?.objOrNull("watchEndpoint")
+            ?.strOrNull("videoId")
+
+/** The playlist id an album, single or playlist row offers through its play button. */
+private fun JsonElement.collectionId(): String? =
+    objOrNull("overlay")
+        ?.objOrNull("musicItemThumbnailOverlayRenderer")
+        ?.objOrNull("content")
+        ?.objOrNull("musicPlayButtonRenderer")
+        ?.objOrNull("playNavigationEndpoint")
+        ?.objOrNull("watchPlaylistEndpoint")
+        ?.strOrNull("playlistId")
+
+/** The video flavour the row's play button carries — see [toRowType]. */
+private fun JsonElement.musicVideoType(): String? =
+    objOrNull("overlay")
+        ?.objOrNull("musicItemThumbnailOverlayRenderer")
+        ?.objOrNull("content")
+        ?.objOrNull("musicPlayButtonRenderer")
+        ?.objOrNull("playNavigationEndpoint")
+        ?.objOrNull("watchEndpoint")
+        ?.objOrNull("watchEndpointMusicSupportedConfigs")
+        ?.objOrNull("watchEndpointMusicConfig")
+        ?.strOrNull("musicVideoType")
+
+/**
+ * The largest thumbnail the row offers, or null when it offers none.
+ *
+ * Largest rather than first because the list is ascending (60 → 120 → … → 544), and the
+ * images are already what the row wants to show: square cover art, a 16:9 still cropped to
+ * its content, an avatar pre-cut to a circle. Nothing here constructs a URL, which is why
+ * no list thumbnail carries `hqdefault`'s letterbox bars. The chosen size is then re-asked
+ * at "large" (see [requestLargerThumbnail]): even the biggest list thumb is sized for its
+ * slot, and the internet page draws it much bigger than that.
+ */
+private fun JsonElement.thumbUrl(): String? =
+    objOrNull("thumbnail")
+        ?.objOrNull("musicThumbnailRenderer")
+        ?.objOrNull("thumbnail")
+        ?.arrOrNull("thumbnails")
+        ?.lastOrNull()
+        ?.strOrNull("url")
+        ?.requestLargerThumbnail()
+
+/**
+ * The same artwork at a size worth showing it, served the way googleusercontent serves it.
+ *
+ * A list thumb arrives sized for the slot it filled — 60px or 120px on rows, 240px on an
+ * avatar — and an internet page draws the biggest of those near full width, so what arrived
+ * as 240 pixels delivers as a blur. The requested size lives in the URL's tail (`=w60-h60-l90
+ * -rj` on a cover, `=s240-c-k-c0x00ffffff-no-rj` on an avatar), and the CDN serves any size
+ * that tail asks for, so the tokens are bumped to [LARGE_ARTWORK_SIDE] square. A URL already
+ * asking for at least that — an album cover at `=w544-h544-…`, a page header at `=w1500-…` —
+ * is left alone rather than downscaled, and a thumbnail that is not a googleusercontent one
+ * (an `hqdefault` still, say) is untouched: its size is fixed by its name, not its tail.
+ */
+private const val LARGE_ARTWORK_SIDE = 544
+
+private fun String.requestLargerThumbnail(): String {
+    var url = this
+    if (!url.startsWith("http") || "googleusercontent" !in url) return url
+    for ((token, pattern) in listOf(
+        "w" to Regex("(?<=[=-])w\\d+"),
+        "h" to Regex("(?<=[=-])h\\d+"),
+        "s" to Regex("(?<=[=-])s\\d+"),
+    )) {
+        val match = pattern.find(url) ?: continue
+        val side = match.value.drop(1).toIntOrNull() ?: continue
+        if (side < LARGE_ARTWORK_SIDE) {
+            url = url.replaceRange(match.range, "$token$LARGE_ARTWORK_SIDE")
+        }
+    }
+    return url
 }
 
 private fun JsonElement?.objOrNull(key: String): JsonObject? =

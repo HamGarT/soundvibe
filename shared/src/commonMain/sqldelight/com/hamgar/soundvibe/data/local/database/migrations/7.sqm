@@ -1,0 +1,18 @@
+-- Version 7 → 8: adds the snapshots of internet tracks the user has kept.
+--
+-- Required for the same reason as every migration before it: a table added to a .sq file only
+-- changes what a freshly created database gets, so an existing install would never gain it and
+-- a crate holding an online track would open onto "none of this crate's tracks are here".
+--
+-- Left empty rather than seeded. There is nothing to backfill: before this version online
+-- tracks were never written down anywhere, so there is no history to migrate into it.
+CREATE TABLE onlineTrack (
+    id             TEXT PRIMARY KEY NOT NULL,
+    videoId        TEXT    NOT NULL,
+    title          TEXT    NOT NULL,
+    artist         TEXT    NOT NULL,
+    album          TEXT    NOT NULL,
+    durationMs     INTEGER NOT NULL,
+    artUri         TEXT,
+    addedAtEpochMs INTEGER NOT NULL
+);

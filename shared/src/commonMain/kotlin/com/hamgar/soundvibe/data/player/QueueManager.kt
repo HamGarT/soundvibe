@@ -56,6 +56,40 @@ class QueueManager {
     }
 
     /**
+     * Puts [song] immediately after the current track and makes it current, so the caller can
+     * start it. An empty queue becomes a one-track queue. This is "play next": the inserted
+     * song is what is now next, and whatever was there is pushed one slot later.
+     */
+    fun insertNext(song: Song): Song {
+        val current = _queue.value
+        if (current.items.isEmpty()) {
+            _queue.value = current.copy(items = listOf(song), currentIndex = 0)
+            return song
+        }
+        val at = (current.currentIndex + 1).coerceIn(0, current.items.size)
+        val items = current.items.toMutableList().apply { add(at, song) }
+        _queue.value = current.copy(items = items, currentIndex = at)
+        return song
+    }
+
+    /**
+     * Appends [song] to the end of the queue without moving the current track.
+     *
+     * Returns [song] when the queue was empty — there is nothing to leave playing, so the
+     * caller starts it — and null when it joined an existing queue and playback should be
+     * undisturbed.
+     */
+    fun add(song: Song): Song? {
+        val current = _queue.value
+        if (current.items.isEmpty()) {
+            _queue.value = current.copy(items = listOf(song), currentIndex = 0)
+            return song
+        }
+        _queue.value = current.copy(items = current.items + song)
+        return null
+    }
+
+    /**
      * Swaps in a re-tagged [song] wherever it appears, leaving the order and position alone.
      *
      * The queue holds whole [Song] values rather than ids, so an edit made elsewhere in the app

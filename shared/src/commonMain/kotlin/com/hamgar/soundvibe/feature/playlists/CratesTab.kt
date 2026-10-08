@@ -1,7 +1,7 @@
 package com.hamgar.soundvibe.feature.playlists
 
 /**
- * The two shelves the Crates screen holds.
+ * The two shelves the Library screen holds.
  *
  * [CRATES] is what the user built — playlists. [ALBUMS] is what the files came with, grouped by
  * album/artist off the same song list the rest of the library reads. They live on one

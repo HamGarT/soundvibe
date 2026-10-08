@@ -426,13 +426,13 @@ class NowPlayingViewModel(
      * it actually contains. The sheet stays open: the picker's whole point is choosing several.
      */
     fun onPlaylistToggled(playlistId: String) {
-        val songId = uiState.value.playback.currentSong?.id ?: return
+        val song = uiState.value.playback.currentSong ?: return
         val playlist = uiState.value.playlists.firstOrNull { it.id == playlistId } ?: return
         viewModelScope.launch {
-            if (songId in playlist.songIds) {
-                removeSongFromPlaylist(playlistId, songId)
+            if (song.id in playlist.songIds) {
+                removeSongFromPlaylist(playlistId, song.id)
             } else {
-                addSongToPlaylist(playlistId, songId)
+                addSongToPlaylist(playlistId, song)
             }
         }
     }
@@ -445,10 +445,10 @@ class NowPlayingViewModel(
      * sheet's to reject; by here the name has been trimmed and checked.
      */
     fun onCreatePlaylistWithSong(name: String) {
-        val songId = uiState.value.playback.currentSong?.id ?: return
+        val song = uiState.value.playback.currentSong ?: return
         viewModelScope.launch {
             val playlist = createPlaylist(name)
-            addSongToPlaylist(playlist.id, songId)
+            addSongToPlaylist(playlist.id, song)
         }
     }
 

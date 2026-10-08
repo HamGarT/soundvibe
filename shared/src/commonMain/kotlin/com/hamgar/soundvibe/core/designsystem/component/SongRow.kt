@@ -28,7 +28,9 @@ import com.hamgar.soundvibe.domain.model.artwork
  *
  * Distinct from [com.hamgar.soundvibe.feature.songs.component.SongListRow], which is taller
  * and carries the format/bitrate/size line. This one shows the *album* under the title rather
- * than the artist — the section is about where a track came from, not who made it.
+ * than the artist — the section is about where a track came from, not who made it. An online
+ * track does not always carry a release name (search results rarely do), so the line falls
+ * back to the artist rather than leaving a blank row under the title.
  *
  * [showDivider] draws the hairline below the row, so the last item in a list can drop it
  * rather than leaving a rule hanging under the section.
@@ -64,7 +66,7 @@ fun SongRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = song.album,
+                    text = song.album.ifBlank { song.artist },
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                     color = SoundvibeColors.TextSecondary,
                     maxLines = 1,

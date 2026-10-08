@@ -16,7 +16,7 @@ folders like this:
 | 3. Lyrics | `feature/nowplaying/lyrics` | A tab inside Now Playing, not a standalone route. |
 | 4. Library (in-player) | `feature/nowplaying/library` | 2-up album grid tab, distinct from the flat `feature/songs` list. |
 | 5. Songs | `feature/songs` | Every file on the device; format filter chips, sort, rescan. Its header's globe opens Online search. |
-| — Online search | `feature/onlinesearch` | Internet results over YouTube Music, pushed over Songs. The only screen that talks to `data/remote/onlinemusic`; results are plain `Song`s and play through the same queue — see §6. |
+| — Online search | `feature/onlinesearch` | Internet results over YouTube Music, pushed over Songs. The only screen that talks to `data/remote/onlinemusic`; results are `OnlineSearchRow`s (tracks, collections, artists) behind All/Songs/Videos/Albums filter chips, and only tracks play directly — see §6. |
 | 6. Playlists | `feature/playlists` | The "Crates" destination: a Crates ⇄ Albums toggle over two panes — the crates mosaic and a 2-up album grid derived from the same `ObserveAlbumsUseCase` the in-player Library tab reads. |
 | — Album detail | `feature/albums/detail` | One album's tracks, pushed over the Albums shelf. Sibling of `feature/playlists/detail`, minus the rename/delete menu — an album is a reading of the tags, not something the user assembled. |
 | 7. Top songs | `feature/topsongs` | Period toggle over `ListeningStatsRepository`. |
@@ -122,7 +122,7 @@ soundvibe/
 │   │       │   │                        # (DatabaseDriverFactory) is expect/actual.
 │   │       │   ├── remote/friends/      # FriendsApi / ActiveHostsApi / ShareSettingsApi — core and
 │   │       │   │                        # signaling over HTTP and WebSocket
-│   │       │   ├── remote/onlinemusic/  # YtMusicApi — YouTube Music InnerTube: search + player
+│   │       │   ├── remote/onlinemusic/  # YtMusicApi — YouTube Music InnerTube: search + player + browse
 │   │       │   ├── remote/push/         # DevicesApi — registers this phone's FCM token with core
 │   │       │   ├── push/                # PushRegistrar (common, watches auth) + expect PushTokens
 │   │       │   │                        # (FCM on Android, none on iOS)
@@ -463,11 +463,30 @@ the `musica-online` branch: `main` is the Play Store build and stays a device-on
 so nothing here may write to the library, the database, or the session — an online track
 leaves no residue when the screen that found it goes away.
 
-**Two endpoints, no SDK.** `data/remote/onlinemusic/YtMusicApi.kt` posts to InnerTube
+**Three endpoints, no SDK.** `data/remote/onlinemusic/YtMusicApi.kt` posts to InnerTube
 directly: search as `WEB_REMIX` (the YouTube Music web client), the player as `ANDROID`
 (the client whose responses carry unciphered stream URLs — the web client's are behind a
-`signatureCipher` that would need YouTube's obfuscated JS to open). Parsers are
-`internal` functions pinned against captured fixtures in `commonTest`.
+`signatureCipher` that would need YouTube's obfuscated JS to open), and browse as
+`WEB_REMIX` again — `browseId = "VL" + playlistId` to open an album or playlist, `"UC" +
+browseId` to open an artist's top songs, both walked by one document-order `findShelf()`
+because the two pages nest their shelves differently. Parsers are `internal` functions
+pinned against captured fixtures in `commonTest`.
+
+**Results are rows, and a row is not always a song.** The search response carries albums,
+playlists and artists alongside tracks, and a tap on each should do something — so the
+screen's model is the sealed `domain/model/OnlineSearchRow.kt` (`Track` / `Collection` /
+`Artist`) rather than a list of `Song`s with the non-music rows faked as playable entries.
+`Track` wraps the marker `Song`; `Collection` and `Artist` hold only the id, which is why
+tapping them goes through `ResolveOnlineRowUseCase` → `resolveCollection`/`resolveArtist`
+to fetch the tracks first (one at a time — `isResolving` blocks further taps so two
+fetches cannot race to overwrite the queue), failing back to an inline message that keeps
+the results on screen. Rows carry their own `thumbUrl` (the largest thumbnail YouTube
+offered, never `hqdefault`, so the list has no letterbox bars) and the artist rows round
+it. Type labels come from the response's English run (`Song · …`), and the **filter chips**
+are client-side: `SearchFilter` folds `Song` → Songs, `Video`/`Episode` → Videos,
+`Album`/`Single` → Albums, while artists and playlists only exist under All — the filter
+persists across queries because it describes what you are looking *for*, not what the last
+response happened to contain.
 
 **An online track is a `Song`.** Everything downstream — queue, transport, stats, session
 — already speaks `Song`, so results are `Song`s carrying two markers instead of parallel
@@ -481,6 +500,13 @@ and `PlaybackRepositoryImpl.start()` swaps in the live URL via
 one place already responsible for "a track actually begins", cancelled by whatever plays
 next so two resolves cannot race. Local files take the old synchronous path untouched.
 `resolveStream` is identity for them, which is what lets both kinds share the seam.
+
+**The URL is probed before it is trusted.** YouTube mints adaptive (audio-only) stream URLs
+and then refuses them — every request answers 403 regardless of user agent, address family
+or freshness — while the muxed itag 18 entry keeps playing at a lower bitrate. So
+`YtMusicApi.player()` asks each candidate for its first byte with the same
+`Range: bytes=0-` GET ExoPlayer will make, and hands over the first that answers 2xx; in
+practice that is the muxed entry, one probe later.
 
 **Artwork** rides `albumArtUri` as a thumbnail URL; `Song.artwork` hands it to the loader as
 `songUri`, and Android's `SongArtworkFetcher` grew an http branch to fetch it. iOS artwork

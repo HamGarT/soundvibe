@@ -25,6 +25,12 @@ interface ListeningStatsRepository {
      */
     fun observeAllTimeListeningMs(): Flow<Long>
 
-    /** Called on every completed/started play so rankings can update. */
-    suspend fun recordPlay(songId: String, playedAtEpochMs: Long)
+    /**
+     * Called on every completed/started play so rankings can update.
+     *
+     * Takes the whole [Song] rather than an id because an online track's only copy lives on
+     * the screen that found it: the repository has to snap it before the screen closes, or
+     * the play would be counted in the totals and then vanish from every ranked list.
+     */
+    suspend fun recordPlay(song: Song, playedAtEpochMs: Long)
 }

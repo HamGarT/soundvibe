@@ -1,5 +1,7 @@
 package com.hamgar.soundvibe.domain.repository
 
+import com.hamgar.soundvibe.domain.model.OnlineSearchRow
+import com.hamgar.soundvibe.domain.model.ArtistSongs
 import com.hamgar.soundvibe.domain.model.Song
 
 /**
@@ -9,20 +11,50 @@ import com.hamgar.soundvibe.domain.model.Song
  * local and remote — none of that exists here; this is the seam the search screen needs and
  * nothing more. The alternative shape (an "online library" mirroring MusicLibraryRepository)
  * was rejected until the feature proves it is worth the surface: [Song] already flows through
- * every consumer, so results can be played, queued and shown by the code that exists.
+ * every consumer, so a result that *is* a track can be played, queued and shown by the code
+ * that exists — and the results that are not tracks ([OnlineSearchRow.Collection],
+ * [OnlineSearchRow.Artist]) stay what they are until [resolveCollection] or [resolveArtist]
+ * turns them into one.
  */
 interface OnlineMusicRepository {
 
     /**
      * Search results for [query], most relevant first. Empty when nothing matches.
      *
-     * Carries no duration or file facts: YouTube's search response does not include them, and
-     * resolving them per result would be a request per row. They arrive with [resolveStream].
+     * A row carries no duration or file facts: YouTube's search response does not include
+     * them, and resolving them per result would be a request per row. They arrive with
+     * [resolveStream]; collection and artist rows resolve their tracks on tap through
+     * [resolveCollection] and [resolveArtist].
      *
      * @throws Exception when the network or the upstream fails — the screen decides how to
      * say so, this only decides that it did.
      */
-    suspend fun search(query: String): List<Song>
+    suspend fun search(query: String): List<OnlineSearchRow>
+
+    /**
+     * The tracks of an album, single or playlist, in the order the collection lists them.
+     *
+     * The one extra round trip a collection row implies: search knows a collection's name and
+     * id but not its tracks, so the queue a tap builds is fetched at tap time rather than
+     * carried around per result.
+     *
+     * @param playlistId the collection's own id (`OLAK5uy…` for albums, `PL…` for playlists).
+     * @throws Exception when the network or the upstream fails, or the id is not a collection.
+     */
+    suspend fun resolveCollection(playlistId: String): List<Song>
+
+    /**
+     * The songs an artist's page leads with, and the fuller list behind them.
+     *
+     * The leading shelf is enough for a tap on an artist row to start hearing them; the
+     * [ArtistSongs.allSongsPlaylistId] names the auto-playlist "Show all" opens, which is the
+     * whole song list behind the preview. Deliberately not the whole discography in one call,
+     * which would be a shelf per album and a browse per shelf.
+     *
+     * @param browseId the artist's channel id (`UC…`).
+     * @throws Exception when the network or the upstream fails, or the channel has no songs.
+     */
+    suspend fun resolveArtist(browseId: String): ArtistSongs
 
     /**
      * A copy of [song] whose [Song.uri] is a live stream URL the players can open.

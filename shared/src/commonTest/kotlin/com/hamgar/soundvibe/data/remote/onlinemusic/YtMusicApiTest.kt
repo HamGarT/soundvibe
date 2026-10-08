@@ -1,11 +1,13 @@
 package com.hamgar.soundvibe.data.remote.onlinemusic
 
 import com.hamgar.soundvibe.domain.model.AudioFormat
+import com.hamgar.soundvibe.domain.model.OnlineSearchRowType
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.http.content.TextContent
@@ -14,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class YtMusicApiTest {
@@ -21,30 +24,81 @@ class YtMusicApiTest {
     // ---- search parsing ----
 
     @Test
-    fun `search parses titles, artists and video ids`() = runTest {
-        val tracks = parseSearchResponse(YtMusicFixtures.searchResponse)
+    fun `search parses rows with their type, subtitle and thumbnail`() = runTest {
+        val rows = parseSearchResponse(YtMusicFixtures.searchResponse)
 
-        // Four list rows in the fixture; the artist row has no video id and the last row
-        // repeats the first, so both are dropped.
-        assertEquals(2, tracks.size)
+        // Five rows survive: the card's artist, song, video, album, playlist. The top-result
+        // card's inner preview is not a row, the podcast has nothing to open, and the repeat
+        // dedupes.
+        assertEquals(5, rows.size)
         assertEquals(
             YtMusicApi.Track(
                 videoId = "dQw4w9WgXcQ",
                 title = "Get Lucky (feat. Pharrell Williams)",
                 artist = "Daft Punk, Pharrell Williams",
+                type = OnlineSearchRowType.SONG,
+                subtitle = "Song · Daft Punk, Pharrell Williams",
+                // The largest of the two thumbnails, not the first.
+                thumbUrl = "https://yt3.googleusercontent.com/song120.jpg",
             ),
-            tracks[0],
+            rows[1],
         )
     }
 
     @Test
     fun `search falls back to plain text when a row has no linked artists`() = runTest {
-        val tracks = parseSearchResponse(YtMusicFixtures.searchResponse)
+        val rows = parseSearchResponse(YtMusicFixtures.searchResponse)
 
         // No UC… links in this row: the type label and separator are stripped from the raw
         // runs, which is what leaves the channel name.
-        assertEquals("Some Channel", tracks[1].artist)
-        assertEquals("Some Video", tracks[1].title)
+        val video = rows[2]
+        assertEquals("Some Video", video.title)
+        assertEquals("Some Channel", video.artist)
+        assertEquals(OnlineSearchRowType.VIDEO, video.type)
+        assertEquals("Video · Some Channel", video.subtitle)
+        assertTrue(video.thumbUrl.orEmpty().startsWith("https://i.ytimg.com/"))
+    }
+
+    @Test
+    fun `search reads the artist from a top-result card`() = runTest {
+        val rows = parseSearchResponse(YtMusicFixtures.searchResponse)
+
+        val artist = rows[0]
+        assertEquals(OnlineSearchRowType.ARTIST, artist.type)
+        assertEquals("Daft Punk", artist.title)
+        assertEquals("UCRr1xG_2WIDs18a6cIiCxeA", artist.artistBrowseId)
+        assertNull(artist.videoId)
+        assertNull(artist.collectionId)
+        // The card's own lines, and its circular avatar.
+        assertEquals("Artist · 236M monthly audience", artist.subtitle)
+        assertTrue(artist.thumbUrl.orEmpty().startsWith("https://lh3.googleusercontent.com/"))
+    }
+
+    @Test
+    fun `search reads albums and playlists as collections`() = runTest {
+        val rows = parseSearchResponse(YtMusicFixtures.searchResponse)
+
+        val album = rows[3]
+        assertEquals(OnlineSearchRowType.ALBUM, album.type)
+        assertEquals("Random Access Memories", album.title)
+        assertEquals("OLAK5uy_testAlbumId", album.collectionId)
+        assertNull(album.videoId)
+        // The largest cover the row offered — 544px, not the 60px preview.
+        assertEquals("https://yt3.googleusercontent.com/album544.jpg", album.thumbUrl)
+
+        val playlist = rows[4]
+        assertEquals(OnlineSearchRowType.PLAYLIST, playlist.type)
+        assertEquals("PLtestPlaylistId", playlist.collectionId)
+        assertNull(playlist.videoId)
+    }
+
+    @Test
+    fun `search drops rows nothing can open`() = runTest {
+        val rows = parseSearchResponse(YtMusicFixtures.searchResponse)
+
+        // The podcast row has no video, no collection and no artist link — showing it would
+        // be showing a tap that goes nowhere.
+        assertTrue(rows.none { it.title == "Some Podcast" })
     }
 
     @Test
@@ -58,6 +112,78 @@ class YtMusicApiTest {
     fun `search rejects a body that is not JSON at all`() = runTest {
         assertFailsWith<YtMusicException> {
             parseSearchResponse("<html>404 Not Found</html>")
+        }
+    }
+
+    // ---- browse parsing ----
+
+    @Test
+    fun `browse reads a collection's shelf as tracks in order`() = runTest {
+        val tracks = parseBrowseTracks(YtMusicFixtures.browsePlaylistResponse)
+
+        // The third row has no video id and no ATV to fall back on, so it drops.
+        assertEquals(2, tracks.size)
+        assertEquals("zKSsP2084nU", tracks[0].videoId)
+        assertEquals("Give Life Back to Music", tracks[0].title)
+        assertEquals("Daft Punk", tracks[0].artist)
+        assertEquals(OnlineSearchRowType.SONG, tracks[0].type)
+        // The album column, found by the link it carries rather than its position.
+        assertEquals("Random Access Memories", tracks[0].album)
+        assertEquals("iNjGNNoUjkk", tracks[1].videoId)
+        assertEquals("Random Access Memories", tracks[1].album)
+    }
+
+    @Test
+    fun `browse reads an artist page's song shelf the same way`() = runTest {
+        val tracks = parseBrowseTracks(YtMusicFixtures.browseArtistResponse)
+
+        assertEquals(2, tracks.size)
+        assertEquals(listOf("J7p4bzqLvCw", "3_g2un5M350"), tracks.map { it.videoId })
+        // No label on shelf rows: the play button's ATV is what says "catalog audio".
+        assertEquals(OnlineSearchRowType.SONG, tracks[0].type)
+        assertEquals("The Weeknd", tracks[0].artist)
+        // Here the album sits two columns further along than on an album page — the link
+        // is what the parse follows, so the shift does not matter.
+        assertEquals("After Hours", tracks[0].album)
+        // And a row with no album column stays blank rather than borrowing one from above.
+        assertEquals("", tracks[1].album)
+    }
+
+    @Test
+    fun `browse reads the artist's show-all playlist from the top songs shelf`() = runTest {
+        val page = parseArtistTopSongs(YtMusicFixtures.browseArtistResponse)
+
+        // The same two songs, and the shelf's "Show all" id with the VL browse prefix off.
+        assertEquals(listOf("J7p4bzqLvCw", "3_g2un5M350"), page.topSongs.map { it.videoId })
+        assertEquals("OLAK5uy_testAllSongs", page.allSongsPlaylistId)
+    }
+
+    @Test
+    fun `search re-asks thumbnails at full size up front`() = runTest {
+        val rows = parseSearchResponse(YtMusicFixtures.searchSizedThumbsResponse)
+
+        // Rows arrived sized for their list slots; the cover and avatar tokens are bumped to
+        // 544 square at parse time, so a page that draws the art near full-width gets real
+        // pixels rather than an upscale of the list's 120.
+        assertEquals("https://yt3.googleusercontent.com/GetLucky=w544-h544-l90-rj", rows[0].thumbUrl)
+        assertEquals("https://yt3.googleusercontent.com/DaftPunk=s544-c-k-c0x00ffffff-no-rj", rows[1].thumbUrl)
+        // A cover that already asked for the target size is left alone, not downscaled.
+        assertEquals("https://yt3.googleusercontent.com/RAM=w544-h544-l90-rj", rows[2].thumbUrl)
+    }
+
+    @Test
+    fun `browse leaves the show-all id null when the shelf has no button`() = runTest {
+        // A collection page's shelf carries no "Show all": nothing to offer as more.
+        val page = parseArtistTopSongs(YtMusicFixtures.browsePlaylistResponse)
+
+        assertEquals(listOf("zKSsP2084nU", "iNjGNNoUjkk"), page.topSongs.map { it.videoId })
+        assertNull(page.allSongsPlaylistId)
+    }
+
+    @Test
+    fun `browse rejects a response with no shelf`() = runTest {
+        assertFailsWith<YtMusicException> {
+            parseBrowseTracks("""{"contents": {}}""")
         }
     }
 
@@ -81,6 +207,19 @@ class YtMusicApiTest {
         assertEquals("https://example.com/audio251", stream.url)
         assertEquals(AudioFormat.OPUS, stream.format)
         assertEquals(42_000L, stream.durationMs)
+    }
+
+    @Test
+    fun `player offers the preferred adaptive url and then the muxed fallback`() = runTest {
+        val candidates = parsePlayerCandidates(YtMusicFixtures.playerResponse)
+
+        // The webm sibling of the preferred mp4 entry is not a candidate — a refused
+        // adaptive URL takes its siblings with it — but the muxed entry always follows.
+        assertEquals(
+            listOf("https://example.com/audio140", "https://example.com/muxed18"),
+            candidates.map { it.url },
+        )
+        assertEquals(AudioFormat.M4A, candidates[1].format)
     }
 
     @Test
@@ -108,9 +247,9 @@ class YtMusicApiTest {
             respond(YtMusicFixtures.searchResponse, HttpStatusCode.OK, jsonHeaders)
         }))
 
-        val tracks = api.search("daft punk")
+        val rows = api.search("daft punk")
 
-        assertEquals(2, tracks.size)
+        assertEquals(5, rows.size)
         val request = assertNotNull(captured)
         assertEquals("music.youtube.com", request.url.host)
         assertEquals("Mozilla/5.0", request.headers[HttpHeaders.UserAgent])
@@ -120,10 +259,96 @@ class YtMusicApiTest {
     }
 
     @Test
-    fun `player asks youtube com as the android client`() = runTest {
+    fun `browse asks music youtube com with the vl prefix on the browse id`() = runTest {
         var captured: HttpRequestData? = null
         val api = YtMusicApi(HttpClient(MockEngine { request ->
             captured = request
+            respond(YtMusicFixtures.browsePlaylistResponse, HttpStatusCode.OK, jsonHeaders)
+        }))
+
+        val tracks = api.browsePlaylistTracks("OLAK5uy_testAlbumId")
+
+        assertEquals(2, tracks.size)
+        val request = assertNotNull(captured)
+        assertEquals("music.youtube.com", request.url.host)
+        assertTrue(request.url.encodedPath.contains("browse"))
+        assertEquals("Mozilla/5.0", request.headers[HttpHeaders.UserAgent])
+        val body = assertNotNull(request.body as? TextContent).text
+        assertTrue("\"clientName\":\"WEB_REMIX\"" in body)
+        assertTrue("\"browseId\":\"VLOLAK5uy_testAlbumId\"" in body)
+    }
+
+    @Test
+    fun `browse surfaces a non-200 as an error rather than an empty shelf`() = runTest {
+        val api = YtMusicApi(HttpClient(MockEngine {
+            respond("nope", HttpStatusCode.BadRequest, jsonHeaders)
+        }))
+
+        assertFailsWith<YtMusicException> { api.browseArtistTopTracks("UCsomebody") }
+    }
+
+    // ---- verifying the stream before handing it over ----
+
+    @Test
+    fun `player keeps the adaptive url when it answers the probe`() = runTest {
+        val api = YtMusicApi(YtMusicFixtures.client())
+
+        val stream = api.player("dQw4w9WgXcQ")
+
+        assertEquals("https://example.com/audio140", stream.url)
+    }
+
+    @Test
+    fun `player falls back to the muxed url when the adaptive one is refused`() = runTest {
+        val probed = mutableListOf<String>()
+        val api = YtMusicApi(YtMusicFixtures.client(reachable = { url ->
+            probed.add(url)
+            !url.endsWith("audio140")
+        }))
+
+        val stream = api.player("dQw4w9WgXcQ")
+
+        assertEquals("https://example.com/muxed18", stream.url)
+        // Best first: the preferred candidate was asked, refused, and the fallback followed.
+        assertEquals(
+            listOf("https://example.com/audio140", "https://example.com/muxed18"),
+            probed,
+        )
+    }
+
+    @Test
+    fun `player raises when every url in the response is refused`() = runTest {
+        val api = YtMusicApi(YtMusicFixtures.client(reachable = { false }))
+
+        assertFailsWith<YtMusicException> { api.player("dQw4w9WgXcQ") }
+    }
+
+    @Test
+    fun `the probe asks for the first byte the player will ask for`() = runTest {
+        var probe: HttpRequestData? = null
+        val api = YtMusicApi(HttpClient(MockEngine { request ->
+            if (request.url.host == "www.youtube.com") {
+                respond(YtMusicFixtures.playerResponse, HttpStatusCode.OK, jsonHeaders)
+            } else {
+                probe = request
+                respond("", HttpStatusCode.PartialContent, jsonHeaders)
+            }
+        }))
+
+        val stream = api.player("dQw4w9WgXcQ")
+
+        assertEquals("https://example.com/audio140", stream.url)
+        val request = assertNotNull(probe)
+        assertEquals(HttpMethod.Get, request.method)
+        assertEquals("bytes=0-", request.headers[HttpHeaders.Range])
+    }
+
+    @Test
+    fun `player asks youtube com as the android client`() = runTest {
+        var captured: HttpRequestData? = null
+        val api = YtMusicApi(HttpClient(MockEngine { request ->
+            // The probes leave this host too, so only the player call itself is pinned here.
+            if (request.url.host == "www.youtube.com") captured = request
             respond(YtMusicFixtures.playerResponse, HttpStatusCode.OK, jsonHeaders)
         }))
 

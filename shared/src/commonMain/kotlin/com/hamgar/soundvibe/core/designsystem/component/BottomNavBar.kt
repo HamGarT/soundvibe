@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,7 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 
 /** The destinations the bar offers, in the order they are drawn. */
-enum class NavDestination { HOME, SONGS, PLAYLISTS, FRIENDS, SETTINGS }
+enum class NavDestination { HOME, PLAYLISTS, SEARCH, FRIENDS, SETTINGS }
 
 private val BarHeight = 58.dp
 
@@ -54,6 +57,12 @@ private val BarHeight = 58.dp
  * to be a circle up there, and with nothing left at the top it needed somewhere to live that
  * was reachable from everywhere. Top songs keeps its way in through Home's own section for it,
  * which is a better door anyway — it shows the ranking rather than just naming it.
+ *
+ * Search sits dead centre because it is the one tab the others revolve around: the device's
+ * own library lives behind Library, buddies behind Friends, and the whole internet sits one
+ * tap behind the middle slot. Songs moved out of the bar and into Library — a local library is
+ * something you browse, not a place you navigate to, so it is reached from where the rest of
+ * the library is.
  *
  * Drawn rather than taken from `NavigationBar`: Material's sits on a filled surface of its own
  * and this one has to stay transparent, because the ambient glow behind the whole app is
@@ -71,7 +80,13 @@ fun BottomNavBar(
             // A wash rather than a solid fill, for the glow: enough separation that content
             // scrolling underneath does not collide with the labels.
             .background(SoundvibeColors.Surface.copy(alpha = 0.94f))
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+            // The navigation bar, not `safeDrawing`: `safeDrawing` also includes the IME, and
+            // this bar is the Scaffold's bottomBar, so a keyboard opening would inflate the
+            // bar — and with it the Scaffold's contentPadding — by the keyboard's height. The
+            // screens that take the IME themselves (Online search) already imePadding, so the
+            // keyboard would be counted twice and could leave them less room than their own
+            // pinned header and field need. The bar belongs on the system bar, not the keyboard.
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(BarHeight),
@@ -114,8 +129,8 @@ private fun NavItem(
         Text(
             text = when (destination) {
                 NavDestination.HOME -> "Home"
-                NavDestination.SONGS -> "Songs"
-                NavDestination.PLAYLISTS -> "Crates"
+                NavDestination.PLAYLISTS -> "Library"
+                NavDestination.SEARCH -> "Search"
                 NavDestination.FRIENDS -> "Friends"
                 NavDestination.SETTINGS -> "Settings"
             },
@@ -126,22 +141,35 @@ private fun NavItem(
 }
 
 /**
- * The five icons.
+ * The bar's icons.
  *
- * Drawn here rather than in `Glyphs.kt` because they only make sense as a set: they share a
- * stroke weight and an optical size, and that consistency is what makes a nav bar read as one
- * control rather than four unrelated marks.
+ * The four content tabs are drawn here rather than in `Glyphs.kt` because they only make sense as
+ * a set: they share a stroke weight and an optical size, and that consistency is what makes a nav
+ * bar read as one control rather than four unrelated marks.
+ *
+ * Search is the exception — it is Material's `Search`, pulled from `material-icons-extended`.
+ * The mark is so conventional (a lens and a handle) that a hand-drawn version would have to copy
+ * it stroke for stroke; the real one ships perfectly weighted, tints to the same colour and stays
+ * recognisably the same icon everywhere else in the app.
  *
  * The selected one is filled, not merely tinted. Colour alone is a weak signal at this size
  * and disappears entirely for anyone who cannot separate the two greys.
  */
 @Composable
 private fun NavGlyph(destination: NavDestination, color: Color, selected: Boolean, size: Dp = 22.dp) {
+    if (destination == NavDestination.SEARCH) {
+        Icon(
+            imageVector = Icons.Filled.Search,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(size),
+        )
+        return
+    }
     Canvas(modifier = Modifier.size(size)) {
         val stroke = Stroke(width = this.size.minDimension * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         when (destination) {
             NavDestination.HOME -> drawHouse(color, stroke, selected)
-            NavDestination.SONGS -> drawNote(color, stroke, selected)
             NavDestination.PLAYLISTS -> drawCrate(color, stroke, selected)
             NavDestination.FRIENDS -> drawPeople(color, stroke, selected)
             NavDestination.SETTINGS -> drawGear(color, stroke, selected)
@@ -184,41 +212,6 @@ private fun DrawScope.drawHouse(color: Color, stroke: Stroke, selected: Boolean)
             end = Offset(w * 0.60f, h * 0.60f),
             strokeWidth = stroke.width,
             cap = StrokeCap.Round,
-        )
-    }
-}
-
-private fun DrawScope.drawNote(color: Color, stroke: Stroke, selected: Boolean) {
-    val w = size.width
-    val h = size.height
-    // Stem and flag.
-    drawLine(
-        color = color,
-        start = Offset(w * 0.40f, h * 0.72f),
-        end = Offset(w * 0.40f, h * 0.16f),
-        strokeWidth = stroke.width,
-        cap = StrokeCap.Round,
-    )
-    drawPath(
-        Path().apply {
-            moveTo(w * 0.40f, h * 0.16f)
-            lineTo(w * 0.82f, h * 0.26f)
-            lineTo(w * 0.82f, h * 0.44f)
-            lineTo(w * 0.40f, h * 0.34f)
-        },
-        color = color,
-        style = if (selected) androidx.compose.ui.graphics.drawscope.Fill else stroke,
-    )
-    // The head.
-    val headRadius = w * 0.17f
-    if (selected) {
-        drawCircle(color = color, radius = headRadius, center = Offset(w * 0.26f, h * 0.72f))
-    } else {
-        drawCircle(
-            color = color,
-            radius = headRadius,
-            center = Offset(w * 0.26f, h * 0.72f),
-            style = stroke,
         )
     }
 }

@@ -5,17 +5,39 @@ import com.hamgar.soundvibe.domain.model.PlaybackState
 import com.hamgar.soundvibe.domain.model.Queue
 import com.hamgar.soundvibe.domain.model.RepeatMode
 import com.hamgar.soundvibe.domain.model.Song
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 interface PlaybackRepository {
     val playbackState: StateFlow<PlaybackState>
     val queue: StateFlow<Queue>
 
+    /**
+     * One-shot messages a user should actually see — a track that could not be played, for
+     * instance. Collected at the app root and shown as a snackbar, because the failure can
+     * happen while any screen is up.
+     */
+    val notices: Flow<String>
+
     /** Plays [song] alone, replacing the current queue with just this one track. */
     fun play(song: Song)
 
     /** Replaces the queue with [songs] and starts playback at [startIndex]. */
     fun playQueue(songs: List<Song>, startIndex: Int = 0)
+
+    /**
+     * Puts [song] immediately after whatever is playing now and starts it — "play next".
+     *
+     * The track takes over the current slot's place in line: pressing next afterwards lands on
+     * whatever came after it. An empty queue becomes a queue of this one track.
+     */
+    fun playNext(song: Song)
+
+    /**
+     * Appends [song] to the end of the queue without disturbing what is playing — "add to
+     * queue". Starts playback only when nothing was queued.
+     */
+    fun addToQueue(song: Song)
 
     /**
      * Restores a queue **paused** at [positionMs], for picking up where the last session left

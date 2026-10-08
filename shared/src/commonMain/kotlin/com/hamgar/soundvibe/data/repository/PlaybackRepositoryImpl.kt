@@ -21,10 +21,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -43,6 +47,16 @@ class PlaybackRepositoryImpl(
     override val queue: StateFlow<Queue> = queueManager.queue
 
     /**
+     * One-shot notices for the UI — see [PlaybackRepository.notices].
+     *
+     * A shared flow with room for one undelivered notice and no replay: a snackbar draws what
+     * is there as soon as it can, a burst of failures behind it collapses to the latest, and
+     * nothing reappears on a rotation.
+     */
+    private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    override val notices: Flow<String> = _notices.asSharedFlow()
+
+    /**
      * The in-flight resolution of an online track, cancelled by whatever plays next.
      *
      * Resolving means a network round trip before anything is audible, and a second tap while
@@ -51,6 +65,24 @@ class PlaybackRepositoryImpl(
      * whichever googlevideo host answered first — not the song that was pressed.
      */
     private var startJob: Job? = null
+
+    /**
+     * How many online tracks in a row have failed to resolve.
+     *
+     * A query built from a mixed crate can hold a result whose video has since been taken
+     * down; one dead track should skip to the next rather than end the listening session. The
+     * count is what stops a queue of only-dead tracks from spinning through itself forever:
+     * once every item has failed, playback stops. Reset the moment anything actually plays.
+     */
+    private var consecutiveResolveFailures = 0
+
+    /**
+     * Whether the current stretch of unplayable tracks has already been reported.
+     *
+     * Reset the moment anything actually plays. What it guards: a queue of dead online tracks
+     * failing one after another must not queue one snackbar per track.
+     */
+    private var notifiedUnplayable = false
 
     init {
         // Auto-advance. The player knows a track finished but nothing about what follows it;
@@ -121,6 +153,20 @@ class PlaybackRepositoryImpl(
         queueManager.set(songs, startIndex)?.let(::start)
     }
 
+    override fun playNext(song: Song) {
+        queueManager.insertNext(song)
+        start(song)
+        _notices.tryEmit("Playing next")
+    }
+
+    override fun addToQueue(song: Song) {
+        // Queuing onto nothing is starting a play, not scheduling one — a queue that sat
+        // silently as a list until the user pressed play would be a second concept to learn.
+        val startsNow = queueManager.add(song) != null
+        if (startsNow) start(song)
+        _notices.tryEmit("Added to queue")
+    }
+
     override fun restore(
         songs: List<Song>,
         startIndex: Int,
@@ -168,35 +214,81 @@ class PlaybackRepositoryImpl(
      * above only reach it when the queue actually yielded a track, so pressing next at the
      * end of a queue with repeat off counts nothing, because nothing plays.
      *
-     * Local files still play synchronously, exactly as they always did: the [Song] they
-     * arrive in is already playable. An online track is not — its [Song.uri] is a `ytmusic:`
-     * marker until [OnlineMusicRepository.resolveStream] swaps in a live URL, which is a
-     * network round trip and so runs on [startJob], off the calling thread, with the player
-     * handed the result on the main dispatcher where ExoPlayer expects to be touched.
+     * Both branches run on [startJob], and both touch the player on the main dispatcher,
+     * where ExoPlayer insists on being reached. That insistence is why a local file — which
+     * needs no resolving — still takes the coroutine rather than playing on the caller's
+     * thread: a resolve failure skips forward from the resolve coroutine's own (Default)
+     * thread, and playing the next track there would throw "Player is accessed on the wrong
+     * thread". Routing every play through [Dispatchers.Main] makes the caller's thread
+     * irrelevant. An online track is also handed its live URL on [startJob], off the calling
+     * thread, because resolving is a network round trip.
      */
     private fun start(song: Song) {
         startJob?.cancel()
-        if (!song.isOnline) {
-            audioPlayer.play(song)
-            scope.launch { listeningStats.recordPlay(song.id, currentTimeMillis()) }
-            return
-        }
-
         startJob = scope.launch {
+            if (!song.isOnline) {
+                consecutiveResolveFailures = 0
+                withContext(Dispatchers.Main) { audioPlayer.play(song) }
+                recordPlayFor(song)
+                return@launch
+            }
+
             val playable = try {
                 online.resolveStream(song)
             } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (failure: Exception) {
-                // No stream, no play: the queue and whatever was playing before stay put, and
-                // the log says why. The screen that offered the track has no channel back to
-                // here, and inventing an error state in the player for one failed tap would
-                // be a bigger surface than the failure deserves.
-                logDebug(LOG, "resolve failed for ${song.id}: ${failure.message}")
+                // Only a genuine cancel of *this* job — a newer play overriding it — should
+                // end the coroutine silently. Any other CancellationException (a timeout the
+                // network stack surfaced as one) is a failure like any other and falls through
+                // to the handling below: this scope has no uncaught-exception handler, so a
+                // stray rethrow would close the app.
+                if (!isActive) return@launch
+                resolveFailed(song, cancellation)
+                return@launch
+            } catch (failure: Throwable) {
+                // `Exception` would cover the IOExceptions a dead or slow connection raises;
+                // `Throwable` also keeps an Error from taking the process down over a tap on
+                // a play row.
+                resolveFailed(song, failure)
                 return@launch
             }
+            consecutiveResolveFailures = 0
+            notifiedUnplayable = false
             withContext(Dispatchers.Main) { audioPlayer.play(playable) }
-            listeningStats.recordPlay(song.id, currentTimeMillis())
+            logDebug(LOG, "resolved ${playable.uri}")
+            recordPlayFor(playable)
+        }
+    }
+
+    /**
+     * Files the play so it counts towards the stats.
+     *
+     * On its own coroutine rather than inline in [start]: a play is fire-and-forget, and a
+     * rapid skip ahead would otherwise cancel it along with the [startJob] it rode in on,
+     * under-recording a listening session.
+     */
+    private fun recordPlayFor(song: Song) {
+        scope.launch { listeningStats.recordPlay(song, currentTimeMillis()) }
+    }
+
+    /**
+     * A track that never became playable: reported once per frustrated stretch, and skipped —
+     * bounded by the queue's own length — so a queue holding only dead results stops instead
+     * of cycling through itself forever.
+     */
+    private fun resolveFailed(song: Song, failure: Throwable) {
+        logDebug(LOG, "resolve failed for ${song.id}: ${failure.message}")
+        consecutiveResolveFailures += 1
+
+        if (!notifiedUnplayable) {
+            notifiedUnplayable = true
+            _notices.tryEmit("Couldn't play \"${song.title}\" — check your connection.")
+        }
+
+        // The screen that offered the track has no channel back to here, and inventing an
+        // error state in the player for one failed tap would be a bigger surface than the
+        // failure deserves.
+        if (consecutiveResolveFailures < queueManager.queue.value.items.size) {
+            skipNext()
         }
     }
 }

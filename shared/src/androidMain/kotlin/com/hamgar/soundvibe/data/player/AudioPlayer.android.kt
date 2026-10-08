@@ -6,6 +6,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -14,6 +15,7 @@ import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import com.hamgar.soundvibe.core.common.logDebug
 import com.hamgar.soundvibe.data.streaming.PlayerAudioTap
 import com.hamgar.soundvibe.domain.model.EqualizerSettings
 import com.hamgar.soundvibe.domain.model.PlaybackSpeed
@@ -97,6 +99,12 @@ actual class AudioPlayer(context: Context) {
                         _state.update { it.copy(durationMs = exoPlayer.duration.coerceAtLeast(0)) }
                     Player.STATE_ENDED -> onTrackEnded?.invoke()
                 }
+            }
+
+            // Without this the failure only reaches logcat as ExoPlayerImplInternal's raw
+            // stack — nothing names it as this player's, or says which track it was.
+            override fun onPlayerError(error: PlaybackException) {
+                logDebug("AudioPlayer", "player error: ${error.errorCodeName} — ${error.message}")
             }
         })
         scope.launch {
