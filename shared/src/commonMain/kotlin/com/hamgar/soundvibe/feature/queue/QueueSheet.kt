@@ -21,9 +21,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -113,19 +113,21 @@ fun QueueSheet(
                 // content is held clear of the navigation bar.
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
         ) {
-            // The hairline along the top edge only. A full border would draw down the sides
-            // too, where the sheet already meets the screen edges.
+            // Grab handle. Purely a signal that the sheet is a sheet — dragging is not
+            // wired, matching the player's overflow sheet.
             Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(SoundvibeColors.Overlay.copy(alpha = 0.08f)),
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = 14.dp, bottom = 16.dp)
+                    .size(width = 44.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(SoundvibeColors.Overlay.copy(alpha = 0.18f)),
             )
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 14.dp),
+                    .padding(start = 22.dp, end = 22.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom,
             ) {
