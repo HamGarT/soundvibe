@@ -34,7 +34,7 @@ import com.hamgar.soundvibe.core.designsystem.component.SectionLabel
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.designsystem.component.LocalFilmGrain
 import com.hamgar.soundvibe.core.designsystem.component.filmGrainBehind
-import com.hamgar.soundvibe.core.designsystem.theme.ambientGlowOverlay
+import com.hamgar.soundvibe.core.designsystem.theme.AmbientGlow
 import androidx.compose.ui.graphics.lerp
 import com.hamgar.soundvibe.core.designsystem.theme.displayFamily
 import com.hamgar.soundvibe.domain.model.AccentChoice
@@ -132,12 +132,6 @@ fun SettingsScreen(
                                 ),
                             ),
                         )
-                        // This screen paints its own background, which hides the app-root
-                        // glow, so the same wash is laid back over it. Reusing the modifier
-                        // rather than approximating it here is what keeps Settings from
-                        // drifting away from every other screen — and means turning the glow
-                        // off actually turns it off here too.
-                        .ambientGlowOverlay(settings.glow, style = settings.glowStyle)
                         // The lifted page covers the app's backdrop, so in BACKDROP mode the
                         // texture has to be laid again here — under this screen's own content.
                         .filmGrainBehind(
@@ -147,6 +141,14 @@ fun SettingsScreen(
                 },
             ),
     ) {
+        // This screen paints its own background, which hides the app-root wash, so the same one
+        // is laid back over it as its own layer. The shared [AmbientGlow] rather than an
+        // approximation here is what keeps Settings from drifting away from every other screen —
+        // and means turning the glow off actually turns it off here too.
+        if (!hasBackgroundImage) {
+            AmbientGlow(settings.glow, style = settings.glowStyle)
+        }
+
         Column(modifier = Modifier.fillMaxSize().padding(contentPadding)) {
             SettingsHeader(onBack = onBack)
 

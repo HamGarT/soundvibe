@@ -54,7 +54,7 @@ import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.designsystem.theme.accentSpec
 import com.hamgar.soundvibe.core.designsystem.component.LocalFilmGrain
 import com.hamgar.soundvibe.core.designsystem.component.filmGrainBehind
-import com.hamgar.soundvibe.core.designsystem.theme.ambientGlowOverlay
+import com.hamgar.soundvibe.core.designsystem.theme.AmbientGlow
 import com.hamgar.soundvibe.core.designsystem.theme.colorFromHex
 import com.hamgar.soundvibe.core.designsystem.theme.contrastRatio
 import com.hamgar.soundvibe.core.designsystem.theme.customAccentSpec
@@ -134,7 +134,6 @@ fun AdvancedAppearanceScreen(
                                 ),
                             ),
                         )
-                        .ambientGlowOverlay(glowLevel, style = glowStyle)
                         // The lifted page covers the app's backdrop, so in BACKDROP mode the
                         // texture has to be laid again here — under this screen's own content.
                         .filmGrainBehind(
@@ -144,6 +143,12 @@ fun AdvancedAppearanceScreen(
                 },
             ),
     ) {
+        // This page paints its own background, which hides the app-root wash, so the same one is
+        // laid back over it — see SettingsScreen, which has the identical problem.
+        if (!hasBackgroundImage) {
+            AmbientGlow(glowLevel, style = glowStyle)
+        }
+
         Column(modifier = Modifier.fillMaxSize().padding(contentPadding)) {
             Header(onBack = onBack)
 

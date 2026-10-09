@@ -44,7 +44,7 @@ data class SoundvibeColorScheme(
     val page: Color,
     /** [page]'s lifted step, standing in for [inkElevated] wherever a page is lifted. */
     val pageElevated: Color,
-    /** The ambient wash behind a page — see [ambientGlow]. */
+    /** The ambient wash behind a page — see [AmbientGlow]. */
     val inkGlow: Color,
     val surface: Color,
     val surfaceElevated: Color,
@@ -96,7 +96,7 @@ data class SoundvibeColorScheme(
  *     rgba(0, 0, 0, 0)   100%)
  *
  * H is the accent's hue, so the glow follows whichever accent is chosen. The crest lives on
- * the scheme as `inkGlow`; the mid stop and the geometry are applied in `ambientGlow`.
+ * the scheme as `inkGlow`; the mid stop and the geometry are applied in `AmbientGlow`.
  */
 internal const val GlowCrestLightness = 0.42f
 internal const val GlowCrestChroma = 0.10f

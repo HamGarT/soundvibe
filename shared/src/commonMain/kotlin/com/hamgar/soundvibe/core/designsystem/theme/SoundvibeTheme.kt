@@ -8,8 +8,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -18,6 +19,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -25,10 +28,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.unit.dp
 import com.hamgar.soundvibe.domain.model.AccentChoice
 import com.hamgar.soundvibe.domain.model.DisplayFont
 import com.hamgar.soundvibe.core.designsystem.component.FilmGrainSettings
 import com.hamgar.soundvibe.core.designsystem.component.LocalFilmGrain
+import com.hamgar.soundvibe.core.designsystem.component.isBackdropBlurSupported
 import com.hamgar.soundvibe.domain.model.GlowLevel
 import com.hamgar.soundvibe.domain.model.GlowStyle
 import com.hamgar.soundvibe.domain.model.ThemeMode
@@ -312,42 +317,46 @@ private const val GlowRadiusY = 0.55f
 enum class GlowAnchor { TOP, BOTTOM }
 
 /**
- * The ambient wash behind the top of the page. Applied once at the app root rather than per
- * screen so it stays put while content scrolls under it.
+ * How far the coloured wash is blurred past the gradient that shapes it.
  *
- * A broad ellipse centred just *above* the top edge, so the page catches the lower half of a
- * light source that is itself off-screen — and one whose brightness falls away from that
- * centre continuously, so it diffuses into the page instead of terminating in an edge.
- * Intensity scales the vertical radius as well as the colour: scaling only the colour leaves
- * the levels looking like one glow at different opacities rather than a larger light.
+ * The gradient alone is already smooth — it draws no edge to find — but it is bright enough at
+ * the crest to read as a drawn ellipse rather than as light. Blurring the whole layer spreads
+ * that crest out, so what reaches the page is a cloud with no discernible shape. The wash spans
+ * a whole screen, so the radius has to be large for the difference to register: below about
+ * 48dp the crest keeps a visible rim, and around twice that the ellipse silhouette still reads.
  */
-@Composable
-fun Modifier.ambientGlow(
-    level: GlowLevel = GlowLevel.SOFT,
-    anchor: GlowAnchor = GlowAnchor.TOP,
-    style: GlowStyle = GlowStyle.SOLID,
-): Modifier = this
-    .background(LocalSoundvibeColors.current.page)
-    .ambientGlowOverlay(level, anchor, style)
+private val GlowBlurRadius = 200.dp
 
 /**
- * [ambientGlow] without the page fill underneath it.
+ * The ambient wash behind the top (or bottom) of a page.
  *
- * For screens that paint their own background and would otherwise hide the app-root glow —
- * Settings has a lighter base than the rest of the app, so it lays the same wash back over
- * its own gradient rather than reinventing one that would drift from this.
+ * A broad ellipse centred just *above* the anchoring edge, so the page catches the lower half of
+ * a light source that is itself off-screen — and one whose brightness falls away from that
+ * centre continuously, so it diffuses into the page instead of terminating in an edge.
+ * Intensity scales the vertical radius as well as the colour: scaling only the colour leaves the
+ * levels looking like one glow at different opacities rather than a larger light.
+ *
+ * The wash is drawn as a leaf of its own and blurred, rather than as a draw-behind on the page
+ * it lights. `Modifier.blur` diffuses everything *after* it in the chain, so laid on a page that
+ * holds the whole app it would blur the app too; a dedicated layer means only the wash is
+ * softened. Keeping the page fill off that layer matters for the same reason — a full-screen
+ * fill would blur its own edges inward and darken a vignette around the frame.
+ *
+ * Applied once at the app root, behind a transparent Scaffold, so it stays put while content
+ * scrolls under it. Screens that paint their own background lay their own copy over it.
  */
 @Composable
-fun Modifier.ambientGlowOverlay(
+fun AmbientGlow(
     level: GlowLevel = GlowLevel.SOFT,
     anchor: GlowAnchor = GlowAnchor.TOP,
     style: GlowStyle = GlowStyle.SOLID,
-): Modifier {
+    modifier: Modifier = Modifier,
+) {
     val colors = LocalSoundvibeColors.current
 
-    // Animated, so changing either setting eases the light instead of cutting to it. Both
-    // calls are unconditional — the early return below happens after them, since a composable
-    // may not be called from inside a branch that changes between compositions.
+    // Animated, so changing either setting eases the light instead of cutting to it. Every call
+    // is unconditional — the early return below happens after them, since a composable may not
+    // be called from inside a branch that changes between compositions.
     val spec = tween<Float>(GlowTransitionMillis, easing = FastOutSlowInEasing)
     val strength by animateFloatAsState(
         targetValue = level.intensity(),
@@ -371,25 +380,39 @@ fun Modifier.ambientGlowOverlay(
     // instead of snapping the hue back to the accent.
     val hueOffset = if (drift > 0.001f) glowDriftRotation() * drift else 0f
 
-    // Not `== 0f`: only a settled OFF should skip the gradient. Mid-animation the strength is
-    // a small non-zero number and the wash still has to be drawn, or turning the glow off
-    // would snap rather than fade.
-    if (strength <= 0.001f) return this
+    // Not `== 0f`: only a settled OFF should skip the gradient. Mid-animation the strength is a
+    // small non-zero number and the wash still has to be drawn, or turning the glow off would
+    // snap rather than fade.
+    if (strength <= 0.001f) return
 
-    // Deliberately not remembered: both inputs change every frame while the transition runs,
-    // and building the stops is arithmetic on 20 samples with no gamut search behind it.
+    // Deliberately not remembered: both inputs change every frame while the transition runs, and
+    // building the stops is arithmetic on 20 samples with no gamut search behind it.
     val stops = colors.glowStops(strength, aurora, hueOffset)
     val radiusY = (GlowRadiusY * sqrt(strength)).coerceAtMost(0.8f)
     val centerY = GlowCenterY
-    return this.ellipticalRadialGradient(
-        stops = stops,
-        centerXFraction = 0.50f,
-        // Mirroring the centre through the page is the whole difference between the two
-        // anchors — a negative fraction sits above the top edge, `1 - it` the same distance
-        // below the bottom one.
-        centerYFraction = if (anchor == GlowAnchor.TOP) centerY else 1f - centerY,
-        radiusXFraction = GlowRadiusX,
-        radiusYFraction = radiusY,
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            // A no-op below Android 12: the hardware there cannot blur, so the wash keeps its
+            // unsoftened shape rather than a layer that would produce the same pixels.
+            .then(
+                if (isBackdropBlurSupported) {
+                    Modifier.blur(GlowBlurRadius, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+                } else {
+                    Modifier
+                },
+            )
+            .ellipticalRadialGradient(
+                stops = stops,
+                centerXFraction = 0.50f,
+                // Mirroring the centre through the page is the whole difference between the two
+                // anchors — a negative fraction sits above the top edge, `1 - it` the same
+                // distance below the bottom one.
+                centerYFraction = if (anchor == GlowAnchor.TOP) centerY else 1f - centerY,
+                radiusXFraction = GlowRadiusX,
+                radiusYFraction = radiusY,
+            ),
     )
 }
 

@@ -1,5 +1,6 @@
 package com.hamgar.soundvibe
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -49,7 +50,8 @@ import com.hamgar.soundvibe.core.designsystem.component.NavDestination
 import com.hamgar.soundvibe.core.designsystem.image.withPlatformArtwork
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeTheme
 import com.hamgar.soundvibe.core.designsystem.theme.GlowAnchor
-import com.hamgar.soundvibe.core.designsystem.theme.ambientGlow
+import com.hamgar.soundvibe.core.designsystem.theme.AmbientGlow
+import com.hamgar.soundvibe.core.designsystem.theme.LocalSoundvibeColors
 import com.hamgar.soundvibe.core.navigation.PendingDeepLink
 import com.hamgar.soundvibe.core.navigation.Route
 import com.hamgar.soundvibe.domain.model.FilmGrainScope
@@ -207,18 +209,25 @@ fun App() {
                     enabled = settings.filmGrain == FilmGrainScope.EVERYWHERE,
                     strength = settings.filmGrainStrength,
                 )
-                // One or the other, never both — see BackgroundImage. With a photograph in
-                // place the page fill would also be hidden behind it, so the modifier is
-                // dropped entirely rather than being handed GlowLevel.OFF, which still paints
-                // the fill underneath.
+                // One or the other, never both — see BackgroundImage. The page fill and the
+                // wash are painted as one modifier only while there is no photograph; with one
+                // in place both are dropped, since the image already covers the page and a wash
+                // over a photograph reads as a stain.
                 .then(
                     if (backgroundImage == null) {
-                        Modifier.ambientGlow(settings.glow, glowAnchor, settings.glowStyle)
+                        Modifier.background(LocalSoundvibeColors.current.page)
                     } else {
                         Modifier
                     },
                 ),
         ) {
+            // The wash is its own layer, above the page fill and below every screen, so its
+            // blur softens the colour without touching the app drawn over it. Dropped entirely
+            // when a photograph is set. See AmbientGlow.
+            if (backgroundImage == null) {
+                AmbientGlow(settings.glow, glowAnchor, settings.glowStyle)
+            }
+
             if (backgroundImage != null) {
                 BackgroundImage(
                     path = backgroundImage,

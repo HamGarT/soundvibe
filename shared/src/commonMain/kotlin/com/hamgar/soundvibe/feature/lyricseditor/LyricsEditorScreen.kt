@@ -57,7 +57,7 @@ import com.hamgar.soundvibe.core.designsystem.component.PlayPauseGlyph
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.designsystem.component.LocalFilmGrain
 import com.hamgar.soundvibe.core.designsystem.component.filmGrainBehind
-import com.hamgar.soundvibe.core.designsystem.theme.ambientGlowOverlay
+import com.hamgar.soundvibe.core.designsystem.theme.AmbientGlow
 import com.hamgar.soundvibe.domain.model.GlowLevel
 import com.hamgar.soundvibe.domain.model.LyricLine
 import com.hamgar.soundvibe.feature.nowplaying.component.DangerRed
@@ -117,9 +117,6 @@ fun LyricsEditorScreen(
                                 ),
                             ),
                         )
-                        // Its own background hides the app-root wash, so the same one is laid
-                        // back over it — see SettingsScreen, which has the identical problem.
-                        .ambientGlowOverlay(glowLevel)
                         // The lifted page covers the app's backdrop, so in BACKDROP mode the
                         // texture has to be laid again here — under this screen's own content.
                         .filmGrainBehind(
@@ -129,6 +126,12 @@ fun LyricsEditorScreen(
                 },
             ),
     ) {
+        // Its own background hides the app-root wash, so the same one is laid back over it —
+        // see SettingsScreen, which has the identical problem.
+        if (!hasBackgroundImage) {
+            AmbientGlow(glowLevel)
+        }
+
         // This screen edits text in its own body, so it resizes for the keyboard itself. It
         // used to get that from the Scaffold, whose insets included the IME — but that made
         // *every* screen compress when a keyboard appeared anywhere, and Now Playing has a
