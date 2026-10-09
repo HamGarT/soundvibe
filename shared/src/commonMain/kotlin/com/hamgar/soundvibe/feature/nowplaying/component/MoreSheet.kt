@@ -30,6 +30,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import com.hamgar.soundvibe.core.common.formatStorageSize
 import com.hamgar.soundvibe.core.designsystem.component.ScrimBackdrop
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkImage
@@ -57,7 +60,6 @@ import com.hamgar.soundvibe.core.designsystem.component.ClockGlyph
 import com.hamgar.soundvibe.core.designsystem.component.EditGlyph
 import com.hamgar.soundvibe.core.designsystem.component.InfoGlyph
 import com.hamgar.soundvibe.core.designsystem.component.PersonAddGlyph
-import com.hamgar.soundvibe.core.designsystem.component.PlaylistAddGlyph
 import com.hamgar.soundvibe.core.designsystem.component.SpatialAudioGlyph
 import com.hamgar.soundvibe.core.designsystem.component.TrashGlyph
 import com.hamgar.soundvibe.core.designsystem.component.placeholderAvatarColor
@@ -195,7 +197,7 @@ fun MoreSheet(
             )
 
             SheetRow(
-                icon = { PlaylistAddGlyph(size = 21.dp) },
+                icon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null, tint = SoundvibeColors.TextSecondary, modifier = Modifier.size(21.dp)) },
                 label = "Add to playlist",
                 value = playlistLabel,
                 trailing = { ChevronRight(size = 18.dp, color = SoundvibeColors.TextSecondary) },

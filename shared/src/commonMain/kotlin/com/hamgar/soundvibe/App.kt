@@ -60,11 +60,14 @@ import org.koin.compose.koinInject
 import com.hamgar.soundvibe.feature.albums.detail.AlbumDetailScreen
 import com.hamgar.soundvibe.feature.auth.AuthGate
 import com.hamgar.soundvibe.feature.auth.AuthReason
+import com.hamgar.soundvibe.feature.discovery.DiscoveryCategoryScreen
 import com.hamgar.soundvibe.feature.friends.FriendsScreen
 import com.hamgar.soundvibe.feature.friends.sent.SentRequestsScreen
 import com.hamgar.soundvibe.feature.home.HomeScreen
 import com.hamgar.soundvibe.feature.lyricseditor.LyricsEditorScreen
 import com.hamgar.soundvibe.feature.nowplaying.NowPlayingScreen
+import com.hamgar.soundvibe.feature.onlinemusic.OnlineArtistShelfScreen
+import com.hamgar.soundvibe.feature.onlinemusic.OnlineArtistShelfSource
 import com.hamgar.soundvibe.feature.onlinemusic.OnlineSource
 import com.hamgar.soundvibe.feature.onlinemusic.OnlineTracksScreen
 import com.hamgar.soundvibe.feature.onlinesearch.OnlineSearchScreen
@@ -340,6 +343,18 @@ fun App() {
                                 onOpenTopSongs = { push(Route.TopSongs) },
                                 onOpenNowPlaying = { push(Route.NowPlaying) },
                                 onOpenFriends = { push(Route.Friends) },
+                                // A charted artist opens the same internet artist page a
+                                // search result does — one destination for both.
+                                onOpenArtist = { row ->
+                                    push(
+                                        Route.OnlineArtist(
+                                            browseId = row.browseId,
+                                            title = row.title,
+                                            subtitle = row.subtitle,
+                                            thumbUrl = row.thumbUrl,
+                                        ),
+                                    )
+                                },
                                 modifier = contentModifier,
                             )
                             Route.Songs -> SongsScreen(
@@ -379,6 +394,10 @@ fun App() {
                                         ),
                                     )
                                 },
+                                // A genre or mood tile opens a page built from a curated search
+                                // phrase — see DiscoveryCatalog — not from local metadata the
+                                // library does not carry.
+                                onOpenCategory = { push(Route.DiscoveryCategory(it)) },
                                 currentSongId = playbackState.currentSong?.id,
                                 isPlaying = playbackState.isPlaying,
                                 modifier = contentModifier,
@@ -407,6 +426,35 @@ fun App() {
                                 contentPadding = contentPadding,
                                 onModalVisibleChange = { modalOpen = it },
                                 modifier = Modifier.fillMaxSize(),
+                            )
+                            // A discovery tile's page: a hero for the category and a shelf per
+                            // kind of result its search returned. Song taps play, collection and
+                            // artist taps return here through the same two pages the search
+                            // screen opens.
+                            is Route.DiscoveryCategory -> DiscoveryCategoryScreen(
+                                categoryId = current.categoryId,
+                                onBack = { pop() },
+                                onOpenAlbum = { row ->
+                                    push(
+                                        Route.OnlineAlbum(
+                                            playlistId = row.playlistId,
+                                            title = row.title,
+                                            subtitle = row.subtitle,
+                                            thumbUrl = row.thumbUrl,
+                                        ),
+                                    )
+                                },
+                                onOpenArtist = { row ->
+                                    push(
+                                        Route.OnlineArtist(
+                                            browseId = row.browseId,
+                                            title = row.title,
+                                            subtitle = row.subtitle,
+                                            thumbUrl = row.thumbUrl,
+                                        ),
+                                    )
+                                },
+                                modifier = Modifier.fillMaxSize().padding(contentPadding),
                             )
                             // The internet pages are one screen fed by whichever entry point opened them: the album
                             // case plays the collection's own tracks, the artist case the composer's
@@ -442,6 +490,37 @@ fun App() {
                                         ),
                                     )
                                 },
+                                onOpenRelease = { row ->
+                                    // An album or single card on a shelf opens the same page a
+                                    // search result's collection does.
+                                    push(
+                                        Route.OnlineAlbum(
+                                            playlistId = row.playlistId,
+                                            title = row.title,
+                                            subtitle = row.subtitle,
+                                            thumbUrl = row.thumbUrl,
+                                        ),
+                                    )
+                                },
+                                onOpenRelatedArtist = { row ->
+                                    push(
+                                        Route.OnlineArtist(
+                                            browseId = row.browseId,
+                                            title = row.title,
+                                            subtitle = row.subtitle,
+                                            thumbUrl = row.thumbUrl,
+                                        ),
+                                    )
+                                },
+                                onOpenSeeAll = { door, _ ->
+                                    push(
+                                        Route.OnlineArtistShelf(
+                                            browseId = door.browseId,
+                                            params = door.params,
+                                            title = door.title,
+                                        ),
+                                    )
+                                },
                                 contentPadding = contentPadding,
                                 modifier = Modifier.fillMaxSize(),
 
@@ -460,6 +539,28 @@ fun App() {
                                 contentPadding = contentPadding,
                                 modifier = Modifier.fillMaxSize(),
                                 fullBleedHeader = true,
+                            )
+                            // A shelf's "See all": the albums or singles list behind a preview,
+                            // a grid of the same cards the shelf drew. A card opens its page as
+                            // it does from the shelf.
+                            is Route.OnlineArtistShelf -> OnlineArtistShelfScreen(
+                                source = OnlineArtistShelfSource(
+                                    browseId = current.browseId,
+                                    params = current.params,
+                                ),
+                                title = current.title,
+                                onBack = { pop() },
+                                onOpenRelease = { row ->
+                                    push(
+                                        Route.OnlineAlbum(
+                                            playlistId = row.playlistId,
+                                            title = row.title,
+                                            subtitle = row.subtitle,
+                                            thumbUrl = row.thumbUrl,
+                                        ),
+                                    )
+                                },
+                                modifier = Modifier.fillMaxSize().padding(contentPadding),
                             )
                             Route.TopSongs -> TopSongsScreen(
                                 onBack = { pop() },
@@ -589,6 +690,7 @@ private fun titleFor(route: Route): String = when (route) {
     is Route.OnlineAlbum -> "Album"
     is Route.OnlineArtist -> "Artist"
     is Route.OnlineArtistSongs -> "Artist"
+    is Route.OnlineArtistShelf -> route.title
     Route.TopSongs -> "Top songs"
     Route.Friends -> "Friends"
     Route.SentRequests -> "Sent requests"
@@ -598,4 +700,5 @@ private fun titleFor(route: Route): String = when (route) {
     Route.AdvancedAppearance -> "Advanced"
     // Never shown — the screen draws its own header. Present to keep this exhaustive.
     Route.OnlineSearch -> "Online search"
+    is Route.DiscoveryCategory -> "Browse"
 }

@@ -1,6 +1,7 @@
 package com.hamgar.soundvibe.data.repository
 
 import com.hamgar.soundvibe.data.remote.onlinemusic.YtMusicApi
+import com.hamgar.soundvibe.domain.model.ArtistShelfDoor
 import com.hamgar.soundvibe.domain.model.ArtistSongs
 import com.hamgar.soundvibe.domain.model.OnlineSearchRow
 import com.hamgar.soundvibe.domain.model.OnlineSearchRowType
@@ -26,15 +27,31 @@ class OnlineMusicRepositoryImpl(private val api: YtMusicApi) : OnlineMusicReposi
         api.search(query).mapNotNull { track -> track.toRow() }
 
     override suspend fun resolveCollection(playlistId: String): List<Song> =
-        api.browsePlaylistTracks(playlistId).mapNotNull { track -> track.toSong() }
+        api.browseCollectionTracks(playlistId).mapNotNull { track -> track.toSong() }
 
     override suspend fun resolveArtist(browseId: String): ArtistSongs {
-        val page = api.browseArtistTopTracks(browseId)
+        val page = api.browseArtist(browseId)
         return ArtistSongs(
             topSongs = page.topSongs.mapNotNull { track -> track.toSong() },
             allSongsPlaylistId = page.allSongsPlaylistId,
+            albums = page.albums.mapNotNull { it.toCollectionRow(OnlineSearchRowType.ALBUM) },
+            singles = page.singles.mapNotNull { it.toCollectionRow(OnlineSearchRowType.SINGLE) },
+            videos = page.videos.mapNotNull { it.toTrackRow() },
+            relatedArtists = page.relatedArtists.mapNotNull { it.toArtistRow() },
+            albumSeeAll = page.albumSeeAll?.toDoor(),
+            singleSeeAll = page.singleSeeAll?.toDoor(),
         )
     }
+
+    override suspend fun resolveArtistSection(
+        browseId: String,
+        params: String?,
+    ): List<OnlineSearchRow.Collection> =
+        api.browseArtistSection(browseId, params)
+            .mapNotNull { it.toCollectionRow(OnlineSearchRowType.ALBUM) }
+
+    override suspend fun globalTopArtists(): List<OnlineSearchRow.Artist> =
+        api.browseChartsArtists().mapNotNull { it.toArtistRow() }
 
     override suspend fun resolveStream(song: Song): Song {
         // A local file already carries its own uri — the one path where the "live" part of
@@ -91,4 +108,41 @@ class OnlineMusicRepositoryImpl(private val api: YtMusicApi) : OnlineMusicReposi
             album = album,
         )
     }
+
+    /** A release card as the collection row that opens its page. */
+    private fun YtMusicApi.Track.toCollectionRow(type: OnlineSearchRowType): OnlineSearchRow.Collection? =
+        collectionId?.let {
+            OnlineSearchRow.Collection(
+                playlistId = it,
+                type = type,
+                title = title,
+                subtitle = subtitle,
+                thumbUrl = thumbUrl,
+            )
+        }
+
+    /** A video card as the playable row it is — the same marker song a track row carries. */
+    private fun YtMusicApi.Track.toTrackRow(): OnlineSearchRow.Track? = videoId?.let {
+        OnlineSearchRow.Track(
+            song = onlineSong(videoId = it, title = title, artist = artist),
+            type = type,
+            subtitle = subtitle,
+            thumbUrl = thumbUrl,
+        )
+    }
+
+    /** A channel card as the artist row that opens its page. */
+    private fun YtMusicApi.Track.toArtistRow(): OnlineSearchRow.Artist? =
+        artistBrowseId?.let {
+            OnlineSearchRow.Artist(
+                browseId = it,
+                title = title,
+                subtitle = subtitle,
+                thumbUrl = thumbUrl,
+            )
+        }
+
+    /** A shelf's "See all" as the domain door the See-all page carries. */
+    private fun YtMusicApi.ShelfDoor.toDoor(): ArtistShelfDoor =
+        ArtistShelfDoor(browseId = browseId, params = params, title = title)
 }

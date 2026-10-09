@@ -4,12 +4,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.SectionHeader
+import com.hamgar.soundvibe.domain.model.OnlineSearchRow
+import com.hamgar.soundvibe.domain.model.SongArtwork
+import com.hamgar.soundvibe.feature.home.component.ArtistPortraitRow
 import com.hamgar.soundvibe.feature.home.component.CratesRow
 import com.hamgar.soundvibe.feature.home.component.FriendsRow
 import com.hamgar.soundvibe.feature.home.component.HomeHeadline
@@ -17,6 +21,7 @@ import com.hamgar.soundvibe.feature.home.component.ListeningNowRow
 import com.hamgar.soundvibe.feature.home.component.RecentlyPlayedCarousel
 import com.hamgar.soundvibe.feature.home.component.TopSongsRow
 import com.hamgar.soundvibe.feature.home.component.VisualizerPanel
+import kotlinx.coroutines.flow.collect
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
@@ -38,11 +43,19 @@ fun HomeScreen(
     onOpenTopSongs: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onOpenFriends: () -> Unit,
+    /** One artist row — charted or the listener's own — opens their YouTube Music page. */
+    onOpenArtist: (OnlineSearchRow.Artist) -> Unit,
     modifier: Modifier = Modifier, // Modifier lets me customize the appearance, layout, and behavior of a composable, similar to how CSS styles HTML elements.
     // No signed-in user to show yet; the avatar is present so the layout is final.
     viewModel: HomeViewModel = koinViewModel(), // koinViewModel is used for dependency injection
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle() //collectAsStateWithLifecycle() listens to those updates and automatically recomposes the UI when the state changes.
+
+    // The listener's own artists resolve to a channel by name-search before opening, so they
+    // arrive here as a row rather than a tap; the charted ones already are one.
+    LaunchedEffect(viewModel) {
+        viewModel.openArtist.collect { onOpenArtist(it) }
+    }
 
     LazyColumn(
         modifier = modifier,
@@ -131,12 +144,50 @@ fun HomeScreen(
             VisualizerPanel(isActive = uiState.nowSpinning.isPlaying)
         }
 
-        // Full-bleed and rule-separated, so the two read as one pair of doors. Only the first
-        // of the pair draws a top rule — see HomeSummaryRow.showTopRule.
-
-
-
-
+        // One artist shelf closes the page under the meter, and which one depends on the
+        // listener: a fresh install has no plays to mirror, so it opens the world's charts;
+        // once there are plays, their own top artists take the slot instead.
+        if (uiState.topArtists.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Your top artists",
+                    modifier = Modifier
+                        .padding(horizontal = PageMargin)
+                        .padding(top = 18.dp, bottom = 10.dp),
+                )
+            }
+            item {
+                ArtistPortraitRow(
+                    artists = uiState.topArtists,
+                    key = { it.name },
+                    name = { it.name },
+                    artwork = { it.artwork },
+                    caption = { "${it.playCount} plays" },
+                    onClick = { viewModel.onArtistClick(it) },
+                    modifier = Modifier.padding(horizontal = PageMargin),
+                )
+            }
+        } else if (uiState.globalArtists.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Global artists",
+                    modifier = Modifier
+                        .padding(horizontal = PageMargin)
+                        .padding(top = 18.dp, bottom = 10.dp),
+                )
+            }
+            item {
+                ArtistPortraitRow(
+                    artists = uiState.globalArtists,
+                    key = { it.browseId },
+                    name = { it.title },
+                    artwork = { it.thumbUrl?.let { url -> SongArtwork(songUri = url) } },
+                    caption = { it.subtitle },
+                    onClick = onOpenArtist,
+                    modifier = Modifier.padding(horizontal = PageMargin),
+                )
+            }
+        }
 
     }
 }

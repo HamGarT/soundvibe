@@ -114,25 +114,29 @@ class YtMusicApi(private val client: HttpClient) {
      * is what a collection row carries, and this is the round trip that turns the row's name
      * and cover into a queue. User playlists (`PL…`) answer the same way.
      *
-     * @param playlistId the collection's own id; `VL` is the browse prefix YouTube Music
-     * itself uses to ask for a playlist rendered as a page.
+     * [collectionId] is the collection's own id. The `VL` prefix is how YouTube Music asks
+     * for a playlist rendered as a page, but an album page's own id (`MPREb…`, the fallback
+     * when a card named no audio playlist) is browsed directly — asking for `VLMPREb…` would
+     * not resolve.
+     *
      * @throws YtMusicException when the request fails or the response carries no track shelf.
      */
-    suspend fun browsePlaylistTracks(playlistId: String): List<Track> = browse("VL$playlistId")
+    suspend fun browseCollectionTracks(collectionId: String): List<Track> =
+        browse(if (collectionId.startsWith(ALBUM_ID_PREFIX)) collectionId else "VL$collectionId")
 
     /**
-     * The songs an artist's page leads with, and the fuller list behind them.
+     * The songs an artist's page leads with, and every shelf around them.
      *
      * The shelf YouTube Music shows first is the handful enough for a tap on an artist row to
-     * start hearing them, without walking the shelves of albums, singles and videos around it.
-     * The same shelf's own "Show all" is the door to the whole song list — the channel's
-     * auto-playlist (`OLAK5uy_…`) — which [ArtistTopSongs.allSongsPlaylistId] names so the
-     * artist page can offer it as "more".
+     * start hearing them; the shelves around it are the albums, singles, videos and related
+     * artists the page draws below. The songs shelf's own "Show all" is the door to the whole
+     * song list — the channel's auto-playlist (`OLAK5uy_…`) — which [ArtistPage.allSongsPlaylistId]
+     * names so the artist page can offer it as "more".
      *
      * @param browseId the artist's channel id (`UC…`).
-     * @throws YtMusicException when the request fails or the response carries no song shelf.
+     * @throws YtMusicException when the request fails or the response carries no artist content.
      */
-    suspend fun browseArtistTopTracks(browseId: String): ArtistTopSongs {
+    suspend fun browseArtist(browseId: String): ArtistPage {
         val response = client.post(BROWSE_URL) {
             contentType(ContentType.Application.Json)
             header("User-Agent", WEB_USER_AGENT)
@@ -141,20 +145,76 @@ class YtMusicApi(private val client: HttpClient) {
         if (response.status.value !in 200..299) {
             throw YtMusicException("Browse failed: HTTP ${response.status.value}")
         }
-        return parseArtistTopSongs(response.bodyAsText())
+        return parseArtistPage(response.bodyAsText())
     }
 
     /**
-     * One artist page's answer: the top songs, and the "Show all" id behind them.
+     * One artist shelf's full list, fetched by the browse id and opaque `params` the shelf's
+     * header carries — the round trip a shelf's "See all" makes, for albums and singles alike.
      *
-     * [allSongsPlaylistId] is the channel's auto-playlist (`OLAK5uy_…`) the shelf's "Show all"
-     * button points at — fetched exactly like any playlist, but only when the fuller list is
-     * actually asked for, so a tap on an artist never pays for the whole catalog up front.
+     * @throws YtMusicException when the request fails or the response carries no release grid.
      */
-    data class ArtistTopSongs(
+    suspend fun browseArtistSection(browseId: String, params: String?): List<Track> {
+        val response = client.post(BROWSE_URL) {
+            contentType(ContentType.Application.Json)
+            header("User-Agent", WEB_USER_AGENT)
+            setBody(browseRequest(browseId, params))
+        }
+        if (response.status.value !in 200..299) {
+            throw YtMusicException("Browse failed: HTTP ${response.status.value}")
+        }
+        return parseArtistSectionReleases(response.bodyAsText())
+    }
+
+    /**
+     * One artist page's answer.
+     *
+     * [allSongsPlaylistId] is the channel's auto-playlist (`OLAK5uy_…`) the songs shelf's
+     * "Show all" button points at — fetched exactly like any playlist, but only when the fuller
+     * list is actually asked for, so a tap on an artist never pays for the whole catalog up
+     * front. The shelves beside it carry the releases, videos and related artists, each with an
+     * optional [ShelfDoor] when the header advertises a fuller list.
+     */
+    data class ArtistPage(
         val topSongs: List<Track>,
         val allSongsPlaylistId: String?,
+        val albums: List<Track> = emptyList(),
+        val singles: List<Track> = emptyList(),
+        val videos: List<Track> = emptyList(),
+        val relatedArtists: List<Track> = emptyList(),
+        val albumSeeAll: ShelfDoor? = null,
+        val singleSeeAll: ShelfDoor? = null,
     )
+
+    /** The artist id, opaque `params` and title behind a shelf's "See all". */
+    data class ShelfDoor(
+        val browseId: String,
+        val params: String?,
+        val title: String,
+    )
+
+    /**
+     * The artists on YouTube Music's worldwide charts, most popular first.
+     *
+     * The charts page (`FEmusic_charts`) is a stack of shelves — top songs, top artists, top
+     * videos — and this reads the one whose header names artists, so a shift in whether songs
+     * or artists lead the page cannot hand back the wrong list. Each row is the artist's
+     * channel, its avatar and whatever line YouTube prints under the name; nothing here is a
+     * track, so a tap belongs on the artist page exactly as a search artist row does.
+     *
+     * @throws YtMusicException when the request fails or the response carries no artists shelf.
+     */
+    suspend fun browseChartsArtists(): List<Track> {
+        val response = client.post(BROWSE_URL) {
+            contentType(ContentType.Application.Json)
+            header("User-Agent", WEB_USER_AGENT)
+            setBody(browseRequest(CHARTS_BROWSE_ID))
+        }
+        if (response.status.value !in 200..299) {
+            throw YtMusicException("Charts failed: HTTP ${response.status.value}")
+        }
+        return parseChartsArtists(response.bodyAsText())
+    }
 
     private suspend fun browse(browseId: String): List<Track> {
         val response = client.post(BROWSE_URL) {
@@ -232,7 +292,7 @@ class YtMusicApi(private val client: HttpClient) {
         put("query", query)
     }.toString()
 
-    private fun browseRequest(browseId: String): String = buildJsonObject {
+    private fun browseRequest(browseId: String, params: String? = null): String = buildJsonObject {
         putJsonObject("context") {
             putJsonObject("client") {
                 put("clientName", "WEB_REMIX")
@@ -242,6 +302,9 @@ class YtMusicApi(private val client: HttpClient) {
             }
         }
         put("browseId", browseId)
+        // An artist shelf's "See all" asks for a section, not a page: the shelf header names
+        // the params, and omitting them would return the artist page all over again.
+        if (params != null) put("params", params)
     }.toString()
 
     private fun playerRequest(videoId: String): String = buildJsonObject {
@@ -265,6 +328,8 @@ class YtMusicApi(private val client: HttpClient) {
     private companion object {
         const val SEARCH_URL = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false"
         const val BROWSE_URL = "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"
+        const val CHARTS_BROWSE_ID = "FEmusic_charts"
+        const val ALBUM_ID_PREFIX = "MPREb_"
         const val PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
         const val WEB_REMIX_VERSION = "1.20250310.01.00"
         const val ANDROID_CLIENT_VERSION = "20.10.38"
@@ -355,36 +420,336 @@ internal fun parseBrowseTracks(text: String): List<YtMusicApi.Track> {
 }
 
 /**
- * An artist page's songs shelf: the top songs, and the "Show all" id behind them.
+ * An artist page, parsed whole: the songs shelf plus the shelves around it.
  *
- * The same shelf [parseBrowseTracks] reads, plus the door the shelf advertises at its foot:
- * `bottomText`/`bottomEndpoint` is YouTube's "Show all" button, whose `browseEndpoint` names
- * the channel's auto-playlist (`VLOLAK5uy_…`). The `VL` browse prefix is peeled off because
- * the caller asks for the playlist by its own id — the same round trip an album row makes.
- * A shelf without the button (an artist YouTube has not built the playlist for) leaves the id
- * null, and the page offers no "more" than the songs it shows.
+ * The songs shelf is the same one [parseBrowseTracks] reads; this additionally walks the
+ * carousels YouTube draws below it and groups them by the English title of their header
+ * (`hl=en` is pinned on the request): "Albums", "Singles & EPs", "Videos" and "Related".
+ * Only those sections are read because only those are what the artist response publishes —
+ * there is no "Appears On" or "Compilations" shelf to read.
+ *
+ * A body with neither a shelf nor a carousel is rejected; an artist who has no song shelf but
+ * does have albums still parses, so the page can show what it has rather than nothing. The
+ * "Show all" doors come from the header's own link, where [ShelfDoor.params] is what the
+ * section request needs to return that shelf's fuller list.
  *
  * Internal rather than private purely so the fixtures in the tests can exercise it.
  */
-internal fun parseArtistTopSongs(text: String): YtMusicApi.ArtistTopSongs {
+internal fun parseArtistPage(text: String): YtMusicApi.ArtistPage {
     val root = parseJson(text) ?: throw YtMusicException("Browse response was not JSON")
-    val shelf = root.findShelf() ?: throw YtMusicException("Browse response had no track shelf")
+    val shelf = root.findShelf()
+    val carousels = root.findCarousels()
+    if (shelf == null && carousels.isEmpty()) {
+        throw YtMusicException("Browse response had no artist content")
+    }
 
-    val tracks = shelf.arrOrNull("contents").orEmpty()
+    val topSongs = shelf?.arrOrNull("contents").orEmpty()
         .mapNotNull { item ->
             item.objOrNull("musicResponsiveListItemRenderer")?.let(::parseResponsiveRow)
         }
     val allSongsPlaylistId = shelf
-        .objOrNull("bottomEndpoint")
+        ?.objOrNull("bottomEndpoint")
         ?.objOrNull("browseEndpoint")
         ?.strOrNull("browseId")
         ?.removePrefix("VL")
         ?.takeIf(String::isNotBlank)
-    return YtMusicApi.ArtistTopSongs(
-        topSongs = tracks.distinctBy(YtMusicApi.Track::rowKey),
+
+    fun carousel(title: String): JsonObject? =
+        carousels.firstOrNull { carouselTitle(it).equals(title, ignoreCase = true) }
+
+    fun releases(title: String, type: OnlineSearchRowType): List<YtMusicApi.Track> =
+        carousel(title)?.let(::carouselItems).orEmpty()
+            .mapNotNull { it.toCollectionTrack(type) }
+
+    return YtMusicApi.ArtistPage(
+        topSongs = topSongs.distinctBy(YtMusicApi.Track::rowKey),
         allSongsPlaylistId = allSongsPlaylistId,
+        albums = releases("Albums", OnlineSearchRowType.ALBUM)
+            .distinctBy(YtMusicApi.Track::rowKey),
+        singles = releases("Singles & EPs", OnlineSearchRowType.SINGLE)
+            .distinctBy(YtMusicApi.Track::rowKey),
+        videos = carousel("Videos")?.let(::carouselItems).orEmpty()
+            .mapNotNull { it.toVideoTrack() }
+            .distinctBy(YtMusicApi.Track::rowKey),
+        relatedArtists = carousel("Related")?.let(::carouselItems).orEmpty()
+            .mapNotNull { it.toArtistTrack() }
+            .distinctBy(YtMusicApi.Track::rowKey),
+        albumSeeAll = carousel("Albums")?.let(::carouselDoor),
+        singleSeeAll = carousel("Singles & EPs")?.let(::carouselDoor),
     )
 }
+
+/**
+ * The releases behind an artist shelf's "See all".
+ *
+ * The section response is a grid of the same two-row cards the shelf showed, so a row maps to
+ * a collection exactly as it does on the page. A list the response renders as a carousel
+ * instead of a grid (some regions) reads the same way, and the row shape is shared with the
+ * search/list rows so an MRLIR grid parses too.
+ *
+ * Internal rather than private purely so the fixtures in the tests can exercise it.
+ */
+internal fun parseArtistSectionReleases(text: String): List<YtMusicApi.Track> {
+    val root = parseJson(text) ?: throw YtMusicException("Browse response was not JSON")
+    val items = root.findGridItems()
+        ?: root.findCarousels().firstOrNull()?.let(::carouselItems).orEmpty()
+
+    return items.mapNotNull { item ->
+        item.objOrNull("musicTwoRowItemRenderer")?.toCollectionTrack(OnlineSearchRowType.ALBUM)
+            ?: item.objOrNull("musicResponsiveListItemRenderer")?.let(::parseResponsiveRow)
+    }.distinctBy(YtMusicApi.Track::rowKey)
+}
+
+/**
+ * The first `gridRenderer`'s items in the tree, or null when the page is not laid out as a
+ * grid.
+ *
+ * Depth-first in document order, so "first" means the topmost grid the page drew — which is
+ * the one a section response opens with.
+ */
+private fun JsonElement.findGridItems(): List<JsonObject>? {
+    when (this) {
+        is JsonObject -> {
+            val grid = get("gridRenderer") as? JsonObject
+            val items = grid?.arrOrNull("items")
+            if (items != null) return items.mapNotNull { it as? JsonObject }
+            values.forEach { child -> child.findGridItems()?.let { return it } }
+        }
+        is JsonArray -> forEach { it.findGridItems()?.let { return it } }
+        else -> Unit
+    }
+    return null
+}
+
+/** The title of a carousel's header, or "" when it draws none. */
+private fun carouselTitle(carousel: JsonObject): String =
+    carousel.objOrNull("header")
+        ?.objOrNull("musicCarouselShelfBasicHeaderRenderer")
+        ?.objOrNull("title")
+        ?.arrOrNull("runs")
+        ?.joinToString("") { it.strOrNull("text").orEmpty() }
+        .orEmpty()
+
+/** The two-row card items of a carousel, unwrapped. */
+private fun carouselItems(carousel: JsonObject): List<JsonObject> =
+    carousel.arrOrNull("contents").orEmpty()
+        .mapNotNull { it.objOrNull("musicTwoRowItemRenderer") }
+
+/** The "See all" door a carousel's header advertises, or null when it has none. */
+private fun carouselDoor(carousel: JsonObject): YtMusicApi.ShelfDoor? {
+    val run = carousel.objOrNull("header")
+        ?.objOrNull("musicCarouselShelfBasicHeaderRenderer")
+        ?.objOrNull("title")
+        ?.arrOrNull("runs")
+        ?.firstOrNull() ?: return null
+    val endpoint = run.objOrNull("navigationEndpoint")?.objOrNull("browseEndpoint") ?: return null
+    val browseId = endpoint.strOrNull("browseId")?.takeIf(String::isNotBlank) ?: return null
+    return YtMusicApi.ShelfDoor(
+        browseId = browseId,
+        params = endpoint.strOrNull("params"),
+        title = carouselTitle(carousel),
+    )
+}
+
+/** One two-row card as a collection row, or null when it names no collection to open. */
+private fun JsonObject.toCollectionTrack(type: OnlineSearchRowType): YtMusicApi.Track? {
+    val title = twoRowTitle() ?: return null
+    val collectionId = twoRowPlaylistId() ?: twoRowBrowseId() ?: return null
+    return YtMusicApi.Track(
+        videoId = null,
+        title = title,
+        artist = "",
+        type = type,
+        subtitle = twoRowSubtitle(),
+        thumbUrl = twoRowThumbUrl(),
+        album = "",
+        collectionId = collectionId,
+        artistBrowseId = null,
+    )
+}
+
+/** One two-row card as a playable video row, or null when it names no video. */
+private fun JsonObject.toVideoTrack(): YtMusicApi.Track? {
+    val videoId = twoRowVideoId() ?: return null
+    val title = twoRowTitle() ?: return null
+    val subtitle = twoRowSubtitle()
+    return YtMusicApi.Track(
+        videoId = videoId,
+        title = title,
+        artist = videoArtist(subtitle),
+        type = OnlineSearchRowType.VIDEO,
+        subtitle = subtitle,
+        thumbUrl = twoRowThumbUrl(),
+        album = "",
+        collectionId = null,
+        artistBrowseId = null,
+    )
+}
+
+/** One two-row card as an artist row, or null when it names no channel. */
+private fun JsonObject.toArtistTrack(): YtMusicApi.Track? {
+    val browseId = twoRowBrowseId()?.takeIf { it.startsWith("UC") } ?: return null
+    val title = twoRowTitle() ?: return null
+    return YtMusicApi.Track(
+        videoId = null,
+        title = title,
+        artist = "",
+        type = OnlineSearchRowType.ARTIST,
+        subtitle = twoRowSubtitle(),
+        thumbUrl = twoRowThumbUrl(),
+        album = "",
+        collectionId = null,
+        artistBrowseId = browseId,
+    )
+}
+
+/** The video's channel: the part of a video card's byline before the separator (" • views"). */
+private fun videoArtist(subtitle: String): String {
+    val name = subtitle.substringBefore(" • ").trim()
+    return if (name != subtitle && name.isNotBlank()) name else ""
+}
+
+/** A two-row card's title, joined from its runs. */
+private fun JsonObject.twoRowTitle(): String? =
+    objOrNull("title")
+        ?.arrOrNull("runs")
+        ?.joinToString("") { it.strOrNull("text").orEmpty() }
+        ?.takeIf(String::isNotBlank)
+
+/** A two-row card's byline ("2020", "8.3M subscribers"), joined from its runs. */
+private fun JsonObject.twoRowSubtitle(): String =
+    objOrNull("subtitle")
+        ?.arrOrNull("runs")
+        ?.joinToString("") { it.strOrNull("text").orEmpty() }
+        .orEmpty()
+
+/** The channel or release a two-row card's title links to. */
+private fun JsonObject.twoRowBrowseId(): String? =
+    objOrNull("title")
+        ?.arrOrNull("runs")
+        ?.firstOrNull()
+        ?.objOrNull("navigationEndpoint")
+        ?.objOrNull("browseEndpoint")
+        ?.strOrNull("browseId")
+
+/** The video a two-row card plays, from its tap or its title link. */
+private fun JsonObject.twoRowVideoId(): String? =
+    objOrNull("navigationEndpoint")
+        ?.objOrNull("watchEndpoint")
+        ?.strOrNull("videoId")
+        ?: objOrNull("title")
+            ?.arrOrNull("runs")
+            ?.firstOrNull()
+            ?.objOrNull("navigationEndpoint")
+            ?.objOrNull("watchEndpoint")
+            ?.strOrNull("videoId")
+
+/** The audio playlist a two-row card's play button opens, when it carries one. */
+private fun JsonObject.twoRowPlaylistId(): String? =
+    objOrNull("thumbnailOverlay")
+        ?.objOrNull("musicItemThumbnailOverlayRenderer")
+        ?.objOrNull("content")
+        ?.objOrNull("musicPlayButtonRenderer")
+        ?.objOrNull("playNavigationEndpoint")
+        ?.let { endpoint ->
+            endpoint.objOrNull("watchPlaylistEndpoint")?.strOrNull("playlistId")
+                ?: endpoint.objOrNull("watchEndpoint")?.strOrNull("playlistId")
+        }
+
+/** A two-row card's thumbnail, from the renderer it actually uses. */
+private fun JsonObject.twoRowThumbUrl(): String? =
+    objOrNull("thumbnailRenderer")
+        ?.objOrNull("musicThumbnailRenderer")
+        ?.objOrNull("thumbnail")
+        ?.arrOrNull("thumbnails")
+        ?.lastOrNull()
+        ?.strOrNull("url")
+        ?.requestLargerThumbnail()
+
+/**
+ * Pulls the artists out of a charts response.
+ *
+ * The page is a stack of carousels — top songs, top artists, top videos — and they carry no
+ * machine-readable identity, so the artist one is recognized by its shape: it is the first
+ * carousel whose items are list rows rather than the two-row cards every playlist carousel uses.
+ * That is YouTube's own cue, and it survives the shelves being reordered or a region adding
+ * another chart. Rows name a channel, its avatar and its subscriber count; anything without a
+ * channel id is dropped, since a tap on it could not be opened.
+ *
+ * Internal rather than private purely so the fixtures in the tests can exercise it.
+ */
+internal fun parseChartsArtists(text: String): List<YtMusicApi.Track> {
+    val root = parseJson(text) ?: throw YtMusicException("Charts response was not JSON")
+    val shelf = root
+        .findCarousels()
+        .firstOrNull { carousel ->
+            carousel.arrOrNull("contents")
+                ?.firstOrNull()
+                ?.objOrNull("musicResponsiveListItemRenderer") != null
+        }
+        ?: throw YtMusicException("Charts response had no artists carousel")
+
+    return shelf.arrOrNull("contents").orEmpty()
+        .mapNotNull { item ->
+            item.objOrNull("musicResponsiveListItemRenderer")?.let(::chartArtistRow)
+        }
+        .distinctBy(YtMusicApi.Track::rowKey)
+}
+
+/**
+ * Every carousel shelf in the tree, in document order.
+ *
+ * Depth-first, because the charts page nests its shelves a few wrappers down and the wrappers
+ * themselves are not fixed.
+ */
+private fun JsonElement.findCarousels(): List<JsonObject> {
+    val found = mutableListOf<JsonObject>()
+    fun walk(element: JsonElement) {
+        when (element) {
+            is JsonObject -> {
+                (element["musicCarouselShelfRenderer"] as? JsonObject)?.let { found += it }
+                element.values.forEach(::walk)
+            }
+            is JsonArray -> element.forEach(::walk)
+            else -> Unit
+        }
+    }
+    walk(this)
+    return found
+}
+
+/**
+ * One charted artist, drawn as a ranked list row: the name in the first column, the subscriber
+ * count in the second, the channel in the row's link.
+ */
+private fun chartArtistRow(item: JsonObject): YtMusicApi.Track? {
+    val columns = item.arrOrNull("flexColumns")
+    val name = columns.columnRunText(0)?.takeIf(String::isNotBlank) ?: return null
+    val browseId = item.objOrNull("navigationEndpoint")
+        ?.objOrNull("browseEndpoint")
+        ?.strOrNull("browseId")
+        ?.takeIf(String::isNotBlank) ?: return null
+    return YtMusicApi.Track(
+        videoId = null,
+        title = name,
+        artist = "",
+        type = OnlineSearchRowType.ARTIST,
+        subtitle = columns.columnRunText(1).orEmpty().substringBefore(' '),
+        thumbUrl = item.thumbUrl(),
+        album = "",
+        collectionId = null,
+        artistBrowseId = browseId,
+    )
+}
+
+/** The text of the first run in a flex column, or null when the column is absent. */
+private fun JsonArray?.columnRunText(index: Int): String? =
+    this?.getOrNull(index)
+        ?.objOrNull("musicResponsiveListItemFlexColumnRenderer")
+        ?.objOrNull("text")
+        ?.arrOrNull("runs")
+        ?.firstOrNull()
+        ?.strOrNull("text")
 
 /**
  * One responsive list item — search's row or a shelf's row — or null when it is a dead end.

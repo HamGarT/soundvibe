@@ -57,6 +57,27 @@ interface OnlineMusicRepository {
     suspend fun resolveArtist(browseId: String): ArtistSongs
 
     /**
+     * The fuller list behind an artist shelf's "See all" — its albums or singles.
+     *
+     * The shelf header named the [browseId] and opaque [params] a section request needs;
+     * this is the round trip that turns them into the list, parsed with the same shape the
+     * shelf's own cards have.
+     *
+     * @throws Exception when the network or the upstream fails, or the section cannot be read.
+     */
+    suspend fun resolveArtistSection(browseId: String, params: String?): List<OnlineSearchRow.Collection>
+
+    /**
+     * The artists on YouTube Music's worldwide charts, most popular first.
+     *
+     * The one online read that is neither a search nor a tap's follow-up: Home shows it beside
+     * the listener's own artists. Empty when the charts answer carries no artists shelf.
+     *
+     * @throws Exception when the network or the upstream fails.
+     */
+    suspend fun globalTopArtists(): List<OnlineSearchRow.Artist>
+
+    /**
      * A copy of [song] whose [Song.uri] is a live stream URL the players can open.
      *
      * Stream URLs expire after a few hours, so this runs at play time rather than when the

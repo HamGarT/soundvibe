@@ -1,11 +1,13 @@
 package com.hamgar.soundvibe.feature.home
 
 import com.hamgar.soundvibe.domain.model.Friend
+import com.hamgar.soundvibe.domain.model.OnlineSearchRow
 import com.hamgar.soundvibe.domain.model.PlaybackState
 import com.hamgar.soundvibe.domain.model.Playlist
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.model.SongArtwork
 import com.hamgar.soundvibe.domain.model.SongPlayStats
+import com.hamgar.soundvibe.domain.model.TopArtist
 
 /**
  * How many crates Home's grid holds: two clean rows of two.
@@ -32,6 +34,10 @@ data class HomeUiState(
      */
     val crateCovers: Map<String, SongArtwork> = emptyMap(),
     val recentlyPlayed: List<Song> = emptyList(),
+    /** The listener's own most-played artists, rolled up from the stats. */
+    val topArtists: List<TopArtist> = emptyList(),
+    /** YouTube Music's worldwide chart artists. Empty until the fetch lands, or if it fails. */
+    val globalArtists: List<OnlineSearchRow.Artist> = emptyList(),
 ) {
     /**
      * The crates Home actually shows: the one being listened to first, then the user's own,

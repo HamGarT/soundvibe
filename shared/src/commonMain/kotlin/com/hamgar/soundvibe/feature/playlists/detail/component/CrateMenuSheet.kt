@@ -1,6 +1,7 @@
 package com.hamgar.soundvibe.feature.playlists.detail.component
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -23,6 +24,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -98,7 +101,7 @@ fun CrateMenuSheet(
                     color = SoundvibeColors.TextPrimary,
                     onClick = onRenameClick,
                 ) {
-                    PencilGlyph(size = 20.dp, color = SoundvibeColors.TextPrimary)
+                    Icon( Icons.Filled.Edit, contentDescription = null, tint = SoundvibeColors.TextSecondary, modifier = Modifier.size(21.dp))
                 }
                 MenuRow(
                     label = "Delete playlist",

@@ -828,7 +828,7 @@ private fun TrackRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = song.album,
+                    text = song.album.ifBlank { song.artist },
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                     color = SoundvibeColors.TextSecondary,
                     maxLines = 1,

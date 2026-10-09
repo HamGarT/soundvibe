@@ -151,11 +151,54 @@ class YtMusicApiTest {
 
     @Test
     fun `browse reads the artist's show-all playlist from the top songs shelf`() = runTest {
-        val page = parseArtistTopSongs(YtMusicFixtures.browseArtistResponse)
+        val page = parseArtistPage(YtMusicFixtures.browseArtistResponse)
 
         // The same two songs, and the shelf's "Show all" id with the VL browse prefix off.
         assertEquals(listOf("J7p4bzqLvCw", "3_g2un5M350"), page.topSongs.map { it.videoId })
         assertEquals("OLAK5uy_testAllSongs", page.allSongsPlaylistId)
+    }
+
+    @Test
+    fun `browse reads the shelves around an artist's songs`() = runTest {
+        val page = parseArtistPage(YtMusicFixtures.browseArtistResponse)
+
+        // Albums and singles arrive as collections: the album carries the play button's audio
+        // playlist, the single names none and falls back to its own album-page id.
+        assertEquals(listOf("OLAK5uy_afterHours"), page.albums.map { it.collectionId })
+        assertEquals("After Hours", page.albums.first().title)
+        assertEquals("2020", page.albums.first().subtitle)
+        assertEquals(OnlineSearchRowType.ALBUM, page.albums.first().type)
+        // The list thumb is re-asked at the size a card draws it.
+        assertEquals("https://yt3.googleusercontent.com/AfterHours=w544-h544", page.albums.first().thumbUrl)
+
+        assertEquals(listOf("MPREb_blindingLights"), page.singles.map { it.collectionId })
+        assertEquals(OnlineSearchRowType.SINGLE, page.singles.first().type)
+
+        // Videos are playable rows; the channel is the part of the byline before the separator.
+        assertEquals(listOf("4NRXx6U8ABQ"), page.videos.map { it.videoId })
+        assertEquals("The Weeknd", page.videos.first().artist)
+        assertEquals(OnlineSearchRowType.VIDEO, page.videos.first().type)
+
+        // Related artists name their channel, and nothing without one survives.
+        assertEquals(listOf("UCRr1xG_2WIDs18a6cIiCxeA"), page.relatedArtists.map { it.artistBrowseId })
+        assertEquals("Daft Punk", page.relatedArtists.first().title)
+        assertEquals("8.3M subscribers", page.relatedArtists.first().subtitle)
+
+        // The "See all" doors carry the shelf header's own browse id and params.
+        assertEquals("UCG6aD1Xj1h7R793sVbGPfMg", page.albumSeeAll?.browseId)
+        assertEquals("albumsParams", page.albumSeeAll?.params)
+        assertEquals("Albums", page.albumSeeAll?.title)
+        assertEquals("singlesParams", page.singleSeeAll?.params)
+    }
+
+    @Test
+    fun `artist section grid reads the releases behind see-all`() = runTest {
+        val releases = parseArtistSectionReleases(YtMusicFixtures.artistAlbumsSectionResponse)
+
+        // The play button's audio playlist wins; a card without one falls back to its album id.
+        assertEquals(listOf("OLAK5uy_afterHours", "MPREb_starboy"), releases.map { it.collectionId })
+        assertEquals("After Hours", releases[0].title)
+        assertEquals("2020", releases[0].subtitle)
     }
 
     @Test
@@ -174,7 +217,7 @@ class YtMusicApiTest {
     @Test
     fun `browse leaves the show-all id null when the shelf has no button`() = runTest {
         // A collection page's shelf carries no "Show all": nothing to offer as more.
-        val page = parseArtistTopSongs(YtMusicFixtures.browsePlaylistResponse)
+        val page = parseArtistPage(YtMusicFixtures.browsePlaylistResponse)
 
         assertEquals(listOf("zKSsP2084nU", "iNjGNNoUjkk"), page.topSongs.map { it.videoId })
         assertNull(page.allSongsPlaylistId)
@@ -266,7 +309,7 @@ class YtMusicApiTest {
             respond(YtMusicFixtures.browsePlaylistResponse, HttpStatusCode.OK, jsonHeaders)
         }))
 
-        val tracks = api.browsePlaylistTracks("OLAK5uy_testAlbumId")
+        val tracks = api.browseCollectionTracks("OLAK5uy_testAlbumId")
 
         assertEquals(2, tracks.size)
         val request = assertNotNull(captured)
@@ -279,12 +322,44 @@ class YtMusicApiTest {
     }
 
     @Test
+    fun `browse asks an album page directly without the vl prefix`() = runTest {
+        var captured: HttpRequestData? = null
+        val api = YtMusicApi(HttpClient(MockEngine { request ->
+            captured = request
+            respond(YtMusicFixtures.browsePlaylistResponse, HttpStatusCode.OK, jsonHeaders)
+        }))
+
+        // A card that named no audio playlist falls back to the album's own page id, which the
+        // `VL` prefix would break — so it is browsed directly.
+        api.browseCollectionTracks("MPREb_testAlbum")
+
+        val body = assertNotNull(captured?.body as? TextContent).text
+        assertTrue("\"browseId\":\"MPREb_testAlbum\"" in body)
+    }
+
+    @Test
+    fun `artist section asks with the shelf's params`() = runTest {
+        var captured: HttpRequestData? = null
+        val api = YtMusicApi(HttpClient(MockEngine { request ->
+            captured = request
+            respond(YtMusicFixtures.artistAlbumsSectionResponse, HttpStatusCode.OK, jsonHeaders)
+        }))
+
+        val releases = api.browseArtistSection("UCG6aD1Xj1h7R793sVbGPfMg", "albumsParams")
+
+        assertEquals(2, releases.size)
+        val body = assertNotNull(captured?.body as? TextContent).text
+        assertTrue("\"browseId\":\"UCG6aD1Xj1h7R793sVbGPfMg\"" in body)
+        assertTrue("\"params\":\"albumsParams\"" in body)
+    }
+
+    @Test
     fun `browse surfaces a non-200 as an error rather than an empty shelf`() = runTest {
         val api = YtMusicApi(HttpClient(MockEngine {
             respond("nope", HttpStatusCode.BadRequest, jsonHeaders)
         }))
 
-        assertFailsWith<YtMusicException> { api.browseArtistTopTracks("UCsomebody") }
+        assertFailsWith<YtMusicException> { api.browseArtist("UCsomebody") }
     }
 
     // ---- verifying the stream before handing it over ----

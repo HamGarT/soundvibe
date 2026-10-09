@@ -24,3 +24,15 @@ sealed interface OnlineSource {
 
     data class Artist(val browseId: String) : OnlineSource
 }
+
+/**
+ * What an artist shelf's "See all" page is fetching: the section the shelf's header named.
+ *
+ * Not part of [OnlineSource] because the page is not a track list — it shows a grid of releases,
+ * so it has its own view model and its own screen, and this is the one argument that tells that
+ * view model which section to browse.
+ */
+data class OnlineArtistShelfSource(
+    val browseId: String,
+    val params: String?,
+)

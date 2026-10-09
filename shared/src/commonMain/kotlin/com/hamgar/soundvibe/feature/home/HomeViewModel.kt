@@ -2,11 +2,17 @@ package com.hamgar.soundvibe.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.hamgar.soundvibe.domain.model.OnlineSearchRow
 import com.hamgar.soundvibe.domain.model.Song
+import com.hamgar.soundvibe.domain.model.SongPlayStats
 import com.hamgar.soundvibe.domain.model.StatsPeriod
+import com.hamgar.soundvibe.domain.model.TopArtist
+import com.hamgar.soundvibe.domain.model.artwork
 import com.hamgar.soundvibe.domain.model.crateCovers
 import com.hamgar.soundvibe.domain.usecase.library.ObserveSongsUseCase
+import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadGlobalArtistsUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.ObserveOnlineTracksUseCase
+import com.hamgar.soundvibe.domain.usecase.onlinemusic.SearchOnlineUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveRecentlyPlayedUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.ObservePlaybackStateUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.PlayQueueUseCase
@@ -14,8 +20,13 @@ import com.hamgar.soundvibe.domain.usecase.playlist.ObservePlaylistsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveListeningStatsUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.RecordPlayUseCase
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
@@ -30,6 +41,9 @@ import kotlinx.coroutines.flow.stateIn
 /** Tracks the "Recently played" carousel shows, three to a page. */
 private const val RecentlyPlayedLimit = 12
 
+/** Portraits the "Top artists" shelf holds. */
+private const val TopArtistsLimit = 10
+
 class HomeViewModel(
     observePlaybackState: ObservePlaybackStateUseCase,
     observeListeningStats: ObserveListeningStatsUseCase,
@@ -38,8 +52,37 @@ class HomeViewModel(
     observeSongs: ObserveSongsUseCase,
     observeOnlineTracks: ObserveOnlineTracksUseCase,
     observeRecentlyPlayed: ObserveRecentlyPlayedUseCase,
+    loadGlobalArtists: LoadGlobalArtistsUseCase,
+    private val searchOnline: SearchOnlineUseCase,
     private val playQueue: PlayQueueUseCase,
 ) : ViewModel() {
+
+    /**
+     * YouTube Music's worldwide chart artists, fetched once when Home is built.
+     *
+     * A one-shot load rather than an observed flow: the charts are not the app's data, so
+     * there is nothing to keep a subscription open for. A failed fetch leaves the shelf empty
+     * and silent — it is a bonus beside the listener's own artists, not a reason to show an
+     * error over the whole page.
+     */
+    private val globalArtists = MutableStateFlow<List<OnlineSearchRow.Artist>>(emptyList())
+
+    init {
+        viewModelScope.launch {
+            runCatching { loadGlobalArtists() }
+                .onSuccess { globalArtists.value = it }
+        }
+    }
+
+    /**
+     * A "Top artists" tap that has been resolved to a real channel, for the screen to open.
+     *
+     * The listener's own shelf carries only a name, so the channel is looked up first; the
+     * event hands the screen the same [OnlineSearchRow.Artist] a search result would, so both
+     * shelves land on the one internet artist page.
+     */
+    private val _openArtist = MutableSharedFlow<OnlineSearchRow.Artist>(extraBufferCapacity = 1)
+    val openArtist: SharedFlow<OnlineSearchRow.Artist> = _openArtist.asSharedFlow()
 
 
     //uiState: This is the current state of the screen
@@ -78,14 +121,25 @@ class HomeViewModel(
         crates to crateCovers(crates, songs + onlineTracks)
     }
 
+    /**
+     * The listener's stats paired with the chart artists, so the two artist shelves are built
+     * from one emission. Folded together rather than added as a sixth arm because the typed
+     * `combine` stops at five streams.
+     */
+    private val statsWithGlobalArtists = combine(
+        observeListeningStats(StatsPeriod.DAILY),
+        globalArtists,
+    ) { stats, artists -> stats to artists }
+
     val uiState: StateFlow<HomeUiState> = combine(  //a StateFlow is observable. It says:  "Here's my current value, and I'll notify you whenever it changes. Whenever the ViewModel updates the state, everyone listening immediately receives the new value."
         //These 5 streams bring in live data from different parts of your app:
         observePlaybackState(),
-        observeListeningStats(StatsPeriod.DAILY), // combine() says: "Whenever any of these streams changes, build a new HomeUiState."
+        statsWithGlobalArtists, // combine() says: "Whenever any of these streams changes, build a new HomeUiState."
         observeFriends(),
         cratesWithCovers,
         observeRecentlyPlayed(RecentlyPlayedLimit),
-    ) { playback, stats, friends, crates, recentlyPlayed -> //{ playback, stats, friends, crates, recentlyPlayed -> is just receiving the latest value from each stream.
+    ) { playback, statsAndArtists, friends, crates, recentlyPlayed -> //{ ... -> is just receiving the latest value from each stream.
+        val (stats, globalArtistsNow) = statsAndArtists
         val (playlists, covers) = crates
         HomeUiState(
             nowSpinning = playback,
@@ -94,6 +148,8 @@ class HomeViewModel(
             crates = playlists,
             crateCovers = covers,
             recentlyPlayed = recentlyPlayed,
+            topArtists = topArtists(stats.ranked),
+            globalArtists = globalArtistsNow,
         )
         //stateIn converts that raw combined stream into a StateFlow—a special container that always holds the absolute latest state so the screen can read it instantly on startup.
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
@@ -107,4 +163,44 @@ class HomeViewModel(
         val index = songs.indexOfFirst { it.id == song.id }
         if (index >= 0) playQueue(songs, index) else playQueue(listOf(song), 0)
     }
+
+    /**
+     * A tap on the listener's own top artists opens their internet page, the same one a search
+     * result does. The library holds only a name, so the channel is looked up from it first; if
+     * the search finds no artist, the tap falls back to playing their local songs rather than
+     * going dead.
+     */
+    fun onArtistClick(artist: TopArtist) {
+        viewModelScope.launch {
+            val match = runCatching { searchOnline(artist.name) }
+                .getOrNull()
+                ?.filterIsInstance<OnlineSearchRow.Artist>()
+                ?.firstOrNull()
+            if (match != null) {
+                _openArtist.emit(match)
+            } else if (artist.songs.isNotEmpty()) {
+                playQueue(artist.songs, 0)
+            }
+        }
+    }
+
+    /**
+     * Rolls a ranked track list up into ranked artists: one row per credited name, its rank the
+     * sum of its tracks' plays, its portrait the cover of the track played most. Ordered by that
+     * total and capped, so the shelf is the leaders rather than everyone who was ever played.
+     */
+    private fun topArtists(ranked: List<SongPlayStats>): List<TopArtist> =
+        ranked
+            .groupBy { it.song.artist }
+            .map { (artist, plays) ->
+                val byPlays = plays.sortedByDescending { it.playCount }
+                TopArtist(
+                    name = artist,
+                    artwork = byPlays.first().song.artwork,
+                    playCount = plays.sumOf { it.playCount },
+                    songs = byPlays.map { it.song },
+                )
+            }
+            .sortedByDescending { it.playCount }
+            .take(TopArtistsLimit)
 }

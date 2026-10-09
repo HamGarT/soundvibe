@@ -3,6 +3,7 @@ package com.hamgar.soundvibe.core.di
 import com.hamgar.soundvibe.AppViewModel
 import com.hamgar.soundvibe.feature.albums.detail.AlbumDetailViewModel
 import com.hamgar.soundvibe.feature.auth.AuthViewModel
+import com.hamgar.soundvibe.feature.discovery.DiscoveryCategoryViewModel
 import com.hamgar.soundvibe.feature.friends.FriendsViewModel
 import com.hamgar.soundvibe.feature.friends.sent.SentRequestsViewModel
 import com.hamgar.soundvibe.feature.home.HomeViewModel
@@ -10,6 +11,7 @@ import com.hamgar.soundvibe.feature.lyricseditor.LyricsEditorViewModel
 import com.hamgar.soundvibe.feature.nowplaying.NowPlayingViewModel
 import com.hamgar.soundvibe.feature.nowplaying.library.NowPlayingLibraryViewModel
 import com.hamgar.soundvibe.feature.nowplaying.lyrics.LyricsViewModel
+import com.hamgar.soundvibe.feature.onlinemusic.OnlineArtistShelfViewModel
 import com.hamgar.soundvibe.feature.onlinemusic.OnlineTracksViewModel
 import com.hamgar.soundvibe.feature.onlinesearch.OnlineSearchViewModel
 import com.hamgar.soundvibe.feature.player.PlayerViewModel
@@ -25,7 +27,7 @@ import org.koin.dsl.module
 val featureModule = module {
     viewModel { AppViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { PlayerViewModel(get(), get(), get()) }
-    viewModel { HomeViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { HomeViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { SongsViewModel(get(), get(), get(), get(), get()) }
     viewModel { PlaylistsViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
 
@@ -41,13 +43,21 @@ val featureModule = module {
         )
     }
     viewModel { TopSongsViewModel(get(), get()) }
-    viewModel { OnlineSearchViewModel(get(), get(), get(), get()) }
+    viewModel { OnlineSearchViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
+
+    // Scoped to one category, like the album and crate pages: the catalog id is handed in by
+    // the screen as `koinViewModel { parametersOf(categoryId) }`.
+    viewModel { params -> DiscoveryCategoryViewModel(params.get(), get(), get(), get()) }
 
     // One view model for both internet pages. The argument is which kind (an album id or a
     // channel id), handed in by `koinViewModel { parametersOf(source) }`; the resolved name,
     // byline and cover come from navigation, so dedup keying on the argument also separates
     // e.g. two cooked albums that share a title.
     viewModel { params -> OnlineTracksViewModel(params.get(), get(), get(), get(), get()) }
+
+    // Scoped to one artist shelf: the browse id and params are handed in by the See-all screen
+    // as `koinViewModel { parametersOf(source) }`.
+    viewModel { params -> OnlineArtistShelfViewModel(params.get(), get()) }
     viewModel {
         FriendsViewModel(
             get(), get(), get(), get(), get(), get(),

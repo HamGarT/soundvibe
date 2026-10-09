@@ -93,6 +93,28 @@ class OnlineMusicRepositoryImplTest {
     }
 
     @Test
+    fun `resolveArtist carries the shelves around the songs`() = runTest {
+        val result = repository.resolveArtist("UCRr1xG_2WIDs18a6cIiCxeA")
+
+        assertEquals(listOf("OLAK5uy_afterHours"), result.albums.map { it.playlistId })
+        assertEquals(OnlineSearchRowType.ALBUM, result.albums.first().type)
+        assertEquals(OnlineSearchRowType.SINGLE, result.singles.first().type)
+        assertEquals("yt:4NRXx6U8ABQ", result.videos.first().song.id)
+        assertEquals("UCRr1xG_2WIDs18a6cIiCxeA", result.relatedArtists.first().browseId)
+        // The "See all" door the page turns into a See-all route.
+        assertEquals("albumsParams", result.albumSeeAll?.params)
+        assertEquals("Albums", result.albumSeeAll?.title)
+    }
+
+    @Test
+    fun `resolveArtistSection fetches a shelf's full list`() = runTest {
+        val releases = repository.resolveArtistSection("UCG6aD1Xj1h7R793sVbGPfMg", "albumsParams")
+
+        assertEquals(listOf("OLAK5uy_afterHours", "MPREb_starboy"), releases.map { it.playlistId })
+        assertEquals("After Hours", releases.first().title)
+    }
+
+    @Test
     fun `resolveStream swaps the marker for a live url`() = runTest {
         val song = (repository.search("daft punk").first { it is OnlineSearchRow.Track } as OnlineSearchRow.Track).song
 

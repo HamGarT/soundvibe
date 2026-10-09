@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 
@@ -32,11 +33,12 @@ fun FilterPill(
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    labelStyle: TextStyle = MaterialTheme.typography.labelMedium,
 ) {
     val shape = RoundedCornerShape(20.dp)
     Text(
         text = label,
-        style = MaterialTheme.typography.labelMedium,
+        style = labelStyle,
         color = if (isSelected)  Color.White else SoundvibeColors.TextSecondary,
         modifier = modifier
             .background(

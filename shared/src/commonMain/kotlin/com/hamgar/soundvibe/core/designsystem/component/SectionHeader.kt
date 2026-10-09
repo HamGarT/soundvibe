@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 
@@ -23,10 +24,11 @@ fun SectionLabel(
     text: String,
     modifier: Modifier = Modifier,
     color: Color = SoundvibeColors.TextMuted,
+    style: TextStyle? = null,
 ) {
     Text(
         text = text.uppercase(),
-        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = -(0.sp)),
+        style = style ?: MaterialTheme.typography.labelMedium.copy(letterSpacing = -(0.sp)),
         color = color,
         modifier = modifier,
     )
@@ -43,13 +45,14 @@ fun SectionHeader(
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     onActionClick: (() -> Unit)? = null,
+    titleStyle: TextStyle? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SectionLabel(title)
+        SectionLabel(title, style = titleStyle)
         if (actionLabel != null && onActionClick != null) {
             SectionLabel(
                 text = actionLabel,

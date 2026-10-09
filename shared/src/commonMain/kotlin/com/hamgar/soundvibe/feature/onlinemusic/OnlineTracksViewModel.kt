@@ -2,6 +2,8 @@ package com.hamgar.soundvibe.feature.onlinemusic
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.hamgar.soundvibe.domain.model.ArtistShelfDoor
+import com.hamgar.soundvibe.domain.model.OnlineSearchRow
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadOnlineArtistTracksUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadOnlineCollectionUseCase
@@ -29,6 +31,13 @@ data class OnlineTracksUiState(
     val isLoading: Boolean = false,
     val hasError: Boolean = false,
     val currentSongId: String? = null,
+    /** The shelves an artist page draws below the songs, empty everywhere else. */
+    val albums: List<OnlineSearchRow.Collection> = emptyList(),
+    val singles: List<OnlineSearchRow.Collection> = emptyList(),
+    val videos: List<OnlineSearchRow.Track> = emptyList(),
+    val relatedArtists: List<OnlineSearchRow.Artist> = emptyList(),
+    val albumSeeAll: ArtistShelfDoor? = null,
+    val singleSeeAll: ArtistShelfDoor? = null,
 )
 
 /**
@@ -56,6 +65,12 @@ class OnlineTracksViewModel(
         val headerThumbUrl: String? = null,
         val isLoading: Boolean = false,
         val hasError: Boolean = false,
+        val albums: List<OnlineSearchRow.Collection> = emptyList(),
+        val singles: List<OnlineSearchRow.Collection> = emptyList(),
+        val videos: List<OnlineSearchRow.Track> = emptyList(),
+        val relatedArtists: List<OnlineSearchRow.Artist> = emptyList(),
+        val albumSeeAll: ArtistShelfDoor? = null,
+        val singleSeeAll: ArtistShelfDoor? = null,
     )
 
     private val result = MutableStateFlow(Result(isLoading = true))
@@ -69,6 +84,12 @@ class OnlineTracksViewModel(
                 isLoading = state.isLoading,
                 hasError = state.hasError,
                 currentSongId = playback.currentSong?.id,
+                albums = state.albums,
+                singles = state.singles,
+                videos = state.videos,
+                relatedArtists = state.relatedArtists,
+                albumSeeAll = state.albumSeeAll,
+                singleSeeAll = state.singleSeeAll,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OnlineTracksUiState(isLoading = true))
 
@@ -98,6 +119,12 @@ class OnlineTracksViewModel(
                         Result(
                             tracks = songs.topSongs,
                             allSongsPlaylistId = songs.allSongsPlaylistId,
+                            albums = songs.albums,
+                            singles = songs.singles,
+                            videos = songs.videos,
+                            relatedArtists = songs.relatedArtists,
+                            albumSeeAll = songs.albumSeeAll,
+                            singleSeeAll = songs.singleSeeAll,
                         )
                     }
                 }
@@ -131,6 +158,11 @@ class OnlineTracksViewModel(
         val tracks = result.value.tracks
         if (index !in tracks.indices) return
         playQueue(tracks, startIndex = index)
+    }
+
+    /** A video shelf card plays on its own — it is not part of the page's queue. */
+    fun onVideoClick(video: OnlineSearchRow.Track) {
+        playQueue(listOf(video.song), startIndex = 0)
     }
 
     /** One of the loaded tracks' covers, picked at random, or null when none carried artwork. */

@@ -765,6 +765,255 @@ internal object YtMusicFixtures {
                                 }
                               }
                             }
+                          },
+                          {
+                            "musicCarouselShelfRenderer": {
+                                "header": {
+                                  "musicCarouselShelfBasicHeaderRenderer": {
+                                    "title": {
+                                      "runs": [
+                                        {
+                                          "text": "Albums",
+                                          "navigationEndpoint": {
+                                            "browseEndpoint": {
+                                              "browseId": "UCG6aD1Xj1h7R793sVbGPfMg",
+                                              "params": "albumsParams"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "contents": [
+                                  {
+                                    "musicTwoRowItemRenderer": {
+                                      "title": {
+                                        "runs": [
+                                          {
+                                            "text": "After Hours",
+                                            "navigationEndpoint": { "browseEndpoint": { "browseId": "MPREb_TH6Wut5eTMQ" } }
+                                          }
+                                        ]
+                                      },
+                                      "subtitle": { "runs": [ { "text": "2020" } ] },
+                                      "thumbnailRenderer": {
+                                        "musicThumbnailRenderer": {
+                                          "thumbnail": {
+                                            "thumbnails": [
+                                              { "url": "https://yt3.googleusercontent.com/AfterHours=w120-h120", "width": 120, "height": 120 }
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "thumbnailOverlay": {
+                                        "musicItemThumbnailOverlayRenderer": {
+                                          "content": {
+                                            "musicPlayButtonRenderer": {
+                                              "playNavigationEndpoint": {
+                                                "watchPlaylistEndpoint": { "playlistId": "OLAK5uy_afterHours" }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "musicCarouselShelfRenderer": {
+                                "header": {
+                                  "musicCarouselShelfBasicHeaderRenderer": {
+                                    "title": {
+                                      "runs": [
+                                        {
+                                          "text": "Singles & EPs",
+                                          "navigationEndpoint": {
+                                            "browseEndpoint": {
+                                              "browseId": "UCG6aD1Xj1h7R793sVbGPfMg",
+                                              "params": "singlesParams"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "contents": [
+                                  {
+                                    "musicTwoRowItemRenderer": {
+                                      "title": {
+                                        "runs": [
+                                          {
+                                            "text": "Blinding Lights",
+                                            "navigationEndpoint": { "browseEndpoint": { "browseId": "MPREb_blindingLights" } }
+                                          }
+                                        ]
+                                      },
+                                      "subtitle": { "runs": [ { "text": "2019" } ] },
+                                      "thumbnailRenderer": {
+                                        "musicThumbnailRenderer": {
+                                          "thumbnail": {
+                                            "thumbnails": [
+                                              { "url": "https://yt3.googleusercontent.com/BlindingLights=w120-h120", "width": 120, "height": 120 }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "musicCarouselShelfRenderer": {
+                                "header": {
+                                  "musicCarouselShelfBasicHeaderRenderer": {
+                                    "title": {
+                                      "runs": [ { "text": "Videos" } ]
+                                    }
+                                  }
+                                },
+                                "contents": [
+                                  {
+                                    "musicTwoRowItemRenderer": {
+                                      "title": {
+                                        "runs": [ { "text": "Blinding Lights (Official Video)" } ]
+                                      },
+                                      "subtitle": {
+                                        "runs": [
+                                          { "text": "The Weeknd" },
+                                          { "text": " • 1.2B views" }
+                                        ]
+                                      },
+                                      "navigationEndpoint": { "watchEndpoint": { "videoId": "4NRXx6U8ABQ" } },
+                                      "thumbnailRenderer": {
+                                        "musicThumbnailRenderer": {
+                                          "thumbnail": {
+                                            "thumbnails": [
+                                              { "url": "https://i.ytimg.com/vi/4NRXx6U8ABQ/hqdefault.jpg", "width": 480, "height": 360 }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "musicCarouselShelfRenderer": {
+                                "header": {
+                                  "musicCarouselShelfBasicHeaderRenderer": {
+                                    "title": {
+                                      "runs": [ { "text": "Related" } ]
+                                    }
+                                  }
+                                },
+                                "contents": [
+                                  {
+                                    "musicTwoRowItemRenderer": {
+                                      "title": {
+                                        "runs": [
+                                          {
+                                            "text": "Daft Punk",
+                                            "navigationEndpoint": { "browseEndpoint": { "browseId": "UCRr1xG_2WIDs18a6cIiCxeA" } }
+                                          }
+                                        ]
+                                      },
+                                      "subtitle": { "runs": [ { "text": "8.3M subscribers" } ] },
+                                      "thumbnailRenderer": {
+                                        "musicThumbnailRenderer": {
+                                          "thumbnail": {
+                                            "thumbnails": [
+                                              { "url": "https://yt3.googleusercontent.com/DaftPunk=s120", "width": 120, "height": 120 }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+    """.trimIndent()
+
+    /** An artist shelf's "See all" list (what `browse` answers for a `UC…` id plus the shelf's
+     *  params): a grid of the same two-row cards the shelf showed. The first card carries the
+     *  play button's audio playlist; the second names none, so its collection falls back to the
+     *  album page's own `MPREb…` id. */
+    val artistAlbumsSectionResponse = """
+        {
+          "contents": {
+            "singleColumnBrowseResultsRenderer": {
+              "tabs": [
+                {
+                  "tabRenderer": {
+                    "content": {
+                      "sectionListRenderer": {
+                        "contents": [
+                          {
+                            "gridRenderer": {
+                              "items": [
+                                {
+                                  "musicTwoRowItemRenderer": {
+                                    "title": {
+                                      "runs": [
+                                        {
+                                          "text": "After Hours",
+                                          "navigationEndpoint": { "browseEndpoint": { "browseId": "MPREb_TH6Wut5eTMQ" } }
+                                        }
+                                      ]
+                                    },
+                                    "subtitle": { "runs": [ { "text": "2020" } ] },
+                                    "thumbnailRenderer": {
+                                      "musicThumbnailRenderer": {
+                                        "thumbnail": {
+                                          "thumbnails": [
+                                            { "url": "https://yt3.googleusercontent.com/AfterHours=w120-h120", "width": 120, "height": 120 }
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "thumbnailOverlay": {
+                                      "musicItemThumbnailOverlayRenderer": {
+                                        "content": {
+                                          "musicPlayButtonRenderer": {
+                                            "playNavigationEndpoint": {
+                                              "watchPlaylistEndpoint": { "playlistId": "OLAK5uy_afterHours" }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "musicTwoRowItemRenderer": {
+                                    "title": {
+                                      "runs": [
+                                        {
+                                          "text": "Starboy",
+                                          "navigationEndpoint": { "browseEndpoint": { "browseId": "MPREb_starboy" } }
+                                        }
+                                      ]
+                                    },
+                                    "subtitle": { "runs": [ { "text": "2016" } ] }
+                                  }
+                                }
+                              ]
+                            }
                           }
                         ]
                       }
@@ -887,6 +1136,7 @@ internal object YtMusicFixtures {
         player: String = playerResponse,
         browse: String = browsePlaylistResponse,
         artistBrowse: String = browseArtistResponse,
+        artistSection: String = artistAlbumsSectionResponse,
         reachable: (String) -> Boolean = { true },
     ): HttpClient {
         val engine = MockEngine { request ->
@@ -894,7 +1144,11 @@ internal object YtMusicFixtures {
                 request.url.host == "music.youtube.com" &&
                     request.url.encodedPath.contains("browse") -> {
                     val body = (request.body as? TextContent)?.text.orEmpty()
-                    val response = if ("\"browseId\":\"UC" in body) artistBrowse else browse
+                    val response = when {
+                        "\"params\":" in body -> artistSection
+                        "\"browseId\":\"UC" in body -> artistBrowse
+                        else -> browse
+                    }
                     respond(response, HttpStatusCode.OK, jsonHeaders)
                 }
 

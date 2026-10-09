@@ -72,6 +72,15 @@ sealed interface Route {
     data object OnlineSearch : Route
 
     /**
+     * One discovery category ("Pop", "Workout") pushed over [OnlineSearch].
+     *
+     * Holds the catalog id, not the [com.hamgar.soundvibe.domain.model.DiscoveryCategory] — the
+     * same rule as [PlaylistDetail], and it keeps the tile copy in one place. The page resolves
+     * it to a search phrase and shows the internet results for it.
+     */
+    data class DiscoveryCategory(val categoryId: String) : Route
+
+    /**
      * One internet album, single or playlist, pushed over [OnlineSearch].
      *
      * Carries the [title], [subtitle] and [thumbUrl] the search row already showed rather than
@@ -116,6 +125,19 @@ sealed interface Route {
         val title: String,
         val subtitle: String,
         val thumbUrl: String?,
+    ) : Route
+
+    /**
+     * The full list behind an artist shelf's "See all", pushed over [OnlineArtist].
+     *
+     * Carries the [browseId] and opaque [params] the shelf's header named, plus the shelf's
+     * [title] for the page. It is a section request rather than a channel request, which is the
+     * whole point: the artist page previewed a handful of releases and this is the whole list.
+     */
+    data class OnlineArtistShelf(
+        val browseId: String,
+        val params: String?,
+        val title: String,
     ) : Route
 }
 

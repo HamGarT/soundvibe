@@ -40,6 +40,7 @@ import com.hamgar.soundvibe.data.repository.OnlineTrackRepositoryImpl
 import com.hamgar.soundvibe.data.repository.PlaybackRepositoryImpl
 import com.hamgar.soundvibe.data.repository.PlaybackSessionRepositoryImpl
 import com.hamgar.soundvibe.data.repository.PlaylistRepositoryImpl
+import com.hamgar.soundvibe.data.repository.SearchHistoryRepositoryImpl
 import com.hamgar.soundvibe.data.repository.SettingsRepositoryImpl
 import com.hamgar.soundvibe.domain.repository.BroadcastRepository
 import com.hamgar.soundvibe.domain.repository.FriendsRepository
@@ -52,6 +53,7 @@ import com.hamgar.soundvibe.domain.repository.PlaybackRepository
 import com.hamgar.soundvibe.domain.repository.PlaybackSessionRepository
 import com.hamgar.soundvibe.domain.repository.PlaylistRepository
 import com.hamgar.soundvibe.domain.repository.PushDeviceRegistry
+import com.hamgar.soundvibe.domain.repository.SearchHistoryRepository
 import com.hamgar.soundvibe.domain.repository.SettingsRepository
 import com.hamgar.soundvibe.domain.usecase.auth.AccessTokenUseCase
 import com.hamgar.soundvibe.domain.usecase.auth.LoginUseCase
@@ -60,6 +62,9 @@ import com.hamgar.soundvibe.domain.usecase.auth.ObserveAuthStateUseCase
 import com.hamgar.soundvibe.domain.usecase.auth.RegisterUseCase
 import com.hamgar.soundvibe.domain.usecase.auth.RestoreSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.auth.RetryRestoreSessionUseCase
+import com.hamgar.soundvibe.domain.usecase.discovery.ClearRecentSearchesUseCase
+import com.hamgar.soundvibe.domain.usecase.discovery.ObserveRecentSearchesUseCase
+import com.hamgar.soundvibe.domain.usecase.discovery.RecordSearchUseCase
 import com.hamgar.soundvibe.domain.usecase.library.DeleteSongUseCase
 import com.hamgar.soundvibe.domain.usecase.library.DeleteSongsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ObserveAlbumsUseCase
@@ -70,6 +75,8 @@ import com.hamgar.soundvibe.domain.usecase.library.UpdateSongMetadataUseCase
 import com.hamgar.soundvibe.domain.usecase.lyrics.GetLyricsUseCase
 import com.hamgar.soundvibe.domain.usecase.lyrics.ObserveLyricsUseCase
 import com.hamgar.soundvibe.domain.usecase.lyrics.SaveLyricsUseCase
+import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadGlobalArtistsUseCase
+import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadOnlineArtistSectionUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadOnlineArtistTracksUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadOnlineCollectionUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.ObserveOnlineTracksUseCase
@@ -170,6 +177,9 @@ val appModule = module {
     single<LyricsRepository> { LyricsRepositoryImpl(get(), get(), get(), get()) }
     // A single instance for the process: Settings writes preferences that Now Playing reads.
     single<SettingsRepository> { SettingsRepositoryImpl(get()) }
+    // The recent-search strip. Kept in the preference table, but owned by its own repository so
+    // the list has one writer and one reader rather than sharing Settings' snapshot.
+    single<SearchHistoryRepository> { SearchHistoryRepositoryImpl(get()) }
     single<PlaybackSessionRepository> { PlaybackSessionRepositoryImpl(get()) }
     // Holds a collector for the life of the process, so it must not be a factory.
     single { PlaybackSessionRecorder(get(), get()) }
@@ -276,6 +286,10 @@ val appModule = module {
     factory { ObserveRecentlyPlayedUseCase(get()) }
     factory { RecordPlayUseCase(get()) }
 
+    factory { ObserveRecentSearchesUseCase(get()) }
+    factory { RecordSearchUseCase(get()) }
+    factory { ClearRecentSearchesUseCase(get()) }
+
     factory { GetLyricsUseCase(get()) }
     factory { SaveLyricsUseCase(get()) }
     factory { ObserveLyricsUseCase(get()) }
@@ -294,6 +308,8 @@ val appModule = module {
     factory { SearchOnlineUseCase(get()) }
     factory { LoadOnlineCollectionUseCase(get()) }
     factory { LoadOnlineArtistTracksUseCase(get()) }
+    factory { LoadOnlineArtistSectionUseCase(get()) }
+    factory { LoadGlobalArtistsUseCase(get()) }
     factory { ObserveOnlineTracksUseCase(get()) }
     factory { SaveOnlineTrackUseCase(get()) }
 }

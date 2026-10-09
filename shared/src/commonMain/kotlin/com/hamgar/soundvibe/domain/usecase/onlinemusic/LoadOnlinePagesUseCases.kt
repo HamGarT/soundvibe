@@ -1,6 +1,7 @@
 package com.hamgar.soundvibe.domain.usecase.onlinemusic
 
 import com.hamgar.soundvibe.domain.model.ArtistSongs
+import com.hamgar.soundvibe.domain.model.OnlineSearchRow
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.repository.OnlineMusicRepository
 
@@ -25,4 +26,27 @@ class LoadOnlineCollectionUseCase(private val online: OnlineMusicRepository) {
  */
 class LoadOnlineArtistTracksUseCase(private val online: OnlineMusicRepository) {
     suspend operator fun invoke(browseId: String): ArtistSongs = online.resolveArtist(browseId)
+}
+
+/**
+ * The fuller list behind an artist shelf's "See all" — its albums or singles.
+ *
+ * The artist page carries the [ArtistShelfDoor] the shelf advertised; this is the fetch the
+ * See-all page makes with it. Deliberately separate from [LoadOnlineArtistTracksUseCase]: the
+ * artist page never pays for a shelf's full list until the user opens it.
+ */
+class LoadOnlineArtistSectionUseCase(private val online: OnlineMusicRepository) {
+    suspend operator fun invoke(browseId: String, params: String?): List<OnlineSearchRow.Collection> =
+        online.resolveArtistSection(browseId, params)
+}
+
+/**
+ * The artists on YouTube Music's worldwide charts, for Home's "Global artists" shelf.
+ *
+ * A one-shot fetch rather than an observed flow: the charts are not the app's data and do not
+ * change under it, so there is nothing to keep a subscription open for. A failure is the
+ * caller's to swallow — the shelf is a bonus, not a reason for Home to show an error.
+ */
+class LoadGlobalArtistsUseCase(private val online: OnlineMusicRepository) {
+    suspend operator fun invoke(): List<OnlineSearchRow.Artist> = online.globalTopArtists()
 }

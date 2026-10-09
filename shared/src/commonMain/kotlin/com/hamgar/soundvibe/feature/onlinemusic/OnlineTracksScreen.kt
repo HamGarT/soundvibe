@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -57,8 +58,12 @@ import com.hamgar.soundvibe.core.designsystem.component.isBackdropBlurSupported
 import com.hamgar.soundvibe.core.designsystem.component.placeholderArtworkColor
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.designsystem.theme.readableOn
+import com.hamgar.soundvibe.domain.model.ArtistShelfDoor
+import com.hamgar.soundvibe.domain.model.OnlineSearchRow
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.model.SongArtwork
+import com.hamgar.soundvibe.feature.discovery.component.MediaCard
+import com.hamgar.soundvibe.feature.onlinemusic.component.ArtistShelfRow
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import androidx.compose.ui.draw.drawWithContent
@@ -104,6 +109,12 @@ fun OnlineTracksScreen(
     onBack: () -> Unit,
     fullBleedHeader: Boolean = false,
     onOpenAllSongs: ((String) -> Unit)? = null,
+    /** An album or single shelf card — opens its own page. */
+    onOpenRelease: ((OnlineSearchRow.Collection) -> Unit)? = null,
+    /** A related-artist card — opens that artist's page. */
+    onOpenRelatedArtist: ((OnlineSearchRow.Artist) -> Unit)? = null,
+    /** A shelf's "See all" — opens the fuller list, with whether it is the singles shelf. */
+    onOpenSeeAll: ((ArtistShelfDoor, Boolean) -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(),
     modifier: Modifier = Modifier,
     viewModel: OnlineTracksViewModel = koinViewModel(
@@ -114,6 +125,8 @@ fun OnlineTracksScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     // Captured once so the header's condition and its tap both read the same value.
     val allSongsPlaylistId = uiState.allSongsPlaylistId
+    val albumSeeAll = uiState.albumSeeAll
+    val singleSeeAll = uiState.singleSeeAll
     // The page's own cover outranks the thumbnail the opener carried — on the artist's "Show
     // all" page it is the random track the page picked, sized to the cover that draws it;
     // everywhere else (an artist page or a plain album) the opener's row thumbnail is the
@@ -373,6 +386,86 @@ fun OnlineTracksScreen(
                         onClick = { viewModel.onTrackClick(index) },
                         onAddToPlaylist = { pendingSong = song },
                     )
+                }
+            }
+
+            // The shelves around the songs. Drawn only once the page has answers — an empty
+            // shelf is not a shelf — and only where the response actually carried one, so an
+            // artist the service has no albums or videos for shows just the songs it has.
+            if (!uiState.isLoading && !uiState.hasError) {
+                if (uiState.albums.isNotEmpty()) {
+                    item {
+                        ArtistShelfRow(
+                            title = "Albums",
+                            onSeeAll = if (onOpenSeeAll != null && albumSeeAll != null) {
+                                { onOpenSeeAll(albumSeeAll, false) }
+                            } else {
+                                null
+                            },
+                        ) {
+                            items(uiState.albums, key = { it.id }) { release ->
+                                MediaCard(
+                                    title = release.title,
+                                    subtitle = release.subtitle,
+                                    thumbUrl = release.thumbUrl,
+                                    onClick = { onOpenRelease?.invoke(release) },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (uiState.singles.isNotEmpty()) {
+                    item {
+                        ArtistShelfRow(
+                            title = "Singles & EPs",
+                            onSeeAll = if (onOpenSeeAll != null && singleSeeAll != null) {
+                                { onOpenSeeAll(singleSeeAll, true) }
+                            } else {
+                                null
+                            },
+                        ) {
+                            items(uiState.singles, key = { it.id }) { release ->
+                                MediaCard(
+                                    title = release.title,
+                                    subtitle = release.subtitle,
+                                    thumbUrl = release.thumbUrl,
+                                    onClick = { onOpenRelease?.invoke(release) },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (uiState.videos.isNotEmpty()) {
+                    item {
+                        ArtistShelfRow(title = "Music videos") {
+                            items(uiState.videos, key = { it.id }) { video ->
+                                MediaCard(
+                                    title = video.title,
+                                    subtitle = video.subtitle,
+                                    thumbUrl = video.thumbUrl,
+                                    onClick = { viewModel.onVideoClick(video) },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (uiState.relatedArtists.isNotEmpty()) {
+                    item {
+                        ArtistShelfRow(title = "Related artists") {
+                            items(uiState.relatedArtists, key = { it.id }) { artist ->
+                                MediaCard(
+                                    title = artist.title,
+                                    subtitle = artist.subtitle,
+                                    thumbUrl = artist.thumbUrl,
+                                    isCircle = true,
+                                    onClick = { onOpenRelatedArtist?.invoke(artist) },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -67,7 +67,7 @@ fun RankedSongRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = stats.song.album,
+                text = stats.song.album.ifBlank { stats.song.artist },
                 style = MaterialTheme.typography.bodySmall,
                 color = SoundvibeColors.TextMuted,
                 maxLines = 1,

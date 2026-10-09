@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import app.cash.sqldelight.db.SqlDriver
 import com.hamgar.soundvibe.data.remote.lyrics.LyricsProvider
+import com.hamgar.soundvibe.feature.onlinemusic.OnlineArtistShelfSource
 import com.hamgar.soundvibe.feature.onlinemusic.OnlineSource
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineScope
@@ -55,6 +56,9 @@ class DiGraphTest {
             // is handed in as a parameter by navigation (`parametersOf(source)`), never
             // resolved from the graph; see FeatureModule.
             OnlineSource::class,
+            // The same for the See-all page: the shelf it opens (channel plus params) arrives
+            // as a navigation parameter, not a definition.
+            OnlineArtistShelfSource::class,
             // RemoteLyricsFetcher takes its provider queue as `List<LyricsProvider>`, but the
             // queue is assembled inside its own definition
             // (`listOf(get<LrclibProvider>(), get<SimpmusicProvider>())` in AppModule), so the
