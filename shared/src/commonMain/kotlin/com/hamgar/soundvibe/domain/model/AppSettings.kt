@@ -13,7 +13,7 @@ data class AppSettings(
     val customAccentHex: String? = null,
     val displayFont: DisplayFont = DisplayFont.BRICOLAGE,
     val glow: GlowLevel = GlowLevel.SOFT,
-    val glowStyle: GlowStyle = GlowStyle.SOLID,
+    val glowStyle: GlowStyle = GlowStyle.AURORA,
     val backgroundImagePath: String? = null,
     val backgroundScrim: Int = 30,
     val backgroundColorHex: String? = null,

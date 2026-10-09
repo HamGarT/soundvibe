@@ -61,7 +61,7 @@ private const val HighlightMillis = 900
  * when the tab is read at arm's length and the accent colour alone is too subtle to track.
  */
 private const val LineFontSize = 17f
-private const val ActiveLineFontSize = 22f
+private const val ActiveLineFontSize = 24f
 
 /** 24sp leading at the 17sp base, held proportional so the grown line keeps its rhythm. */
 private const val LineHeightRatio = 24f / LineFontSize

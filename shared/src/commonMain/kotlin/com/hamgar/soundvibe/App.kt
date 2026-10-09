@@ -34,6 +34,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -51,6 +52,7 @@ import com.hamgar.soundvibe.core.designsystem.image.withPlatformArtwork
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeTheme
 import com.hamgar.soundvibe.core.designsystem.theme.GlowAnchor
 import com.hamgar.soundvibe.core.designsystem.theme.AmbientGlow
+import com.hamgar.soundvibe.core.designsystem.theme.LocalGlowBackdrop
 import com.hamgar.soundvibe.core.designsystem.theme.LocalSoundvibeColors
 import com.hamgar.soundvibe.core.navigation.PendingDeepLink
 import com.hamgar.soundvibe.core.navigation.Route
@@ -125,6 +127,15 @@ fun App() {
         val backStack = remember { mutableStateListOf<Route>(Route.Home) }
         val route = backStack.last()
 
+        // The wash recedes while its page is scrolled; the state lives with the theme and is
+        // driven from here. Hung on the root below, where the connection catches the deltas of
+        // every scrollable inside it, so no screen has to know the glow exists.
+        //
+        // Reset on navigation because a page restored to its old scroll position dispatches no
+        // delta to say it moved, so the wash would otherwise be left faded on a fresh page.
+        val glowBackdrop = LocalGlowBackdrop.current
+        LaunchedEffect(route) { glowBackdrop.reset() }
+
         // Lives for the whole composition, outliving any one screen: this is what lets a page
         // hand its scroll position to SaveableStateProvider and get it back after a pop.
         // Deliberately keyed per route — see the when below — rather than held, so every page
@@ -198,6 +209,10 @@ fun App() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                // Feeds the ambient wash its scroll position: the connection on the theme's
+                // backdrop state receives the deltas of every scrollable drawn below and grades
+                // the wash to black once a page leaves its top. See GlowBackdropState.
+                .nestedScroll(glowBackdrop.connection)
                 // The EVERYWHERE answer: one texture over the whole picture — screens,
                 // sheets, the transport, type and all. Ahead of the glow in the chain, which
                 // is what puts it *above* it: a draw modifier wraps everything after it and
@@ -225,7 +240,15 @@ fun App() {
             // blur softens the colour without touching the app drawn over it. Dropped entirely
             // when a photograph is set. See AmbientGlow.
             if (backgroundImage == null) {
-                AmbientGlow(settings.glow, glowAnchor, settings.glowStyle)
+                // Only Home fades the wash away as it scrolls: its content reads against plain
+                // black as it moves, but on every other screen a receding wash just looked odd,
+                // so the light holds steady there.
+                AmbientGlow(
+                    level = settings.glow,
+                    anchor = glowAnchor,
+                    style = settings.glowStyle,
+                    reactsToScroll = route == Route.Home,
+                )
             }
 
             if (backgroundImage != null) {

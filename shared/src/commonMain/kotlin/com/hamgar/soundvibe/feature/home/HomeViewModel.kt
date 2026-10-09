@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hamgar.soundvibe.domain.model.OnlineSearchRow
 import com.hamgar.soundvibe.domain.model.Song
+import com.hamgar.soundvibe.domain.model.SongArtwork
 import com.hamgar.soundvibe.domain.model.SongPlayStats
 import com.hamgar.soundvibe.domain.model.StatsPeriod
 import com.hamgar.soundvibe.domain.model.TopArtist
@@ -46,7 +47,7 @@ private const val TopArtistsLimit = 10
 
 class HomeViewModel(
     observePlaybackState: ObservePlaybackStateUseCase,
-    observeListeningStats: ObserveListeningStatsUseCase,
+    private val observeListeningStats: ObserveListeningStatsUseCase,
     observeFriends: ObserveFriendsUseCase,
     observePlaylists: ObservePlaylistsUseCase,
     observeSongs: ObserveSongsUseCase,
@@ -67,10 +68,57 @@ class HomeViewModel(
      */
     private val globalArtists = MutableStateFlow<List<OnlineSearchRow.Artist>>(emptyList())
 
+    /**
+     * Real portraits for the listener's own shelf, keyed by artist name.
+     *
+     * The library holds no artist photo — an artist is only a name on a [Song] — so a top artist
+     * that came from an internet track would otherwise wear that track's video still. Those are
+     * looked up the same way a tap resolves the channel, one search each, and cached here. Empty
+     * until resolved, and left empty when the search names no artist, where the track's own cover
+     * keeps standing in.
+     */
+    private val artistPhotos = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /** Names already looked up, so a re-emission of the stats does not search for them again. */
+    private val artistPhotoLookups = mutableSetOf<String>()
+
     init {
         viewModelScope.launch {
             runCatching { loadGlobalArtists() }
                 .onSuccess { globalArtists.value = it }
+        }
+        resolveOnlineArtistPhotos()
+    }
+
+    /**
+     * Fills [artistPhotos] for the online artists on the shelf.
+     *
+     * Watches the same stats the shelf is built from, so it covers exactly the artists that will
+     * be shown, and resolves each name once — already-tried names are not searched again on the
+     * next play. A name that finds no artist is dropped from the tried set so a later play retries,
+     * rather than letting a transient failure pin a still in place for the session.
+     */
+    private fun resolveOnlineArtistPhotos() {
+        viewModelScope.launch {
+            observeListeningStats(StatsPeriod.DAILY).collect { stats ->
+                topArtists(stats.ranked, photos = emptyMap()).forEach { artist ->
+                    if (artist.isOnline && artistPhotoLookups.add(artist.name)) {
+                        launch {
+                            val url = runCatching {
+                                searchOnline(artist.name)
+                                    .filterIsInstance<OnlineSearchRow.Artist>()
+                                    .firstOrNull()
+                                    ?.thumbUrl
+                            }.getOrNull()
+                            if (url != null) {
+                                artistPhotos.value = artistPhotos.value + (artist.name to url)
+                            } else {
+                                artistPhotoLookups.remove(artist.name)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -122,14 +170,15 @@ class HomeViewModel(
     }
 
     /**
-     * The listener's stats paired with the chart artists, so the two artist shelves are built
-     * from one emission. Folded together rather than added as a sixth arm because the typed
-     * `combine` stops at five streams.
+     * The listener's stats paired with the chart artists and the resolved artist photos, so the
+     * two artist shelves are built from one emission. Folded together rather than added as extra
+     * arms of the outer combine because the typed `combine` stops at five streams.
      */
     private val statsWithGlobalArtists = combine(
         observeListeningStats(StatsPeriod.DAILY),
         globalArtists,
-    ) { stats, artists -> stats to artists }
+        artistPhotos,
+    ) { stats, artists, photos -> Triple(stats, artists, photos) }
 
     val uiState: StateFlow<HomeUiState> = combine(  //a StateFlow is observable. It says:  "Here's my current value, and I'll notify you whenever it changes. Whenever the ViewModel updates the state, everyone listening immediately receives the new value."
         //These 5 streams bring in live data from different parts of your app:
@@ -139,7 +188,7 @@ class HomeViewModel(
         cratesWithCovers,
         observeRecentlyPlayed(RecentlyPlayedLimit),
     ) { playback, statsAndArtists, friends, crates, recentlyPlayed -> //{ ... -> is just receiving the latest value from each stream.
-        val (stats, globalArtistsNow) = statsAndArtists
+        val (stats, globalArtistsNow, photos) = statsAndArtists
         val (playlists, covers) = crates
         HomeUiState(
             nowSpinning = playback,
@@ -148,7 +197,7 @@ class HomeViewModel(
             crates = playlists,
             crateCovers = covers,
             recentlyPlayed = recentlyPlayed,
-            topArtists = topArtists(stats.ranked),
+            topArtists = topArtists(stats.ranked, photos),
             globalArtists = globalArtistsNow,
         )
         //stateIn converts that raw combined stream into a StateFlow—a special container that always holds the absolute latest state so the screen can read it instantly on startup.
@@ -186,17 +235,23 @@ class HomeViewModel(
 
     /**
      * Rolls a ranked track list up into ranked artists: one row per credited name, its rank the
-     * sum of its tracks' plays, its portrait the cover of the track played most. Ordered by that
-     * total and capped, so the shelf is the leaders rather than everyone who was ever played.
+     * sum of its tracks' plays, its portrait the cover of the track played most — unless the
+     * listener's play came from an internet track, in which case [photos] supplies the channel's
+     * own picture and the still is only the fallback while it is missing. Ordered by that total
+     * and capped, so the shelf is the leaders rather than everyone who was ever played.
      */
-    private fun topArtists(ranked: List<SongPlayStats>): List<TopArtist> =
+    private fun topArtists(
+        ranked: List<SongPlayStats>,
+        photos: Map<String, String>,
+    ): List<TopArtist> =
         ranked
             .groupBy { it.song.artist }
             .map { (artist, plays) ->
                 val byPlays = plays.sortedByDescending { it.playCount }
+                val top = byPlays.first().song
                 TopArtist(
                     name = artist,
-                    artwork = byPlays.first().song.artwork,
+                    artwork = photos[artist]?.let { SongArtwork(songUri = it) } ?: top.artwork,
                     playCount = plays.sumOf { it.playCount },
                     songs = byPlays.map { it.song },
                 )

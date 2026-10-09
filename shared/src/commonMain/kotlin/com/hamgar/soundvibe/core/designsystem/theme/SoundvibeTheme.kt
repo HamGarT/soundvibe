@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,24 +17,25 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.hamgar.soundvibe.domain.model.AccentChoice
 import com.hamgar.soundvibe.domain.model.DisplayFont
 import com.hamgar.soundvibe.core.designsystem.component.FilmGrainSettings
 import com.hamgar.soundvibe.core.designsystem.component.LocalFilmGrain
-import com.hamgar.soundvibe.core.designsystem.component.isBackdropBlurSupported
 import com.hamgar.soundvibe.domain.model.GlowLevel
 import com.hamgar.soundvibe.domain.model.GlowStyle
 import com.hamgar.soundvibe.domain.model.ThemeMode
@@ -98,9 +100,12 @@ fun SoundvibeTheme(
         )
     }
 
+    val glowBackdrop = remember { GlowBackdropState() }
+
     CompositionLocalProvider(
         LocalSoundvibeColors provides colors,
         LocalFilmGrain provides filmGrain,
+        LocalGlowBackdrop provides glowBackdrop,
     ) {
         MaterialTheme(
             colorScheme = colors.toMaterialScheme(),
@@ -187,8 +192,8 @@ private fun GlowLevel.intensity(): Float = when (this) {
  *
  * **Opacity falls from the very centre**, which is what stops this reading as a shape. Held
  * flat for the first half of the ray — the literal reading of the design's stop list — the
- * wash paints a fully opaque elliptical cap that only *then* begins to dissolve, and the eye
- * finds its rim immediately: a semicircle sitting on the page rather than light diffusing into
+ * wash paints a fully opaque band across the edge that only *then* begins to dissolve, and the
+ * eye finds its rim immediately: a strip sitting on the page rather than light diffusing into
  * it. CSS gets away with the flat top because its mid colour is within a whisker of the page
  * behind it; here it is several times lighter than the ink, so the cap is plainly visible.
  * `(1-t)²` decays immediately and lands on zero with zero slope, giving a bright core, a long
@@ -223,7 +228,7 @@ private fun SoundvibeColorScheme.glowStops(
         // circle, so neither needs wrapping here.
         val hue = accentHue + hueOffset + AuroraHueSweep * aurora * t
 
-        val fade = (1f - t) * (1f - t)
+        val fade = (1f - t) * (1f - t) * GlowWashAlpha
 
         t to oklch(lightness, chroma, hue, alpha = fade, gamutMap = false)
     }
@@ -242,6 +247,16 @@ private const val GlowMidPosition = 0.48f
 
 /** Samples along the ray. Enough that a slow falloff over a large area never bands. */
 private const val GlowStopCount = 20
+
+/**
+ * Overall opacity of the wash, 0..1, on top of the falloff that shapes it.
+ *
+ * The stops already fall from full opacity at the crest, which is why the light diffuses rather
+ * than ending in an edge. This thins the whole thing on top of that: the crest lands on the page
+ * mixed with some of the page colour beneath instead of painting at full strength, so the top of
+ * the screen opens on a hint of the accent rather than a saturated band. Lower is lighter.
+ */
+private const val GlowWashAlpha = 0.62f
 
 /**
  * Degrees of hue the wash rotates through at full [GlowStyle.AURORA].
@@ -290,57 +305,118 @@ private fun glowDriftRotation(): Float {
 }
 
 /**
- * Where the light hangs, as a fraction of the page: just past the edge, so the source itself
- * is off-screen and only its falloff is on the page.
- */
-private const val GlowCenterY = -0.04f
-
-/**
- * How far the diffusion reaches, as fractions of the page. Wider than the screen horizontally
- * so the wash spans the full width and dims toward the corners rather than stopping in mid-air.
+ * How far the wash reaches before it has fully dissolved into the page colour, as a fraction of
+ * the page height.
  *
- * Generous next to the design's literal `110% 70%`, and deliberately so: those figures
- * describe a gradient that stays opaque for its first half, whereas this one starts fading at
- * the centre, so the same *visible* extent needs more geometry to fall away across. In
- * practice the wash is spent around 40% down the page, with everything past roughly 30%
- * already a faint shoulder.
+ * The light hangs off-screen past the anchoring edge, so the brightest colour sits on that edge
+ * and everything below it is falloff. Spending it a little past halfway keeps it an atmosphere
+ * of the top rather than a tint over the whole page — content lands on the plain page colour
+ * with room to spare.
  */
-private const val GlowRadiusX = 1.40f
-private const val GlowRadiusY = 0.55f
+private const val GlowFadeExtent = 0.62f
 
 /**
  * Which edge the wash hangs off.
  *
- * The two are mirror images — same ellipse, same stops, same off-screen centre — so the light
- * reads as coming from beyond that edge rather than as a shape drawn on the page.
+ * The two are mirror images — the same stops reflected through the page — so the light reads as
+ * coming from beyond that edge rather than as a band laid across the page.
  */
 enum class GlowAnchor { TOP, BOTTOM }
 
 /**
- * How far the coloured wash is blurred past the gradient that shapes it.
+ * How far the page-coloured veil over the anchoring edge reaches, as a fraction of the page
+ * height, and how strong it is at the edge itself.
  *
- * The gradient alone is already smooth — it draws no edge to find — but it is bright enough at
- * the crest to read as a drawn ellipse rather than as light. Blurring the whole layer spreads
- * that crest out, so what reaches the page is a cloud with no discernible shape. The wash spans
- * a whole screen, so the radius has to be large for the difference to register: below about
- * 48dp the crest keeps a visible rim, and around twice that the ellipse silhouette still reads.
+ * The wash is brightest exactly on the edge, which is where the status bar and the back button
+ * sit; without a veil their glyphs land on the lightest part of the screen. Grading page colour
+ * into the very top keeps them legible and takes the harshest edge off the crest, and fading it
+ * out within [GlowVeilExtent] keeps it from visibly dulling the wash below. Half the strength at
+ * the midpoint gives the shoulder a softer knee than a straight ramp edge → transparent would.
  */
-private val GlowBlurRadius = 200.dp
+private const val GlowVeilExtent = 0.24f
+private const val GlowVeilAlpha = 0.60f
+
+/**
+ * How far a page must scroll from its top before the wash has fully receded to black.
+ *
+ * A short way — about two centimetres — so the light is gone as a list gets moving, but not so
+ * soon that a stray nudge takes it out. Scrolling is continuous, so the wash fades across this
+ * distance rather than switching the moment the page moves at all.
+ */
+private val GlowBlackenDistance = 228.dp
+
+/** How long the wash takes to ease toward its target as the scroll position changes. */
+private const val GlowBlackenMillis = 520
+
+/**
+ * How far the current page has scrolled from its top, in pixels.
+ *
+ * The ambient wash recedes to black as a page moves away from its top and comes back when it
+ * returns. One state serves the whole app: a [NestedScrollConnection] hung at the root receives
+ * the deltas of every scrollable inside it, so no screen has to know the glow exists, let alone
+ * hand over its own list state.
+ *
+ * The deltas are accumulated into a distance rather than boiled down to a direction, so the wash
+ * fades across the first [GlowBlackenDistance] of travel instead of vanishing on the first pixel.
+ * Screens that keep their scroll across a pop restore it without a delta, so the app resets the
+ * state on every navigation instead.
+ */
+@Stable
+class GlowBackdropState {
+    /**
+     * Distance the page has been scrolled from its top, in pixels. Read where density is known
+     * and normalised against [GlowBlackenDistance]; not itself the 0..1 the wash wants.
+     */
+    var travel by mutableFloatStateOf(0f)
+        private set
+
+    /** Hung on the app root; see the class note for how the distance is built from deltas. */
+    val connection: NestedScrollConnection = object : NestedScrollConnection {
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource,
+        ): Offset {
+            when {
+                // Content pushed up: the page moved down its list, away from the top.
+                consumed.y < 0f -> travel -= consumed.y
+                // Dragged back toward the top: give the ground back, down to zero.
+                consumed.y > 0f -> travel = (travel - consumed.y).coerceAtLeast(0f)
+                // A downward drag the page could not take: it is at its top, so no travel.
+                available.y > 0f -> travel = 0f
+            }
+            return Offset.Zero
+        }
+    }
+
+    /** Back to the top — called on navigation, where no scroll is dispatched to say so. */
+    fun reset() {
+        travel = 0f
+    }
+}
+
+/**
+ * The app's one [GlowBackdropState], provided by [SoundvibeTheme] and driven from the app root.
+ */
+val LocalGlowBackdrop = staticCompositionLocalOf { GlowBackdropState() }
 
 /**
  * The ambient wash behind the top (or bottom) of a page.
  *
- * A broad ellipse centred just *above* the anchoring edge, so the page catches the lower half of
- * a light source that is itself off-screen — and one whose brightness falls away from that
- * centre continuously, so it diffuses into the page instead of terminating in an edge.
- * Intensity scales the vertical radius as well as the colour: scaling only the colour leaves the
- * levels looking like one glow at different opacities rather than a larger light.
+ * A full-width field of the accent's colour that hangs off the anchoring edge and dissolves
+ * into the page colour a little past halfway down. Unlike a glow drawn as an ellipse, the colour
+ * is the same across the width, which is what keeps it reading as atmosphere lit from beyond the
+ * edge rather than as a shape sitting on the page. Intensity lengthens the falloff as well as
+ * deepening the colour, so a stronger level is a taller light rather than the same one dimmed.
  *
- * The wash is drawn as a leaf of its own and blurred, rather than as a draw-behind on the page
- * it lights. `Modifier.blur` diffuses everything *after* it in the chain, so laid on a page that
- * holds the whole app it would blur the app too; a dedicated layer means only the wash is
- * softened. Keeping the page fill off that layer matters for the same reason — a full-screen
- * fill would blur its own edges inward and darken a vignette around the frame.
+ * The wash fades to transparent rather than to an explicit page colour, so whatever fills the
+ * page behind it shows through: the app root's page fill, or a screen's own gradient.
+ *
+ * When the page it lights is scrolled, the wash is graded to black over it — see
+ * [GlowBackdropState] — and faded back when the page returns to its top, so a list reads against
+ * plain black once it is genuinely moving and against the accent while it is still near its top.
+ * That response is opt-in per call via [reactsToScroll]: only a page whose content is meant to
+ * read over the bare page wants it, so the wash simply stays put on the rest.
  *
  * Applied once at the app root, behind a transparent Scaffold, so it stays put while content
  * scrolls under it. Screens that paint their own background lay their own copy over it.
@@ -350,9 +426,11 @@ fun AmbientGlow(
     level: GlowLevel = GlowLevel.SOFT,
     anchor: GlowAnchor = GlowAnchor.TOP,
     style: GlowStyle = GlowStyle.SOLID,
+    reactsToScroll: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalSoundvibeColors.current
+    val backdrop = LocalGlowBackdrop.current
 
     // Animated, so changing either setting eases the light instead of cutting to it. Every call
     // is unconditional — the early return below happens after them, since a composable may not
@@ -374,6 +452,21 @@ fun AmbientGlow(
         animationSpec = spec,
         label = "glow-drift-amount",
     )
+    // Read from the root scroll state, so a page fades the wash to black across its first
+    // [GlowBlackenDistance] of travel and brings the colour back as it returns to the top. Its own
+    // spec: this follows a gesture rather than a settings change and eases rather than tracking
+    // the finger exactly, so a stray nudge does not flicker the light. Only where the caller asks
+    // for it — see [reactsToScroll] — so the wash holds steady on every other screen.
+    val fadeDistancePx = with(LocalDensity.current) { GlowBlackenDistance.toPx() }
+    val blacken by animateFloatAsState(
+        targetValue = if (reactsToScroll) {
+            (backdrop.travel / fadeDistancePx).coerceIn(0f, 1f)
+        } else {
+            0f
+        },
+        animationSpec = tween(GlowBlackenMillis, easing = FastOutSlowInEasing),
+        label = "glow-blacken",
+    )
 
     // Conditional so the infinite animation exists only while it is wanted — the check is on
     // the *animated* amount, not the setting, so switching drift off eases the rotation out
@@ -388,67 +481,61 @@ fun AmbientGlow(
     // Deliberately not remembered: both inputs change every frame while the transition runs, and
     // building the stops is arithmetic on 20 samples with no gamut search behind it.
     val stops = colors.glowStops(strength, aurora, hueOffset)
-    val radiusY = (GlowRadiusY * sqrt(strength)).coerceAtMost(0.8f)
-    val centerY = GlowCenterY
+
+    // The ray is spent over [GlowFadeExtent] of the page, stretched by the level so a stronger
+    // glow reaches further down as well as deeper in colour — scaling only the colour would look
+    // like one light at different opacities rather than a larger one. Everything past `reach` is
+    // left to the page.
+    val reach = (GlowFadeExtent * sqrt(strength)).coerceAtMost(1f)
+    val wash = Array(stops.size) { index ->
+        val (position, color) = stops[index]
+        position * reach to color
+    }
+
+    // Page colour bled into the very edge so the status bar and back button stay legible over
+    // the brightest part of the wash, and the crest does not land at full strength on the first
+    // pixel. Half strength at the midpoint softens the shoulder; the tail fades to nothing so it
+    // never dulls the colour below the edge. See [GlowVeilAlpha].
+    val veil = arrayOf(
+        0f to colors.page.copy(alpha = GlowVeilAlpha),
+        GlowVeilExtent * 0.5f to colors.page.copy(alpha = GlowVeilAlpha * 0.5f),
+        GlowVeilExtent to Color.Transparent,
+    )
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            // A no-op below Android 12: the hardware there cannot blur, so the wash keeps its
-            // unsoftened shape rather than a layer that would produce the same pixels.
-            .then(
-                if (isBackdropBlurSupported) {
-                    Modifier.blur(GlowBlurRadius, edgeTreatment = BlurredEdgeTreatment.Rectangle)
-                } else {
-                    Modifier
-                },
-            )
-            .ellipticalRadialGradient(
-                stops = stops,
-                centerXFraction = 0.50f,
-                // Mirroring the centre through the page is the whole difference between the two
-                // anchors — a negative fraction sits above the top edge, `1 - it` the same
-                // distance below the bottom one.
-                centerYFraction = if (anchor == GlowAnchor.TOP) centerY else 1f - centerY,
-                radiusXFraction = GlowRadiusX,
-                radiusYFraction = radiusY,
-            ),
+            .background(verticalWash(anchor, wash))
+            .background(verticalWash(anchor, veil))
+            // The scroll response: page colour laid over the whole wash, brought in as the page
+            // leaves its top. The page's own colour rather than black, so the wash recedes to
+            // whatever the page is — black in the dark, the page's pale tint in light. Transparent
+            // while still, so it costs nothing when the page is at rest — the draw is there either
+            // way, but it paints nothing visible.
+            .background(colors.page.copy(alpha = blacken)),
     )
 }
 
 /**
- * A CSS `radial-gradient(<rx> <ry> at <x> <y>, …)`, with every measurement a fraction of the
- * node.
+ * Orients a stop list running edge → page for the anchor and turns it into a vertical brush.
  *
- * `Brush.radialGradient` is strictly circular, so the ellipse is drawn as a circle of the
- * horizontal radius and then scaled vertically about its own centre. The rectangle it fills
- * is the node's bounds mapped back through that same scale, so it still covers the node once
- * the transform stretches it.
+ * The bottom anchor is the top one reflected through the page, so the positions are mirrored and
+ * the list re-sorted rather than the gradient being built twice. Every position stays inside
+ * `0f..1f` either way, so the reflection never leaves the node.
  */
-private fun Modifier.ellipticalRadialGradient(
+private fun verticalWash(
+    anchor: GlowAnchor,
     stops: Array<Pair<Float, Color>>,
-    centerXFraction: Float,
-    centerYFraction: Float,
-    radiusXFraction: Float,
-    radiusYFraction: Float,
-): Modifier = drawWithCache {
-    val radiusX = size.width * radiusXFraction
-    val radiusY = size.height * radiusYFraction
-    if (radiusX <= 0f || radiusY <= 0f) return@drawWithCache onDrawBehind {}
-
-    val center = Offset(size.width * centerXFraction, size.height * centerYFraction)
-    val yScale = radiusY / radiusX
-    val brush = Brush.radialGradient(colorStops = stops, center = center, radius = radiusX)
-
-    val top = center.y + (0f - center.y) / yScale
-    val bottom = center.y + (size.height - center.y) / yScale
-    val fill = Size(size.width, bottom - top)
-
-    onDrawBehind {
-        scale(scaleX = 1f, scaleY = yScale, pivot = center) {
-            drawRect(brush = brush, topLeft = Offset(0f, top), size = fill)
+): Brush {
+    val oriented = if (anchor == GlowAnchor.TOP) {
+        stops
+    } else {
+        Array(stops.size) { index ->
+            val (position, color) = stops[stops.size - 1 - index]
+            1f - position to color
         }
     }
+    return Brush.verticalGradient(*oriented)
 }
 
 /* ── Ambient pool ─────────────────────────────────────────────────────────── */
