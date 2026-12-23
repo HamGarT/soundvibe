@@ -11,6 +11,7 @@ import com.hamgar.soundvibe.data.remote.lyrics.LrclibProvider
 import com.hamgar.soundvibe.data.remote.lyrics.LyricsProvider
 import com.hamgar.soundvibe.data.remote.lyrics.RemoteLyricsFetcher
 import com.hamgar.soundvibe.data.remote.lyrics.SimpmusicProvider
+import com.hamgar.soundvibe.data.remote.onlinemusic.OnlineStreamResolver
 import com.hamgar.soundvibe.data.remote.onlinemusic.YtMusicApi
 import com.hamgar.soundvibe.data.remote.push.DevicesApi
 import com.hamgar.soundvibe.data.repository.AuthRepositoryImpl
@@ -199,7 +200,8 @@ val appModule = module {
     // above — the same engine, timeout and JSON config — because there is nothing about a
     // search request that needs its own.
     single { YtMusicApi(get()) }
-    single<OnlineMusicRepository> { OnlineMusicRepositoryImpl(get()) }
+    single { OnlineStreamResolver() }
+    single<OnlineMusicRepository> { OnlineMusicRepositoryImpl(get(), get()) }
     single { AuthApi(get(), Server.CORE_BASE_URL) }
     single<AuthRepository> { AuthRepositoryImpl(get(), get()) }
     single { BroadcastClient(get(), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }

@@ -21,6 +21,27 @@ import kotlin.test.assertTrue
 
 class YtMusicApiTest {
 
+    @Test
+    fun `radio parses playable tracks across artists`() {
+        val response = """
+            {"contents":{"singleColumnMusicWatchNextResultsRenderer":{"tabbedRenderer":
+            {"watchNextTabbedResultsRenderer":{"tabs":[{"tabRenderer":{"content":
+            {"musicQueueRenderer":{"content":{"playlistPanelRenderer":{"contents":[
+            {"playlistPanelVideoRenderer":{"videoId":"seed","title":{"runs":[{"text":"Seed"}]},
+              "longBylineText":{"runs":[{"text":"Artist A","navigationEndpoint":{"browseEndpoint":{"browseId":"UCa"}}}]}}},
+            {"playlistPanelVideoWrapperRenderer":{"primaryRenderer":{"playlistPanelVideoRenderer":
+              {"videoId":"next","title":{"runs":[{"text":"Next Song"}]},
+               "longBylineText":{"runs":[{"text":"Artist B","navigationEndpoint":{"browseEndpoint":{"browseId":"UCb"}}}]}}}}},
+            {"playlistPanelVideoRenderer":{"videoId":"blocked","unplayableText":{},"title":{"runs":[{"text":"Blocked"}]}}}
+            ]}}}}}}]}}}}}
+        """.trimIndent()
+
+        val tracks = parseRadioResponse(response)
+
+        assertEquals(listOf("seed", "next"), tracks.map(YtMusicApi.Track::videoId))
+        assertEquals("Artist B", tracks[1].artist)
+    }
+
     // ---- search parsing ----
 
     @Test
@@ -233,12 +254,10 @@ class YtMusicApiTest {
     // ---- player parsing ----
 
     @Test
-    fun `player picks the highest-bitrate mp4 audio`() = runTest {
+    fun `player picks the muxed mp4 url first`() = runTest {
         val stream = parsePlayerResponse(YtMusicFixtures.playerResponse)
 
-        // mp4 beats webm regardless of bitrate, then the best mp4 wins: 140 over 139 —
-        // and the higher-bitrate webm entry is never considered.
-        assertEquals("https://example.com/audio140", stream.url)
+        assertEquals("https://example.com/muxed18", stream.url)
         assertEquals(AudioFormat.M4A, stream.format)
         assertEquals(370_000L, stream.durationMs)
     }
@@ -253,13 +272,11 @@ class YtMusicApiTest {
     }
 
     @Test
-    fun `player offers the preferred adaptive url and then the muxed fallback`() = runTest {
+    fun `player offers the muxed url and then the adaptive fallback`() = runTest {
         val candidates = parsePlayerCandidates(YtMusicFixtures.playerResponse)
 
-        // The webm sibling of the preferred mp4 entry is not a candidate — a refused
-        // adaptive URL takes its siblings with it — but the muxed entry always follows.
         assertEquals(
-            listOf("https://example.com/audio140", "https://example.com/muxed18"),
+            listOf("https://example.com/muxed18", "https://example.com/audio140"),
             candidates.map { it.url },
         )
         assertEquals(AudioFormat.M4A, candidates[1].format)
@@ -365,37 +382,46 @@ class YtMusicApiTest {
     // ---- verifying the stream before handing it over ----
 
     @Test
-    fun `player keeps the adaptive url when it answers the probe`() = runTest {
+    fun `player keeps the muxed url when it answers the probe`() = runTest {
         val api = YtMusicApi(YtMusicFixtures.client())
 
         val stream = api.player("dQw4w9WgXcQ")
 
-        assertEquals("https://example.com/audio140", stream.url)
+        assertEquals("https://example.com/muxed18", stream.url)
     }
 
     @Test
-    fun `player falls back to the muxed url when the adaptive one is refused`() = runTest {
+    fun `player tries ios client when android urls are refused`() = runTest {
         val probed = mutableListOf<String>()
-        val api = YtMusicApi(YtMusicFixtures.client(reachable = { url ->
-            probed.add(url)
-            !url.endsWith("audio140")
+        val api = YtMusicApi(HttpClient(MockEngine { request ->
+            if (request.url.host == "www.youtube.com") {
+                val body = (request.body as? TextContent)?.text.orEmpty()
+                val client = if ("\"clientName\":\"IOS\"" in body) "ios" else "android"
+                val payload = YtMusicFixtures.playerResponse
+                    .replace("https://example.com/audio140", "https://example.com/${client}140")
+                    .replace("https://example.com/muxed18", "https://example.com/${client}18")
+                respond(payload, HttpStatusCode.OK, jsonHeaders)
+            } else {
+                probed.add(request.url.toString())
+                val ok = request.url.toString().contains("ios18")
+                respond("", if (ok) HttpStatusCode.PartialContent else HttpStatusCode.Forbidden, jsonHeaders)
+            }
         }))
 
         val stream = api.player("dQw4w9WgXcQ")
 
-        assertEquals("https://example.com/muxed18", stream.url)
-        // Best first: the preferred candidate was asked, refused, and the fallback followed.
-        assertEquals(
-            listOf("https://example.com/audio140", "https://example.com/muxed18"),
-            probed,
-        )
+        assertEquals("https://example.com/ios18", stream.url)
+        assertTrue(probed.any { it.contains("android18") })
+        assertTrue(probed.any { it.contains("ios18") })
     }
 
     @Test
-    fun `player raises when every url in the response is refused`() = runTest {
+    fun `player falls back to muxed when probes are inconclusive`() = runTest {
         val api = YtMusicApi(YtMusicFixtures.client(reachable = { false }))
 
-        assertFailsWith<YtMusicException> { api.player("dQw4w9WgXcQ") }
+        val stream = api.player("dQw4w9WgXcQ")
+
+        assertEquals("https://example.com/muxed18", stream.url)
     }
 
     @Test
@@ -412,10 +438,10 @@ class YtMusicApiTest {
 
         val stream = api.player("dQw4w9WgXcQ")
 
-        assertEquals("https://example.com/audio140", stream.url)
+        assertEquals("https://example.com/muxed18", stream.url)
         val request = assertNotNull(probe)
         assertEquals(HttpMethod.Get, request.method)
-        assertEquals("bytes=0-", request.headers[HttpHeaders.Range])
+        assertEquals("bytes=0-0", request.headers[HttpHeaders.Range])
     }
 
     @Test
@@ -429,7 +455,7 @@ class YtMusicApiTest {
 
         val stream = api.player("dQw4w9WgXcQ")
 
-        assertEquals("https://example.com/audio140", stream.url)
+        assertEquals("https://example.com/muxed18", stream.url)
         val request = assertNotNull(captured)
         assertEquals("www.youtube.com", request.url.host)
         assertEquals(

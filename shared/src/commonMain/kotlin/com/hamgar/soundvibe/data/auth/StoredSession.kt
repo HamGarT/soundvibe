@@ -53,4 +53,9 @@ interface SessionStorage {
 }
 
 /** The platform's secure storage: Keystore-backed on Android, see [SessionStorage]. */
-expect class SessionStore : SessionStorage
+expect class SessionStore {
+    suspend fun load(): StoredSession?
+    suspend fun canRetryLoad(): Boolean
+    suspend fun save(session: StoredSession)
+    suspend fun clear()
+}

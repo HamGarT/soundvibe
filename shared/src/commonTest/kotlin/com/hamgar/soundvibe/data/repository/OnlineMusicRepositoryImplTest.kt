@@ -1,5 +1,6 @@
 package com.hamgar.soundvibe.data.repository
 
+import com.hamgar.soundvibe.data.remote.onlinemusic.OnlineStreamResolver
 import com.hamgar.soundvibe.data.remote.onlinemusic.YtMusicApi
 import com.hamgar.soundvibe.data.remote.onlinemusic.YtMusicFixtures
 import com.hamgar.soundvibe.domain.model.AudioFormat
@@ -16,7 +17,14 @@ import kotlin.test.assertTrue
 
 class OnlineMusicRepositoryImplTest {
 
-    private val repository = OnlineMusicRepositoryImpl(YtMusicApi(YtMusicFixtures.client()))
+    private val repository = OnlineMusicRepositoryImpl(
+        YtMusicApi(YtMusicFixtures.client()),
+        object : OnlineStreamResolver() {
+            override suspend fun resolve(videoId: String): com.hamgar.soundvibe.data.remote.onlinemusic.ResolvedOnlineStream {
+                throw UnsupportedOperationException("use YtMusicApi fallback in tests")
+            }
+        },
+    )
 
     @Test
     fun `search turns track rows into marker songs`() = runTest {
@@ -120,7 +128,7 @@ class OnlineMusicRepositoryImplTest {
 
         val resolved = repository.resolveStream(song)
 
-        assertEquals("https://example.com/audio140", resolved.uri)
+        assertEquals("https://example.com/muxed18", resolved.uri)
         assertEquals(370_000L, resolved.durationMs)
         assertEquals(AudioFormat.M4A, resolved.format)
         // Identity is what the queue and the session record on: resolving must not move it.

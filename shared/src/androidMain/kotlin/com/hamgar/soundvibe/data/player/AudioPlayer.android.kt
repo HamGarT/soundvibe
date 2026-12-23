@@ -9,13 +9,18 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.audio.SonicAudioProcessor
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import com.hamgar.soundvibe.core.common.logDebug
+import com.hamgar.soundvibe.data.remote.onlinemusic.YOUTUBE_STREAM_USER_AGENT
 import com.hamgar.soundvibe.data.streaming.PlayerAudioTap
 import com.hamgar.soundvibe.domain.model.EqualizerSettings
 import com.hamgar.soundvibe.domain.model.PlaybackSpeed
@@ -60,10 +65,25 @@ actual class AudioPlayer(context: Context) {
      */
     private val equalizerEngine = EqualizerEngine()
 
+    private val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+        .setUserAgent(YOUTUBE_STREAM_USER_AGENT)
+        .setDefaultRequestProperties(mapOf("Referer" to "https://www.youtube.com/"))
+        .setAllowCrossProtocolRedirects(true)
+        .setConnectTimeoutMs(10_000)
+        .setReadTimeoutMs(15_000)
+
     private val exoPlayer = ExoPlayer.Builder(
         context,
         streamingRenderersFactory(context, audioTap, equalizerEngine),
     )
+        .setMediaSourceFactory(
+            DefaultMediaSourceFactory(context).setDataSourceFactory(
+                DefaultDataSource.Factory(
+                    context,
+                    httpDataSourceFactory,
+                ),
+            ),
+        )
         // handleAudioFocus lets the system duck or pause this player for calls, alarms and
         // other apps — required for anything that keeps playing outside the foreground.
         .setAudioAttributes(
@@ -79,6 +99,7 @@ actual class AudioPlayer(context: Context) {
     actual val state: StateFlow<PlaybackState> = _state.asStateFlow()
 
     actual var onTrackEnded: (() -> Unit)? = null
+    actual var onPlaybackError: ((String) -> Unit)? = null
 
     /**
      * The underlying Media3 player, for `androidApp`'s `PlaybackService` to build its
@@ -104,7 +125,13 @@ actual class AudioPlayer(context: Context) {
             // Without this the failure only reaches logcat as ExoPlayerImplInternal's raw
             // stack — nothing names it as this player's, or says which track it was.
             override fun onPlayerError(error: PlaybackException) {
-                logDebug("AudioPlayer", "player error: ${error.errorCodeName} — ${error.message}")
+                val http = error.httpFailure()
+                val detail = http?.let {
+                    "HTTP ${it.responseCode} ${it.responseMessage.orEmpty()} ${it.headerFields} ${it.dataSpec.uri}"
+                } ?: error.message.orEmpty()
+                logDebug("AudioPlayer", "player error: ${error.errorCodeName} — $detail")
+                _state.update { it.copy(isPlaying = false) }
+                onPlaybackError?.invoke(http?.let { "HTTP ${it.responseCode} from ${it.dataSpec.uri.host}" } ?: error.errorCodeName)
             }
         })
         scope.launch {
@@ -127,7 +154,13 @@ actual class AudioPlayer(context: Context) {
      */
     private var speed = PlaybackSpeed.NORMAL
 
+    actual fun replay() {
+        seekTo(0)
+        exoPlayer.play()
+    }
+
     actual fun play(song: Song) {
+        httpDataSourceFactory.setUserAgent(song.streamUserAgent ?: YOUTUBE_STREAM_USER_AGENT)
         exoPlayer.setMediaItem(song.toMediaItem())
         exoPlayer.prepare()
         exoPlayer.play()
@@ -140,6 +173,7 @@ actual class AudioPlayer(context: Context) {
     }
 
     actual fun prepare(song: Song, positionMs: Long) {
+        httpDataSourceFactory.setUserAgent(song.streamUserAgent ?: YOUTUBE_STREAM_USER_AGENT)
         // playWhenReady is set explicitly: a previous play() leaves it true, and the player
         // would start the moment it finished buffering.
         exoPlayer.playWhenReady = false
@@ -203,6 +237,11 @@ actual class AudioPlayer(context: Context) {
         }
     }
 }
+
+private fun PlaybackException.httpFailure(): HttpDataSource.InvalidResponseCodeException? =
+    generateSequence(cause) { it.cause }
+        .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+        .firstOrNull()
 
 /**
  * Builds the renderers with three extra audio processors spliced in ahead of the speaker.

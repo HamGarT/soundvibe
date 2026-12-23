@@ -18,6 +18,7 @@ import com.hamgar.soundvibe.feature.home.component.CratesRow
 import com.hamgar.soundvibe.feature.home.component.FriendsRow
 import com.hamgar.soundvibe.feature.home.component.HomeHeadline
 import com.hamgar.soundvibe.feature.home.component.ListeningNowRow
+import com.hamgar.soundvibe.feature.home.component.MusicBubbles
 import com.hamgar.soundvibe.feature.home.component.RecentlyPlayedCarousel
 import com.hamgar.soundvibe.feature.home.component.TopSongsRow
 import com.hamgar.soundvibe.feature.home.component.VisualizerPanel
@@ -71,6 +72,16 @@ fun HomeScreen(
         // the top of the page hardest on the one visit where nothing has been played yet.
         item {
             HomeHeadline(modifier = Modifier.padding(horizontal = PageMargin))
+        }
+
+        if (uiState.bubbleSongs.isNotEmpty()) {
+            item {
+                MusicBubbles(
+                    songs = uiState.bubbleSongs,
+                    onSongClick = viewModel::onBubbleClick,
+                    modifier = Modifier.padding(horizontal = PageMargin, vertical = 14.dp),
+                )
+            }
         }
 
         if (uiState.recentlyPlayed.isNotEmpty()) {

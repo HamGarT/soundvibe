@@ -25,13 +25,14 @@ dependencyResolutionManagement {
         }
         mavenCentral()
         // For the few dependencies that are not published to Maven Central: the JAudiotagger
-        // Android fork, and audioswitch, which the LiveKit SDK pulls in for audio routing.
+        // Android fork, audioswitch (LiveKit audio routing), and NewPipeExtractor for YT streams.
         // Narrowed to those groups so a JitPack outage or a typo'd coordinate cannot start
         // resolving anything else in the build from an unreviewed source.
         maven("https://jitpack.io") {
             content {
                 includeGroup("com.github.Adonai")
                 includeGroup("com.github.davidliu")
+                includeGroup("com.github.TeamNewPipe")
             }
         }
     }

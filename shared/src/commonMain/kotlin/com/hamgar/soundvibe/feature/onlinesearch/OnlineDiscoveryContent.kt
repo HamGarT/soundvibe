@@ -1,19 +1,20 @@
 package com.hamgar.soundvibe.feature.onlinesearch
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hamgar.soundvibe.core.designsystem.component.FilterPill
@@ -109,32 +110,34 @@ fun OnlineDiscoveryContent(
     }
 }
 
-/**
- * A responsive grid of category tiles, built as chunked rows rather than a nested lazy grid —
- * a `LazyVerticalGrid` cannot live inside a `LazyColumn`, and the catalog is small enough to
- * lay out eagerly. The column count follows the available width, so a phone gets two and a
- * tablet more, and the final short row is padded with empty weights so its tiles keep their
- * size instead of stretching.
- */
 @Composable
 private fun CategoryGrid(
     categories: List<DiscoveryCategory>,
     onOpenCategory: (String) -> Unit,
 ) {
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin)) {
-        val columns = (maxWidth / 170.dp).toInt().coerceIn(2, 4)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            categories.chunked(columns).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { category ->
-                        CategoryTile(
-                            category = category,
-                            onClick = { onOpenCategory(category.id) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    repeat(columns - row.size) {
-                        Spacer(modifier = Modifier.weight(1f))
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier.widthIn(max = 480.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            repeat(2) { columnIndex ->
+                Column(
+                    modifier = Modifier.weight(1f)
+                        .padding(top = if (columnIndex == 0) 0.dp else 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    categories.forEachIndexed { index, category ->
+                        if (index % 2 == columnIndex) {
+                            CategoryTile(
+                                category = category,
+                                variant = index % 6,
+                                onClick = { onOpenCategory(category.id) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }

@@ -53,4 +53,6 @@ data class Song(
      * the previous cover from its cache. See [SongArtwork].
      */
     val modifiedAtMs: Long = 0L,
+    /** Client identity required by some online stream hosts for this one resolved URL. */
+    val streamUserAgent: String? = null,
 )

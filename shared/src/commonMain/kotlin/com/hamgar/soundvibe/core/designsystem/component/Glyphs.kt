@@ -199,6 +199,7 @@ fun PlayPauseGlyph(
     modifier: Modifier = Modifier,
     size: Dp = 18.dp,
     color: Color = SoundvibeColors.TextPrimary,
+    rounded: Boolean = false,
 ) {
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
@@ -208,21 +209,33 @@ fun PlayPauseGlyph(
             val gap = w * 0.18f
             val barHeight = h * 0.82f
             val top = (h - barHeight) / 2f
-            drawRect(
-                color = color,
-                topLeft = Offset(w / 2f - gap / 2f - barWidth, top),
-                size = Size(barWidth, barHeight),
-            )
-            drawRect(
-                color = color,
-                topLeft = Offset(w / 2f + gap / 2f, top),
-                size = Size(barWidth, barHeight),
-            )
+            val left = Offset(w / 2f - gap / 2f - barWidth, top)
+            val right = Offset(w / 2f + gap / 2f, top)
+            if (rounded) {
+                drawRoundRect(color, topLeft = left, size = Size(barWidth, barHeight),
+                    cornerRadius = CornerRadius(barWidth / 2f))
+                drawRoundRect(color, topLeft = right, size = Size(barWidth, barHeight),
+                    cornerRadius = CornerRadius(barWidth / 2f))
+            } else {
+                drawRect(color, topLeft = left, size = Size(barWidth, barHeight))
+                drawRect(color, topLeft = right, size = Size(barWidth, barHeight))
+            }
         } else {
             val path = androidx.compose.ui.graphics.Path().apply {
-                moveTo(w * 0.28f, h * 0.12f)
-                lineTo(w * 0.86f, h * 0.5f)
-                lineTo(w * 0.28f, h * 0.88f)
+                if (rounded) {
+                    val r = w * 0.06f
+                    moveTo(w * 0.28f, h * 0.12f + r)
+                    lineTo(w * 0.28f, h * 0.88f - r)
+                    quadraticTo(w * 0.28f, h * 0.88f, w * 0.28f + r, h * 0.88f - r / 2f)
+                    lineTo(w * 0.86f - r, h * 0.5f + r / 2f)
+                    quadraticTo(w * 0.86f, h * 0.5f, w * 0.86f - r, h * 0.5f - r / 2f)
+                    lineTo(w * 0.28f + r, h * 0.12f + r / 2f)
+                    quadraticTo(w * 0.28f, h * 0.12f, w * 0.28f, h * 0.12f + r)
+                } else {
+                    moveTo(w * 0.28f, h * 0.12f)
+                    lineTo(w * 0.86f, h * 0.5f)
+                    lineTo(w * 0.28f, h * 0.88f)
+                }
                 close()
             }
             drawPath(path, color)
@@ -704,6 +717,7 @@ fun SkipGlyph(
     modifier: Modifier = Modifier,
     size: Dp = 21.dp,
     color: Color = SoundvibeColors.TextPrimary,
+    rounded: Boolean = false,
 ) {
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
@@ -727,9 +741,23 @@ fun SkipGlyph(
             cornerRadius = CornerRadius(barWidth / 2f),
         )
         val triangle = Path().apply {
-            moveTo(triStart, top)
-            lineTo(triTip, h / 2f)
-            lineTo(triStart, top + barHeight)
+            if (rounded) {
+                val r = w * 0.06f
+                val direction = if (forward) 1f else -1f
+                moveTo(triStart, top + r)
+                lineTo(triStart, top + barHeight - r)
+                quadraticTo(triStart, top + barHeight,
+                    triStart + direction * r, top + barHeight - r / 2f)
+                lineTo(triTip - direction * r, h / 2f + r / 2f)
+                quadraticTo(triTip, h / 2f,
+                    triTip - direction * r, h / 2f - r / 2f)
+                lineTo(triStart + direction * r, top + r / 2f)
+                quadraticTo(triStart, top, triStart, top + r)
+            } else {
+                moveTo(triStart, top)
+                lineTo(triTip, h / 2f)
+                lineTo(triStart, top + barHeight)
+            }
             close()
         }
         drawPath(triangle, color)

@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlin.random.Random
 
 /** Composes the five Home shortcuts from data other screens already own — Home has no
  *  state of its own beyond what it borrows.
@@ -57,6 +58,8 @@ class HomeViewModel(
     private val searchOnline: SearchOnlineUseCase,
     private val playQueue: PlayQueueUseCase,
 ) : ViewModel() {
+
+    private val bubbleSeed = Random.nextInt()
 
     /**
      * YouTube Music's worldwide chart artists, fetched once when Home is built.
@@ -166,7 +169,7 @@ class HomeViewModel(
         observeSongs(),
         observeOnlineTracks(),
     ) { crates, songs, onlineTracks ->
-        crates to crateCovers(crates, songs + onlineTracks)
+        Triple(crates, crateCovers(crates, songs + onlineTracks), songs)
     }
 
     /**
@@ -189,7 +192,7 @@ class HomeViewModel(
         observeRecentlyPlayed(RecentlyPlayedLimit),
     ) { playback, statsAndArtists, friends, crates, recentlyPlayed -> //{ ... -> is just receiving the latest value from each stream.
         val (stats, globalArtistsNow, photos) = statsAndArtists
-        val (playlists, covers) = crates
+        val (playlists, covers, librarySongs) = crates
         HomeUiState(
             nowSpinning = playback,
             topSongs = stats.ranked.take(5),
@@ -197,6 +200,9 @@ class HomeViewModel(
             crates = playlists,
             crateCovers = covers,
             recentlyPlayed = recentlyPlayed,
+            bubbleSongs = (recentlyPlayed.take(3) + librarySongs.sortedBy { it.id.hashCode() xor bubbleSeed })
+                .distinctBy(Song::id)
+                .take(6),
             topArtists = topArtists(stats.ranked, photos),
             globalArtists = globalArtistsNow,
         )
@@ -211,6 +217,11 @@ class HomeViewModel(
         val songs = uiState.value.recentlyPlayed
         val index = songs.indexOfFirst { it.id == song.id }
         if (index >= 0) playQueue(songs, index) else playQueue(listOf(song), 0)
+    }
+
+    fun onBubbleClick(song: Song) {
+        val songs = uiState.value.bubbleSongs
+        playQueue(songs, songs.indexOfFirst { it.id == song.id }.coerceAtLeast(0))
     }
 
     /**

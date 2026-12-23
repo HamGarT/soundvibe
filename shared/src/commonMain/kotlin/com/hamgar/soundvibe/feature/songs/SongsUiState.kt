@@ -17,6 +17,8 @@ data class SongsUiState(
     val isLoading: Boolean = false,
     val isRescanning: Boolean = false,
     val permissionDenied: Boolean = false,
+    /** The OS will not show the prompt again, so the only way back is the app settings. */
+    val permissionPermanentlyDenied: Boolean = false,
     val formatFilter: AudioFormat? = null,
     val sortOrder: SongSortOrder = SongSortOrder.ADDED,
     /** Whether the search field is showing. Separate from the term being non-empty, so an

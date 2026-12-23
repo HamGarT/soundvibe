@@ -34,6 +34,7 @@ class SongsViewModel(
     private val isLoading = MutableStateFlow(false)
     private val isRescanning = MutableStateFlow(false)
     private val permissionDenied = MutableStateFlow(false)
+    private val permissionPermanentlyDenied = MutableStateFlow(false)
     private val formatFilter = MutableStateFlow<AudioFormat?>(null)
     private val sortOrder = MutableStateFlow(SongSortOrder.ADDED)
     private val isSearchOpen = MutableStateFlow(false)
@@ -46,8 +47,13 @@ class SongsViewModel(
             format, sort, searchOpen, query ->
         Filters(format, sort, searchOpen, query)
     }
-    private val flags = combine(isLoading, isRescanning, permissionDenied) { loading, rescanning, denied ->
-        Triple(loading, rescanning, denied)
+    private val flags = combine(
+        isLoading,
+        isRescanning,
+        permissionDenied,
+        permissionPermanentlyDenied,
+    ) { loading, rescanning, denied, permanent ->
+        Flags(loading, rescanning, denied, permanent)
     }
     private val selection = combine(selectedIds, isDeleting, showDeleteConfirmation) { ids, deleting, confirming ->
         SelectionState(ids, deleting, confirming)
@@ -56,7 +62,6 @@ class SongsViewModel(
     val uiState: StateFlow<SongsUiState> =
         combine(observeSongs(), filters, flags, selection) { songs, filter, flag, select ->
             val (format, sort) = filter
-            val (loading, rescanning, denied) = flag
             // Query first, then format: both are just predicates, but narrowing by the typed
             // term before the chip keeps the sort working over the smaller list.
             val matching = songs.matching(filter.query)
@@ -70,9 +75,10 @@ class SongsViewModel(
             }
             SongsUiState(
                 songs = sorted,
-                isLoading = loading,
-                isRescanning = rescanning,
-                permissionDenied = denied,
+                isLoading = flag.isLoading,
+                isRescanning = flag.isRescanning,
+                permissionDenied = flag.permissionDenied,
+                permissionPermanentlyDenied = flag.permissionPermanentlyDenied,
                 formatFilter = format,
                 sortOrder = sort,
                 isSearchOpen = filter.searchOpen,
@@ -94,6 +100,13 @@ class SongsViewModel(
         val showConfirmation: Boolean,
     )
 
+    private data class Flags(
+        val isLoading: Boolean,
+        val isRescanning: Boolean,
+        val permissionDenied: Boolean,
+        val permissionPermanentlyDenied: Boolean,
+    )
+
     private data class Filters(
         val format: AudioFormat?,
         val sort: SongSortOrder,
@@ -107,27 +120,54 @@ class SongsViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            if (permissionController.hasAudioLibraryAccess()) {
-                loadLibrary()
+            isLoading.value = true
+            if (!ensureAudioAccess()) {
+                isLoading.value = false
                 return@launch
             }
-            isLoading.value = true
-            val status = permissionController.requestAudioLibraryAccess()
-            if (status == PermissionStatus.Granted) {
-                loadLibrary()
-            } else {
-                isLoading.value = false
-                permissionDenied.value = true
-            }
+            loadLibrary()
         }
     }
 
     fun onRescanClick() {
         viewModelScope.launch {
+            // A rescan is the natural place to ask again: after the first denial the list
+            // is empty, and this button is the only thing on screen promising a library.
+            // Requesting here is what makes that promise hold — without it the scan runs
+            // against a permission that is still refused and finds nothing.
+            if (!ensureAudioAccess()) return@launch
             isRescanning.value = true
             scanLibrary()
             isRescanning.value = false
         }
+    }
+
+    /** Sends the user to Android's app settings, the only place a permanently denied
+     *  permission can be turned back on. */
+    fun onOpenSettingsClick() {
+        permissionController.openAppSettings()
+    }
+
+    /**
+     * Guarantees audio-library access, prompting for it when it is still unheld.
+     *
+     * Returns whether the library may be read, and mirrors the outcome into
+     * [permissionDenied] / [permissionPermanentlyDenied] so the screen can explain an empty
+     * list either way. Deliberately does not touch the loading flags: a denial must leave the
+     * screen exactly as it found it, or a caller that bails out on the early return strands the
+     * spinner on screen with no way to rescan.
+     */
+    private suspend fun ensureAudioAccess(): Boolean {
+        if (permissionController.hasAudioLibraryAccess()) {
+            permissionDenied.value = false
+            permissionPermanentlyDenied.value = false
+            return true
+        }
+        val granted = permissionController.requestAudioLibraryAccess() == PermissionStatus.Granted
+        permissionDenied.value = !granted
+        permissionPermanentlyDenied.value =
+            !granted && permissionController.isAudioLibraryAccessPermanentlyDenied()
+        return granted
     }
 
     fun onFormatFilterSelected(format: AudioFormat?) {

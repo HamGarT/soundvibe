@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -340,7 +343,16 @@ fun App() {
                     }
                 },
             ) { contentPadding ->
-                val contentModifier = Modifier.fillMaxSize().padding(contentPadding)
+                val contentModifier = if (route == Route.Playlists || route == Route.Downloads) {
+                    val layoutDirection = LocalLayoutDirection.current
+                    Modifier.fillMaxSize().padding(
+                        start = contentPadding.calculateStartPadding(layoutDirection),
+                        end = contentPadding.calculateEndPadding(layoutDirection),
+                        bottom = contentPadding.calculateBottomPadding(),
+                    )
+                } else {
+                    Modifier.fillMaxSize().padding(contentPadding)
+                }
 
                 // Not on the full player, and not in the lyrics editor: that screen owns the
                 // transport itself, and a second title-and-play-button bar under its own
@@ -369,7 +381,7 @@ fun App() {
                         // cast — `route` is a delegated property, which is never smart castable.
                         when (val current = route) {
                             Route.Home -> HomeScreen(
-                                onOpenSongs = { push(Route.Songs) },
+                                onOpenSongs = { push(Route.Downloads) },
                                 onOpenPlaylists = { push(Route.Playlists) },
                                 onOpenCrate = { push(Route.PlaylistDetail(it)) },
                                 onOpenTopSongs = { push(Route.TopSongs) },
@@ -389,13 +401,12 @@ fun App() {
                                 },
                                 modifier = contentModifier,
                             )
-                            Route.Songs -> SongsScreen(
+                            Route.Downloads -> SongsScreen(
                                 currentSongId = playbackState.currentSong?.id,
                                 isPlaying = playbackState.isPlaying,
                                 // Reached through Library now — the local library is a page you
                                 // browse, not a tab of its own, so its way out is its own back.
                                 onBack = { pop() },
-                                onOpenOnlineSearch = { push(Route.OnlineSearch) },
                                 modifier = contentModifier,
                             )
                             // A tab now, reached from the bar dead centre: the whole internet
@@ -439,7 +450,8 @@ fun App() {
                                 onAlbumClick = { push(Route.AlbumDetail(it.id)) },
                                 // The local songs shelf lives here now, as one of the options
                                 // of the user's own library — see PlaylistsScreen.
-                                onOpenSongs = { push(Route.Songs) },
+                                onOpenSongs = { push(Route.Downloads) },
+                                onOpenDownloads = { push(Route.Downloads) },
                                 modifier = contentModifier,
                             )
                             // Padding handed over separately, as the crate page below: the list
@@ -647,7 +659,7 @@ fun App() {
                             Route.Settings -> SettingsScreen(
                                 // A tab now, reached from the bar rather than pushed over Home.
                                 onBack = null,
-                                onOpenSongs = { push(Route.Songs) },
+                                onOpenSongs = { push(Route.Downloads) },
                                 onOpenAdvancedAppearance = { push(Route.AdvancedAppearance) },
                                 contentPadding = contentPadding,
                                 modifier = Modifier.fillMaxSize(),
@@ -714,7 +726,7 @@ private val Route.navDestination: NavDestination?
 
 private fun titleFor(route: Route): String = when (route) {
     Route.Home -> "Soundvibe"
-    Route.Songs -> "Songs"
+    Route.Downloads -> "Downloads"
     Route.Playlists -> "Library"
     // Never shown — the screen draws its own header. Present to keep this exhaustive.
     is Route.PlaylistDetail -> "Playlist"

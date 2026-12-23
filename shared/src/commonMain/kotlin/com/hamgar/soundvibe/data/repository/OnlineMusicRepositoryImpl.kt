@@ -1,5 +1,7 @@
 package com.hamgar.soundvibe.data.repository
 
+import com.hamgar.soundvibe.data.remote.onlinemusic.OnlineStreamResolver
+import com.hamgar.soundvibe.data.remote.onlinemusic.ResolvedOnlineStream
 import com.hamgar.soundvibe.data.remote.onlinemusic.YtMusicApi
 import com.hamgar.soundvibe.domain.model.ArtistShelfDoor
 import com.hamgar.soundvibe.domain.model.ArtistSongs
@@ -21,10 +23,16 @@ import com.hamgar.soundvibe.domain.repository.OnlineMusicRepository
  * point: `main` is the Play Store build with no internet music, and this branch's feature
  * must leave no residue behind for it to trip over.
  */
-class OnlineMusicRepositoryImpl(private val api: YtMusicApi) : OnlineMusicRepository {
+class OnlineMusicRepositoryImpl(
+    private val api: YtMusicApi,
+    private val streamResolver: OnlineStreamResolver,
+) : OnlineMusicRepository {
 
     override suspend fun search(query: String): List<OnlineSearchRow> =
         api.search(query).mapNotNull { track -> track.toRow() }
+
+    override suspend fun relatedSongs(videoId: String): List<Song> =
+        api.radio(videoId).mapNotNull { it.toSong() }.filterNot { it.videoId == videoId }
 
     override suspend fun resolveCollection(playlistId: String): List<Song> =
         api.browseCollectionTracks(playlistId).mapNotNull { track -> track.toSong() }
@@ -57,11 +65,37 @@ class OnlineMusicRepositoryImpl(private val api: YtMusicApi) : OnlineMusicReposi
         // A local file already carries its own uri — the one path where the "live" part of
         // the contract costs nothing.
         val videoId = song.videoId ?: return song
-        val stream = api.player(videoId)
+        // Prefer the player endpoint: it probes each candidate and rejects the adaptive
+        // googlevideo URLs that YouTube answers with HTTP 403. NewPipe's extracted URL can
+        // look valid but fail only after ExoPlayer starts requesting media data.
+        val stream = runCatching {
+            api.player(videoId).let { playable ->
+                ResolvedOnlineStream(
+                    url = playable.url,
+                    durationMs = playable.durationMs,
+                    format = playable.format,
+                    userAgent = playable.userAgent,
+                )
+            }
+        }.getOrElse {
+            streamResolver.resolve(videoId)
+        }
         return song.copy(
             uri = stream.url,
             durationMs = stream.durationMs,
             format = stream.format,
+            streamUserAgent = stream.userAgent,
+        )
+    }
+
+    override suspend fun resolveStreamFallback(song: Song): Song {
+        val videoId = song.videoId ?: return song
+        val stream = streamResolver.resolve(videoId)
+        return song.copy(
+            uri = stream.url,
+            durationMs = stream.durationMs,
+            format = stream.format,
+            streamUserAgent = stream.userAgent,
         )
     }
 

@@ -31,6 +31,8 @@ interface OnlineMusicRepository {
      */
     suspend fun search(query: String): List<OnlineSearchRow>
 
+    suspend fun relatedSongs(videoId: String): List<Song>
+
     /**
      * The tracks of an album, single or playlist, in the order the collection lists them.
      *
@@ -88,4 +90,7 @@ interface OnlineMusicRepository {
      * @throws Exception when the track cannot be resolved (offline, blocked, removed).
      */
     suspend fun resolveStream(song: Song): Song
+
+    /** Resolve through the platform extractor after the player's first URL is refused. */
+    suspend fun resolveStreamFallback(song: Song): Song
 }

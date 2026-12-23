@@ -218,6 +218,16 @@ fun SettingsScreen(
                         )
                     }
                     SettingsRow(
+                        title = "Turntable artwork",
+                        subtitle = "Show the record deck instead of the cover",
+                    ) {
+                        SettingsSwitch(
+                            checked = settings.turntablePlayer,
+                            onToggle = viewModel::onTurntablePlayerToggled,
+                            accent = accent,
+                        )
+                    }
+                    SettingsRow(
                         title = "Spin the record",
                         subtitle = "Animate the platter while playing",
                     ) {

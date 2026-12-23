@@ -3,6 +3,7 @@ package com.hamgar.soundvibe.data.remote.onlinemusic
 import com.hamgar.soundvibe.domain.model.AudioFormat
 import com.hamgar.soundvibe.domain.model.OnlineSearchRowType
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -21,6 +22,10 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+
+/** Stream URLs returned by the Android InnerTube player are bound to this client identity. */
+internal const val YOUTUBE_ANDROID_USER_AGENT =
+    "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"
 
 
 /**
@@ -87,6 +92,7 @@ class YtMusicApi(private val client: HttpClient) {
         val url: String,
         val durationMs: Long,
         val format: AudioFormat,
+        val userAgent: String = YOUTUBE_ANDROID_USER_AGENT,
     )
 
     /**
@@ -105,6 +111,33 @@ class YtMusicApi(private val client: HttpClient) {
             throw YtMusicException("Search failed: HTTP ${response.status.value}")
         }
         return parseSearchResponse(response.bodyAsText())
+    }
+
+    suspend fun radio(videoId: String): List<Track> {
+        val response = client.post(NEXT_URL) {
+            contentType(ContentType.Application.Json)
+            header("User-Agent", WEB_USER_AGENT)
+            setBody(buildJsonObject {
+                putJsonObject("context") {
+                    putJsonObject("client") {
+                        put("clientName", WEB_REMIX_CLIENT_NAME)
+                        put("clientVersion", WEB_REMIX_VERSION)
+                        put("hl", "en")
+                        put("gl", "US")
+                    }
+                }
+                put("videoId", videoId)
+                put("playlistId", "RDAMVM$videoId")
+                put("params", "wAEB")
+                put("enablePersistentPlaylistPanel", true)
+                put("isAudioOnly", true)
+                put("tunerSettingValue", "AUTOMIX_SETTING_NORMAL")
+            }.toString())
+        }
+        if (response.status.value !in 200..299) {
+            throw YtMusicException("Radio failed: HTTP ${response.status.value}")
+        }
+        return parseRadioResponse(response.bodyAsText())
     }
 
     /**
@@ -235,48 +268,95 @@ class YtMusicApi(private val client: HttpClient) {
      * URLs are minted and then refused — every request to them answers 403, whatever the
      * user agent, address family or freshness of the link — while the muxed one (audio and
      * video together, lower bitrate) keeps working. So each candidate is asked for its
-     * first byte with the very `Range: bytes=0-` GET ExoPlayer will issue a moment later,
+     * first byte with the very `Range: bytes=0-0` GET ExoPlayer will issue a moment later,
      * and the first one that answers 2xx wins. A refused adaptive URL costs one probe and
-     * falls through to the muxed entry; if nothing answers, that is an error rather than a
-     * player failure three seconds into a spin-up.
+     * falls through to the muxed entry; if no probe can give a definitive answer, the first
+     * candidate is returned so a probe-side network quirk does not block playback.
      *
      * @throws YtMusicException when the video cannot be played (region-blocked, removed,
      * age-restricted), or when every URL in the response is refused.
      */
     suspend fun player(videoId: String): Stream {
+        val android = runCatching {
+            playerWithClient(videoId, ANDROID_CLIENT_NAME, ANDROID_CLIENT_VERSION, ANDROID_USER_AGENT, androidSdkVersion = 34)
+        }.getOrNull().orEmpty()
+        pickReachable(android)?.let { return it }
+
+        // Some videos return URLs that are refused for ANDROID but playable for IOS / WEB.
+        val ios = runCatching {
+            playerWithClient(videoId, IOS_CLIENT_NAME, IOS_CLIENT_VERSION, IOS_USER_AGENT, androidSdkVersion = null)
+        }.getOrNull().orEmpty()
+        pickReachable(ios)?.let { return it }
+
+        val web = runCatching {
+            playerWithClient(videoId, WEB_REMIX_CLIENT_NAME, WEB_REMIX_VERSION, WEB_USER_AGENT, androidSdkVersion = null)
+        }.getOrNull().orEmpty()
+        pickReachable(web)?.let { return it }
+
+        // All probes refused/inconclusive: prefer IOS/WEB over ANDROID (ANDROID often 403s).
+        return ios.firstOrNull() ?: web.firstOrNull() ?: android.firstOrNull()
+            ?: throw YtMusicException("No direct stream URL (ciphered or absent)")
+    }
+
+    private suspend fun playerWithClient(
+        videoId: String,
+        clientName: String,
+        clientVersion: String,
+        userAgent: String,
+        androidSdkVersion: Int?,
+    ): List<Stream> {
         val response = client.post(PLAYER_URL) {
             contentType(ContentType.Application.Json)
-            header("User-Agent", ANDROID_USER_AGENT)
-            // Keeps the response to the fields asked for; the Android client documents it as
-            // the current format version, and omitting it has been observed to widen replies.
+            header("User-Agent", userAgent)
             header("X-Goog-Api-Format-Version", "2")
-            setBody(playerRequest(videoId))
+            timeout {
+                requestTimeoutMillis = 12_000
+                connectTimeoutMillis = 8_000
+                socketTimeoutMillis = 12_000
+            }
+            setBody(playerRequest(videoId, clientName, clientVersion, androidSdkVersion))
         }
         if (response.status.value !in 200..299) {
             throw YtMusicException("Player failed: HTTP ${response.status.value}")
         }
-        for (candidate in parsePlayerCandidates(response.bodyAsText())) {
-            if (reachable(candidate.url)) return candidate
-        }
-        throw YtMusicException("No stream answered: every URL in the response was refused")
+        return parsePlayerCandidates(response.bodyAsText()).map { it.copy(userAgent = userAgent) }
     }
 
+    private suspend fun pickReachable(candidates: List<Stream>): Stream? {
+        var muxedUnknown: Stream? = null
+        var firstUnknown: Stream? = null
+        for ((index, candidate) in candidates.withIndex()) {
+            when (probeUrl(candidate.url, candidate.userAgent)) {
+                ProbeResult.REACHABLE -> return candidate
+                ProbeResult.UNKNOWN -> {
+                    if (index == 0) muxedUnknown = candidate
+                    else if (firstUnknown == null) firstUnknown = candidate
+                }
+                ProbeResult.REFUSED -> Unit
+            }
+        }
+        return muxedUnknown ?: firstUnknown
+    }
+
+    private enum class ProbeResult { REACHABLE, REFUSED, UNKNOWN }
+
     /**
-     * Whether [url] answers a request for its first byte — the one the player will make next.
+     * Probes [url] for its first byte.
      *
-     * A ranged GET, not a download: a reachable stream replies 200 or 206 with a single byte,
-     * a refused one replies 403 (or similar) with nothing at all. Any failure — a dead URL,
-     * a socket that never opens — counts as unreachable, because the caller offers the next
-     * candidate its turn either way, and when the list runs out "nothing worked" surfaces as
-     * the [YtMusicException] the repository already knows how to report.
+     * A 2xx means reachable. A definitive non-2xx means refused by this probe. A probe-side
+     * failure means unknown (not proof the player cannot open it).
      */
-    private suspend fun reachable(url: String): Boolean = runCatching {
-        val probe = client.get(url) { header(HttpHeaders.Range, "bytes=0-") }
-        val answered = probe.status.value in 200..299
+    private suspend fun probeUrl(url: String, userAgent: String): ProbeResult = runCatching {
+        val probe = client.get(url) {
+            header(HttpHeaders.Range, "bytes=0-0")
+            header(HttpHeaders.UserAgent, userAgent)
+            header("Referer", "https://www.youtube.com/")
+        }
+        val status = probe.status.value
         // Drains the one byte (or the empty error body) so the connection returns to the pool.
-        probe.bodyAsText()
-        answered
-    }.getOrDefault(false)
+        runCatching { probe.bodyAsText() }
+        if (status in 200..299) ProbeResult.REACHABLE else ProbeResult.REFUSED
+    }.getOrDefault(ProbeResult.UNKNOWN)
 
     private fun searchRequest(query: String): String = buildJsonObject {
         putJsonObject("context") {
@@ -307,12 +387,17 @@ class YtMusicApi(private val client: HttpClient) {
         if (params != null) put("params", params)
     }.toString()
 
-    private fun playerRequest(videoId: String): String = buildJsonObject {
+    private fun playerRequest(
+        videoId: String,
+        clientName: String,
+        clientVersion: String,
+        androidSdkVersion: Int?,
+    ): String = buildJsonObject {
         putJsonObject("context") {
             putJsonObject("client") {
-                put("clientName", "ANDROID")
-                put("clientVersion", ANDROID_CLIENT_VERSION)
-                put("androidSdkVersion", 34)
+                put("clientName", clientName)
+                put("clientVersion", clientVersion)
+                if (androidSdkVersion != null) put("androidSdkVersion", androidSdkVersion)
                 put("hl", "en")
                 put("gl", "US")
             }
@@ -327,15 +412,21 @@ class YtMusicApi(private val client: HttpClient) {
 
     private companion object {
         const val SEARCH_URL = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false"
+        const val NEXT_URL = "https://music.youtube.com/youtubei/v1/next?prettyPrint=false"
         const val BROWSE_URL = "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"
         const val CHARTS_BROWSE_ID = "FEmusic_charts"
         const val ALBUM_ID_PREFIX = "MPREb_"
         const val PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
+        const val WEB_REMIX_CLIENT_NAME = "WEB_REMIX"
         const val WEB_REMIX_VERSION = "1.20250310.01.00"
+        const val ANDROID_CLIENT_NAME = "ANDROID"
         const val ANDROID_CLIENT_VERSION = "20.10.38"
         const val WEB_USER_AGENT = "Mozilla/5.0"
-        const val ANDROID_USER_AGENT =
-            "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"
+        const val ANDROID_USER_AGENT = YOUTUBE_ANDROID_USER_AGENT
+        const val IOS_CLIENT_NAME = "IOS"
+        const val IOS_CLIENT_VERSION = "19.45.4"
+        const val IOS_USER_AGENT =
+            "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)"
     }
 }
 
@@ -360,6 +451,55 @@ class YtMusicException(message: String) : Exception(message)
  *
  * Internal rather than private purely so the fixtures in the tests can exercise it.
  */
+internal fun parseRadioResponse(text: String): List<YtMusicApi.Track> {
+    val root = parseJson(text) ?: throw YtMusicException("Radio response was not JSON")
+    val items = root.objOrNull("contents")
+        ?.objOrNull("singleColumnMusicWatchNextResultsRenderer")
+        ?.objOrNull("tabbedRenderer")
+        ?.objOrNull("watchNextTabbedResultsRenderer")
+        ?.arrOrNull("tabs")
+        ?.firstOrNull()
+        ?.objOrNull("tabRenderer")
+        ?.objOrNull("content")
+        ?.objOrNull("musicQueueRenderer")
+        ?.objOrNull("content")
+        ?.objOrNull("playlistPanelRenderer")
+        ?.arrOrNull("contents")
+        ?: throw YtMusicException("Radio response had no queue")
+
+    return items.mapNotNull { item ->
+        val renderer = item.objOrNull("playlistPanelVideoRenderer")
+            ?: item.objOrNull("playlistPanelVideoWrapperRenderer")
+                ?.objOrNull("primaryRenderer")
+                ?.objOrNull("playlistPanelVideoRenderer")
+            ?: return@mapNotNull null
+        if (renderer.objOrNull("unplayableText") != null) return@mapNotNull null
+        val id = renderer.strOrNull("videoId") ?: return@mapNotNull null
+        val title = renderer.objOrNull("title")?.arrOrNull("runs")
+            ?.joinToString("") { it.strOrNull("text").orEmpty() }
+            ?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+        val byline = renderer.objOrNull("longBylineText")?.arrOrNull("runs").orEmpty()
+        val artists = byline.mapNotNull { run ->
+            val browseId = run.objOrNull("navigationEndpoint")
+                ?.objOrNull("browseEndpoint")?.strOrNull("browseId")
+            run.strOrNull("text")?.takeIf { browseId?.startsWith("UC") == true }
+        }
+        val artist = artists.joinToString(", ").ifBlank {
+            byline.firstOrNull()?.strOrNull("text").orEmpty()
+        }
+        YtMusicApi.Track(
+            videoId = id,
+            title = title,
+            artist = artist,
+            type = OnlineSearchRowType.SONG,
+            subtitle = artist,
+            thumbUrl = renderer.objOrNull("thumbnail")
+                ?.arrOrNull("thumbnails")
+                ?.lastOrNull()?.strOrNull("url"),
+        )
+    }.distinctBy(YtMusicApi.Track::videoId)
+}
+
 internal fun parseSearchResponse(text: String): List<YtMusicApi.Track> {
     val root = parseJson(text) ?: throw YtMusicException("Search response was not JSON")
     val sections = root
@@ -862,17 +1002,11 @@ private fun JsonElement.findShelf(): JsonObject? {
 /**
  * Turns a player response into the stream URLs worth trying, best first — at most two.
  *
- * The first candidate is the preferred adaptive entry: `audio/mp4` (AAC) over `audio/webm`
- * (Opus) at the highest bitrate offered, because mp4 is what both ExoPlayer and AVPlayer
- * play without a codec surprise, while webm/Opus would work on Android and fail silently on
- * iOS. The second is the muxed `formats` entry — audio and video together, a lower bitrate
- * nobody asked for. Historically that entry existed only for uploads with nothing else to
- * offer; these days it is usually the one that plays, because YouTube mints the adaptive
- * URLs and then refuses them (see `YtMusicApi.player`, which probes before committing).
- *
- * The sibling adaptive flavour is deliberately not offered: when one adaptive URL is
- * refused, its sibling on the same host is refused with it, and a third probe would only
- * slow the fallback down.
+ * Prefers the muxed `formats` entry (audio+video in one mp4). YouTube's adaptive audio-only
+ * URLs are often refused to non-browser/player clients (403) or behave inconsistently across
+ * HTTP stacks, which leaves ExoPlayer buffering forever while a probe from this client looked
+ * fine. The muxed URL is the broadly compatible one. The best adaptive audio/mp4 entry is kept
+ * as fallback.
  *
  * Internal rather than private purely so the fixtures in the tests can exercise it;
  * [parsePlayerResponse] is the single-stream view the older tests pin.
@@ -893,7 +1027,7 @@ internal fun parsePlayerCandidates(text: String): List<YtMusicApi.Stream> {
         ?.times(1000L)
         ?: 0L
 
-    val candidates = listOfNotNull(pickAdaptive(streaming), pickMuxed(streaming))
+    val candidates = listOfNotNull(pickMuxed(streaming), pickAdaptive(streaming))
     if (candidates.isEmpty()) {
         throw YtMusicException("No direct stream URL (ciphered or absent)")
     }

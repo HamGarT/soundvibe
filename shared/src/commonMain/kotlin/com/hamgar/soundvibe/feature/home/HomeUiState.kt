@@ -34,6 +34,7 @@ data class HomeUiState(
      */
     val crateCovers: Map<String, SongArtwork> = emptyMap(),
     val recentlyPlayed: List<Song> = emptyList(),
+    val bubbleSongs: List<Song> = emptyList(),
     /** The listener's own most-played artists, rolled up from the stats. */
     val topArtists: List<TopArtist> = emptyList(),
     /** YouTube Music's worldwide chart artists. Empty until the fetch lands, or if it fails. */

@@ -60,6 +60,7 @@ kotlin {
             // Writes the tags MediaStore refuses to update — see MediaMetadataWriter.android.
             implementation(libs.jaudiotagger)
             implementation(libs.ktor.client.okhttp)
+            implementation(libs.newpipe.extractor)
             implementation(libs.livekit.android)
             // Renders the turntable deck on Android — the actual of TurntableDeck's expect.
             // iOS keeps drawing the deck by hand (see turntable.kt), so this dep is Android-only.

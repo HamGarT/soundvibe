@@ -33,6 +33,7 @@ data class NowPlayingUiState(
     /** From [com.hamgar.soundvibe.domain.model.AppSettings] — the two preferences this
      *  screen honours. */
     val spinRecord: Boolean = true,
+    val turntablePlayer: Boolean = false,
     /** True while audio is actually leaving the phone, which happens only once a friend tunes in. */
     val isBroadcasting: Boolean = false,
     /**

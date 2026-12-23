@@ -84,15 +84,33 @@ class PlaybackRepositoryImpl(
      */
     private var notifiedUnplayable = false
 
+    /** A stream that gets a 403 from ExoPlayer gets one extractor-based retry, never a loop. */
+    private var extractorFallbackSongId: String? = null
+
     init {
-        // Auto-advance. The player knows a track finished but nothing about what follows it;
-        // the queue knows the order but not when to move. This is the seam between them.
-        //
-        // Routing it through [skipNext] rather than a special end-of-track path is what makes
-        // repeat work: QueueManager.next() returns the *same* index under RepeatMode.ONE, the
-        // next one under OFF, and wraps under ALL. One rule, and the end of a track behaves
-        // exactly like pressing next.
-        audioPlayer.onTrackEnded = { skipNext() }
+        audioPlayer.onTrackEnded = {
+            val finished = audioPlayer.state.value.currentSong
+            queueManager.next()?.let { next ->
+                if (finished != null && finished.isOnline && next.id == finished.id) {
+                    // Keep the media item that just played, including its resolved stream.
+                    extractorFallbackSongId = null
+                    audioPlayer.replay()
+                    recordPlayFor(finished)
+                } else {
+                    start(next)
+                }
+            }
+        }
+        audioPlayer.onPlaybackError = onPlaybackError@{ error ->
+            val song = audioPlayer.state.value.currentSong ?: return@onPlaybackError
+            if (song.isOnline && error.startsWith("HTTP 403") && extractorFallbackSongId != song.id) {
+                extractorFallbackSongId = song.id
+                logDebug(LOG, "stream URL refused; retrying ${song.id} with platform extractor")
+                start(song, useExtractorFallback = true)
+                return@onPlaybackError
+            }
+            resolveFailed(song, RuntimeException(error))
+        }
 
         // The equaliser is a preference the *player* has to hear about, and this is the one
         // place that already holds both. Pushing it from the screen instead would leave the
@@ -146,6 +164,7 @@ class PlaybackRepositoryImpl(
 
     override fun play(song: Song) {
         queueManager.set(listOf(song), 0)
+        extractorFallbackSongId = null
         start(song)
     }
 
@@ -223,7 +242,10 @@ class PlaybackRepositoryImpl(
      * irrelevant. An online track is also handed its live URL on [startJob], off the calling
      * thread, because resolving is a network round trip.
      */
-    private fun start(song: Song) {
+    private fun start(song: Song, useExtractorFallback: Boolean = false) {
+        if (!useExtractorFallback && extractorFallbackSongId != song.id) {
+            extractorFallbackSongId = null
+        }
         startJob?.cancel()
         startJob = scope.launch {
             if (!song.isOnline) {
@@ -234,7 +256,8 @@ class PlaybackRepositoryImpl(
             }
 
             val playable = try {
-                online.resolveStream(song)
+                if (useExtractorFallback) online.resolveStreamFallback(song)
+                else online.resolveStream(song)
             } catch (cancellation: CancellationException) {
                 // Only a genuine cancel of *this* job — a newer play overriding it — should
                 // end the coroutine silently. Any other CancellationException (a timeout the
@@ -255,7 +278,7 @@ class PlaybackRepositoryImpl(
             notifiedUnplayable = false
             withContext(Dispatchers.Main) { audioPlayer.play(playable) }
             logDebug(LOG, "resolved ${playable.uri}")
-            recordPlayFor(playable)
+            if (!useExtractorFallback) recordPlayFor(playable)
         }
     }
 
@@ -276,12 +299,13 @@ class PlaybackRepositoryImpl(
      * of cycling through itself forever.
      */
     private fun resolveFailed(song: Song, failure: Throwable) {
-        logDebug(LOG, "resolve failed for ${song.id}: ${failure.message}")
+        logDebug(LOG, "resolve/play failed for ${song.id}: ${failure.message}")
         consecutiveResolveFailures += 1
 
         if (!notifiedUnplayable) {
             notifiedUnplayable = true
-            _notices.tryEmit("Couldn't play \"${song.title}\" — check your connection.")
+            val reason = failure.message?.takeIf { it.isNotBlank() } ?: "check your connection"
+            _notices.tryEmit("Couldn't play \"${song.title}\" — $reason")
         }
 
         // The screen that offered the track has no channel back to here, and inventing an

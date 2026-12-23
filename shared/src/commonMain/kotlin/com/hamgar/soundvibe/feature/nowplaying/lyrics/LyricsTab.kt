@@ -45,8 +45,8 @@ import com.hamgar.soundvibe.domain.model.LyricLine
 import org.koin.compose.viewmodel.koinViewModel
 
 /** The design's own gutter and rhythm. */
-private val PageMargin = 32.dp
-private val LineGap = 18.dp
+private val PageMargin = 42.dp
+private val LineGap = 28.dp
 
 /**
  * Colour changes ride the design's `transition: background 400ms ease`, stretched here so the
@@ -60,8 +60,8 @@ private const val HighlightMillis = 900
  * The line being sung is set larger as well as accented, which is what carries the highlight
  * when the tab is read at arm's length and the accent colour alone is too subtle to track.
  */
-private const val LineFontSize = 17f
-private const val ActiveLineFontSize = 24f
+private const val LineFontSize = 27f
+private const val ActiveLineFontSize = 32f
 
 /** 24sp leading at the 17sp base, held proportional so the grown line keeps its rhythm. */
 private const val LineHeightRatio = 24f / LineFontSize
@@ -83,7 +83,7 @@ private const val InactiveLineScale = LineFontSize / ActiveLineFontSize
  * On top of the colour step, not instead of it — the accent already separates the active line
  * by hue, and the fade separates it by weight, which is what survives being glanced at.
  */
-private const val InactiveLineAlpha = 0.45f
+private const val InactiveLineAlpha = 0.58f
 
 /**
  * Placeholder line shapes, as fractions of the available width.
@@ -124,7 +124,6 @@ fun LyricsTab(
             activeLineIndex = uiState.activeLineIndex,
             onLineClick = viewModel::onLineClick,
             onEditLyrics = onEditLyrics,
-            source = uiState.source,
             modifier = modifier,
         )
     }
@@ -132,17 +131,12 @@ fun LyricsTab(
 
 /* ── Letras reales ────────────────────────────────────────────────────────── */
 
-/** Index of the header, which every line sits after — the offset the scroll has to account
- *  for when it targets a line by index. */
-private const val HeaderItems = 1
-
 @Composable
 private fun TimedLyrics(
     lines: List<LyricLine>,
     activeLineIndex: Int,
     onLineClick: (Int) -> Unit,
     onEditLyrics: () -> Unit,
-    source: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -153,7 +147,7 @@ private fun TimedLyrics(
     LaunchedEffect(activeLineIndex) {
         if (activeLineIndex < 0) return@LaunchedEffect
 
-        val target = activeLineIndex + HeaderItems
+        val target = activeLineIndex
         val layout = listState.layoutInfo
         val lineHeight = layout.visibleItemsInfo.firstOrNull { it.index == target }?.size ?: 0
 
@@ -172,17 +166,6 @@ private fun TimedLyrics(
         contentPadding = PaddingValues(horizontal = PageMargin, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(LineGap),
     ) {
-        item {
-            // The catalogue's name rides along with the words it supplied — "LYRICS ·
-            // LRCLIB" — and stands alone as before when the document is the user's own,
-            // because there is then no service to name.
-            Text(
-                text = source?.let { "LYRICS · ${it.uppercase()}" } ?: "LYRICS",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.4.sp),
-                color = SoundvibeColors.TextSecondary,
-            )
-        }
-
         itemsIndexed(lines) { index, line ->
             LyricLineText(
                 line = line,
@@ -213,10 +196,10 @@ private fun LyricLineText(
 ) {
     val color by animateColorAsState(
         targetValue = when {
-            isActive -> SoundvibeColors.Accent
-            line.isTimed -> SoundvibeColors.TextSecondary
+            isActive -> androidx.compose.ui.graphics.Color.White
+            line.isTimed -> androidx.compose.ui.graphics.Color.White.copy(alpha = 0.65f)
             // Dimmer again, so a line with no timing is visibly not part of the sync.
-            else -> SoundvibeColors.TextMuted
+            else -> androidx.compose.ui.graphics.Color.White.copy(alpha = 0.45f)
         },
         // Longer and flatter than the design's 400ms so it settles alongside the size spring;
         // at 400ms the colour arrived first and the growth trailed after it as a second event.

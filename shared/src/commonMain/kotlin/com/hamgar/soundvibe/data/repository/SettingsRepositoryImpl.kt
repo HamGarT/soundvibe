@@ -40,6 +40,7 @@ private const val KEY_BACKGROUND_COLOR_HEX = "background_color_hex"
 private const val KEY_CROSSFADE = "crossfade_seconds"
 private const val KEY_GAPLESS = "gapless_playback"
 private const val KEY_SPIN_RECORD = "spin_record"
+private const val KEY_TURNTABLE_PLAYER = "turntable_player"
 private const val KEY_FILM_GRAIN = "film_grain"
 private const val KEY_FILM_GRAIN_STRENGTH = "film_grain_strength"
 private const val KEY_FROSTED_GLASS = "frosted_glass"
@@ -125,6 +126,7 @@ class SettingsRepositoryImpl(
                 ?: defaults.crossfadeSeconds,
             gaplessPlayback = stored[KEY_GAPLESS]?.toBooleanStrictOrNull() ?: defaults.gaplessPlayback,
             spinRecord = stored[KEY_SPIN_RECORD]?.toBooleanStrictOrNull() ?: defaults.spinRecord,
+            turntablePlayer = stored[KEY_TURNTABLE_PLAYER]?.toBooleanStrictOrNull() ?: defaults.turntablePlayer,
             filmGrain = stored.enum(KEY_FILM_GRAIN, defaults.filmGrain, FilmGrainScope.entries),
             filmGrainStrength = stored[KEY_FILM_GRAIN_STRENGTH]?.toIntOrNull()
                 ?.coerceIn(0, 100) ?: defaults.filmGrainStrength,
@@ -200,6 +202,7 @@ class SettingsRepositoryImpl(
             queries.upsert(KEY_CROSSFADE, settings.crossfadeSeconds.toString())
             queries.upsert(KEY_GAPLESS, settings.gaplessPlayback.toString())
             queries.upsert(KEY_SPIN_RECORD, settings.spinRecord.toString())
+            queries.upsert(KEY_TURNTABLE_PLAYER, settings.turntablePlayer.toString())
             queries.upsert(KEY_FILM_GRAIN, settings.filmGrain.name)
             queries.upsert(KEY_FILM_GRAIN_STRENGTH, settings.filmGrainStrength.toString())
             queries.upsert(KEY_FROSTED_GLASS, settings.frostedGlass.toString())

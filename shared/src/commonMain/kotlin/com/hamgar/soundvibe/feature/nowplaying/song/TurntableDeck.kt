@@ -7,7 +7,7 @@ import androidx.compose.ui.unit.dp
 import com.hamgar.soundvibe.domain.model.SongArtwork
 
 /**
- * The turntable deck in the Song tab.
+ * The turntable deck in the player artwork area.
  *
  * The interface is identical to [Turntable] because that is what a deck is, wherever it gets
  * drawn. The rendering is the platform's choice:

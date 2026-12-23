@@ -39,13 +39,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
@@ -58,8 +65,11 @@ import com.hamgar.soundvibe.core.designsystem.component.ArtworkImage
 import com.hamgar.soundvibe.core.designsystem.component.ChevronRight
 import com.hamgar.soundvibe.core.designsystem.component.ClockGlyph
 import com.hamgar.soundvibe.core.designsystem.component.EditGlyph
+import com.hamgar.soundvibe.core.designsystem.component.EqualizerGlyph
 import com.hamgar.soundvibe.core.designsystem.component.InfoGlyph
 import com.hamgar.soundvibe.core.designsystem.component.PersonAddGlyph
+import com.hamgar.soundvibe.core.designsystem.component.QueueGlyph
+import com.hamgar.soundvibe.core.designsystem.component.SpeedGlyph
 import com.hamgar.soundvibe.core.designsystem.component.SpatialAudioGlyph
 import com.hamgar.soundvibe.core.designsystem.component.TrashGlyph
 import com.hamgar.soundvibe.core.designsystem.component.placeholderAvatarColor
@@ -110,6 +120,15 @@ fun MoreSheet(
     onDeleteTrack: () -> Unit = {},
     onShowFileInfo: () -> Unit = {},
     onEditInfo: () -> Unit = {},
+    showPlayerTools: Boolean = false,
+    canBroadcast: Boolean = false,
+    isSharing: Boolean = false,
+    isEqualizerOn: Boolean = false,
+    speedLabel: String = "1x",
+    onLiveClick: () -> Unit = {},
+    onEqClick: () -> Unit = {},
+    onSpeedClick: () -> Unit = {},
+    onQueueClick: () -> Unit = {},
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -128,9 +147,40 @@ fun MoreSheet(
             exit = slideOutVertically(tween(SheetTransitionMillis, easing = FastOutSlowInEasing)) { it },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
+        val scrollState = rememberScrollState()
+        val dismissDistance = with(LocalDensity.current) { 72.dp.toPx() }
+        val currentOnDismiss by rememberUpdatedState(onDismiss)
+        val swipeToDismiss = remember(scrollState, dismissDistance) {
+            object : NestedScrollConnection {
+                var dragged = 0f
+
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (source != NestedScrollSource.UserInput || scrollState.value != 0) {
+                        dragged = 0f
+                        return Offset.Zero
+                    }
+                    if (available.y <= 0f) {
+                        dragged = 0f
+                        return Offset.Zero
+                    }
+                    dragged += available.y
+                    if (dragged >= dismissDistance) {
+                        dragged = 0f
+                        currentOnDismiss()
+                    }
+                    return Offset(0f, available.y)
+                }
+
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    dragged = 0f
+                    return Velocity.Zero
+                }
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .nestedScroll(swipeToDismiss)
                 .dropShadow(
                     shape = RoundedCornerShape(topStart = SheetCorner, topEnd = SheetCorner),
                     shadow = Shadow(
@@ -145,10 +195,9 @@ fun MoreSheet(
                 // After the fill, so the surface reaches the physical edge and only the
                 // content is held clear of the navigation bar.
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(start = 22.dp, end = 22.dp, top = 14.dp, bottom = 26.dp),
         ) {
-            // Grab handle. Purely a signal that the sheet is a sheet — dragging is not wired.
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
@@ -181,6 +230,34 @@ fun MoreSheet(
                 },
                 onClick = onCycleSleepTimer,
             )
+
+            if (showPlayerTools) {
+                if (canBroadcast) {
+                    SheetRow(
+                        icon = { SpatialAudioGlyph(size = 21.dp, color = SoundvibeColors.TextSecondary) },
+                        label = "On air",
+                        value = if (isSharing) "On" else "Off",
+                        onClick = onLiveClick,
+                    )
+                }
+                SheetRow(
+                    icon = { EqualizerGlyph(width = 21.dp, height = 21.dp, color = SoundvibeColors.TextSecondary) },
+                    label = "Equalizer",
+                    value = if (isEqualizerOn) "On" else "Off",
+                    onClick = onEqClick,
+                )
+                SheetRow(
+                    icon = { SpeedGlyph(size = 21.dp, color = SoundvibeColors.TextSecondary) },
+                    label = "Playback speed",
+                    value = speedLabel,
+                    onClick = onSpeedClick,
+                )
+                SheetRow(
+                    icon = { QueueGlyph(size = 21.dp, color = SoundvibeColors.TextSecondary) },
+                    label = "Queue",
+                    onClick = onQueueClick,
+                )
+            }
 
             SheetRow(
                 icon = { SpatialAudioGlyph(size = 21.dp, color = SoundvibeColors.TextSecondary) },

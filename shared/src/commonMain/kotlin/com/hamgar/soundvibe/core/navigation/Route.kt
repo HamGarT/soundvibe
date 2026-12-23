@@ -16,7 +16,7 @@ sealed interface Route {
      * The device's own songs, reached from the Library shelf rather than a tab of its own —
      * a local library is something you browse, not a place you navigate to.
      */
-    data object Songs : Route
+    data object Downloads : Route
     data object Playlists : Route
 
     /**

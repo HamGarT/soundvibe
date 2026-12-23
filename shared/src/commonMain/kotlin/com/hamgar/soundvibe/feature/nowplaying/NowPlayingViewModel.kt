@@ -7,6 +7,10 @@ import com.hamgar.soundvibe.domain.usecase.social.CanBroadcastUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveBroadcastErrorUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveBroadcastStateUseCase
 import com.hamgar.soundvibe.domain.model.Friend
+import com.hamgar.soundvibe.domain.model.OnlineSearchRow
+import com.hamgar.soundvibe.domain.model.Song
+import com.hamgar.soundvibe.domain.model.videoId
+import com.hamgar.soundvibe.domain.repository.OnlineMusicRepository
 import com.hamgar.soundvibe.domain.model.ShareAudience
 import com.hamgar.soundvibe.domain.usecase.social.ObserveAudienceUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveAudienceExceptionsUseCase
@@ -42,6 +46,7 @@ import com.hamgar.soundvibe.domain.usecase.playback.SkipNextUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.SkipPreviousUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.SkipToIndexUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.TogglePlayPauseUseCase
+import com.hamgar.soundvibe.domain.usecase.playback.AddToQueueUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.AddSongToPlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.CreatePlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.ObservePlaylistsUseCase
@@ -50,8 +55,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -94,10 +103,14 @@ class NowPlayingViewModel(
     private val setSharing: SetSharingUseCase,
     canBroadcast: CanBroadcastUseCase,
     observeBroadcastError: ObserveBroadcastErrorUseCase,
+    private val onlineMusic: OnlineMusicRepository,
+    private val addToQueue: AddToQueueUseCase,
 ) : ViewModel() {
 
     private val selectedTab = MutableStateFlow(NowPlayingTab.SONG)
     private val isQueueSheetVisible = MutableStateFlow(false)
+    private val _relatedTracks = MutableStateFlow<List<Song>>(emptyList())
+    val relatedTracks = _relatedTracks.asStateFlow()
     private val isMoreSheetVisible = MutableStateFlow(false)
     private val isPlaylistPickerVisible = MutableStateFlow(false)
     private val isEqualizerVisible = MutableStateFlow(false)
@@ -206,9 +219,44 @@ class NowPlayingViewModel(
             hasPickedCover = sheet.edit.cover != null,
             sleepTimer = settings.sleepTimer,
             spinRecord = settings.spinRecord,
+            turntablePlayer = settings.turntablePlayer,
             showUtilityRow = settings.showUtilityRow,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowPlayingUiState())
+
+    init {
+        viewModelScope.launch {
+            combine(isQueueSheetVisible, uiState) { visible, state ->
+                state.playback.currentSong.takeIf { visible }
+            }.distinctUntilChangedBy { it?.id }.collectLatest { song ->
+                _relatedTracks.value = emptyList()
+                if (song != null) {
+                    val query = song.artist.ifBlank { song.title }
+                    _relatedTracks.value = try {
+                        val radio = try {
+                            song.videoId?.let { onlineMusic.relatedSongs(it) }.orEmpty()
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                        val tracks = radio.ifEmpty {
+                            onlineMusic.search(query)
+                                .filterIsInstance<OnlineSearchRow.Track>()
+                                .map(OnlineSearchRow.Track::song)
+                        }
+                        tracks.filter { it.id != song.id }.distinctBy(Song::id).take(24)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+            }
+        }
+    }
+
+    fun onRelatedTrackAdded(song: Song) = addToQueue(song)
 
     private data class ScreenState(
         val tab: NowPlayingTab,

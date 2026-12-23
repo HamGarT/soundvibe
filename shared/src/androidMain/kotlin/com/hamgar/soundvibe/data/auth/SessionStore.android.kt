@@ -59,7 +59,7 @@ actual class SessionStore(context: Context) : SessionStorage {
     // something worth re-reading instead of re-attempting an ordinary signed-out phone.
     private var retryable = false
 
-    override suspend fun load(): StoredSession? {
+    actual override suspend fun load(): StoredSession? {
         val blob = appContext.sessionDataStore.data.first()[BLOB_KEY]
         if (blob == null) {
             retryable = false
@@ -89,9 +89,9 @@ actual class SessionStore(context: Context) : SessionStorage {
         }
     }
 
-    override suspend fun canRetryLoad(): Boolean = retryable
+    actual override suspend fun canRetryLoad(): Boolean = retryable
 
-    override suspend fun save(session: StoredSession) {
+    actual override suspend fun save(session: StoredSession) {
         val key = try {
             getOrCreateKey()
         } catch (t: Throwable) {
@@ -114,7 +114,7 @@ actual class SessionStore(context: Context) : SessionStorage {
         }
     }
 
-    override suspend fun clear() {
+    actual override suspend fun clear() {
         try {
             appContext.sessionDataStore.edit { it.remove(BLOB_KEY) }
             retryable = false

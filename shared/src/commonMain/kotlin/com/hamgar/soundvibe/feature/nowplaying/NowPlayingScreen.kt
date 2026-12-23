@@ -1,5 +1,10 @@
 package com.hamgar.soundvibe.feature.nowplaying
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,15 +40,14 @@ import com.hamgar.soundvibe.feature.nowplaying.component.PlaylistPickerSheet
 import com.hamgar.soundvibe.feature.nowplaying.component.NowPlayingControls
 import com.hamgar.soundvibe.feature.nowplaying.equalizer.EqualizerScreen
 import com.hamgar.soundvibe.feature.nowplaying.library.NowPlayingLibraryTab
-import com.hamgar.soundvibe.feature.nowplaying.lyrics.LyricsTab
-import com.hamgar.soundvibe.feature.nowplaying.song.SongTab
 import com.hamgar.soundvibe.feature.queue.QueueSheet
+import com.hamgar.soundvibe.feature.queue.SheetTransitionMillis
 import org.koin.compose.viewmodel.koinViewModel
 
 private val TabSeparator: Color
     @Composable @ReadOnlyComposable get() = SoundvibeColors.Overlay.copy(alpha = 0.18f)
 
-/** The turntable screen. Hosts the Library · Song · Lyrics tabs described in the design
+/** The player screen. Hosts the Library · Song · Lyrics tabs described in the design
  *  spec and, on top of everything, the queue sheet — a modal overlay rather than a
  *  route (see [com.hamgar.soundvibe.core.navigation.Route]).
  *
@@ -66,11 +70,20 @@ fun NowPlayingScreen(
     viewModel: NowPlayingViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val relatedTracks by viewModel.relatedTracks.collectAsStateWithLifecycle()
+    val baseTab = if (uiState.selectedTab == NowPlayingTab.LYRICS) NowPlayingTab.SONG else uiState.selectedTab
 
     Box(modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize().padding(contentPadding)) {
+        if (baseTab == NowPlayingTab.SONG) {
+            CoverPlayer(
+                state = uiState,
+                viewModel = viewModel,
+                onCollapse = onCollapse,
+                contentPadding = contentPadding,
+            )
+        } else Column(modifier = Modifier.fillMaxSize().padding(contentPadding)) {
             NowPlayingHeader(
-                selectedTab = uiState.selectedTab,
+                selectedTab = baseTab,
                 onTabSelected = viewModel::onTabSelected,
                 onCollapse = onCollapse,
                 onShare = onShare,
@@ -80,18 +93,7 @@ fun NowPlayingScreen(
             // which keeps the controls below pinned to the same place on every tab — the
             // point of hoisting them out of SongTab in the first place.
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                when (uiState.selectedTab) {
-                    NowPlayingTab.LIBRARY -> NowPlayingLibraryTab(modifier = Modifier.fillMaxSize())
-                    NowPlayingTab.SONG -> SongTab(
-                        playback = uiState.playback,
-                        spinRecord = uiState.spinRecord,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    NowPlayingTab.LYRICS -> LyricsTab(
-                        onEditLyrics = onOpenLyricsEditor,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+                NowPlayingLibraryTab(modifier = Modifier.fillMaxSize())
             }
 
             NowPlayingControls(
@@ -118,13 +120,30 @@ fun NowPlayingScreen(
             )
         }
 
+        AnimatedVisibility(
+            visible = uiState.selectedTab == NowPlayingTab.LYRICS,
+            enter = slideInVertically(tween(SheetTransitionMillis, easing = FastOutSlowInEasing)) { it },
+            exit = slideOutVertically(tween(SheetTransitionMillis, easing = FastOutSlowInEasing)) { it },
+            modifier = Modifier.matchParentSize(),
+        ) {
+            LyricsPlayer(
+                state = uiState,
+                viewModel = viewModel,
+                onEditLyrics = onOpenLyricsEditor,
+                onShare = onShare,
+                contentPadding = contentPadding,
+            )
+        }
+
         // Called unconditionally, with visibility passed in: wrapped in an `if`, dismissing
         // one would drop it from the composition instantly and there would be nothing left to
         // animate out.
         QueueSheet(
             visible = uiState.isQueueSheetVisible,
             queue = uiState.queue,
+            relatedTracks = relatedTracks,
             onItemClick = viewModel::onQueueItemSelected,
+            onRelatedClick = viewModel::onRelatedTrackAdded,
             onDismiss = viewModel::onQueueDismiss,
         )
 
@@ -141,6 +160,21 @@ fun NowPlayingScreen(
             listenerIds = uiState.listeners,
             audienceLabel = uiState.audienceLabel,
             onOpenAudience = viewModel::onAudienceClick,
+            showPlayerTools = true,
+            canBroadcast = uiState.canBroadcast,
+            isSharing = uiState.isSharing,
+            isEqualizerOn = uiState.equalizer.enabled,
+            speedLabel = uiState.playback.speed.label,
+            onLiveClick = viewModel::onLiveClick,
+            onEqClick = {
+                viewModel.onMoreDismiss()
+                viewModel.onEqClick()
+            },
+            onSpeedClick = viewModel::onSpeedClick,
+            onQueueClick = {
+                viewModel.onMoreDismiss()
+                viewModel.onQueueClick()
+            },
         )
 
         // After MoreSheet in the Box so it draws over it: opening this one closes that one,

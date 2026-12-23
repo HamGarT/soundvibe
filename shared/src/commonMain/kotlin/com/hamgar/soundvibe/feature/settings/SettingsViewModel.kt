@@ -91,6 +91,7 @@ class SettingsViewModel(
     /* ── Playback ─────────────────────────────────────────────────────────── */
     fun onGaplessToggled() = edit { it.copy(gaplessPlayback = !it.gaplessPlayback) }
     fun onSpinRecordToggled() = edit { it.copy(spinRecord = !it.spinRecord) }
+    fun onTurntablePlayerToggled() = edit { it.copy(turntablePlayer = !it.turntablePlayer) }
     fun onUtilityRowToggled() = edit { it.copy(showUtilityRow = !it.showUtilityRow) }
 
     /* ── Lyrics ───────────────────────────────────────────────────────────── */

@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerItem
 import platform.AVFoundation.AVPlayerItemDidPlayToEndTimeNotification
+import platform.AVFoundation.AVPlayerItemFailedToPlayToEndTimeNotification
 import platform.AVFoundation.currentTime
 import platform.AVFoundation.pause
 import platform.AVFoundation.rate
@@ -46,8 +47,10 @@ actual class AudioPlayer {
     actual val state: StateFlow<PlaybackState> = _state.asStateFlow()
 
     actual var onTrackEnded: (() -> Unit)? = null
+    actual var onPlaybackError: ((String) -> Unit)? = null
 
     private var endOfTrackObserver: NSObjectProtocol? = null
+    private var failedObserver: NSObjectProtocol? = null
 
     init {
         endOfTrackObserver = NSNotificationCenter.defaultCenter.addObserverForName(
@@ -69,8 +72,15 @@ actual class AudioPlayer {
         }
     }
 
+    actual fun replay() {
+        seekTo(0)
+        player.setRate(speed.multiplier)
+        _state.update { it.copy(isPlaying = true) }
+    }
+
     actual fun play(song: Song) {
         val item = AVPlayerItem(mediaUrl(song))
+        attachFailureObserver(item)
         player.replaceCurrentItemWithPlayerItem(item)
         // setRate rather than play(): play() is defined as rate = 1.0 and would drop the
         // session's speed on every track change.
@@ -85,6 +95,7 @@ actual class AudioPlayer {
 
     actual fun prepare(song: Song, positionMs: Long) {
         val item = AVPlayerItem(mediaUrl(song))
+        attachFailureObserver(item)
         // replaceCurrentItemWithPlayerItem leaves an AVPlayer paused unless rate is set, so
         // the item simply loads and waits at the seeked position.
         player.replaceCurrentItemWithPlayerItem(item)
@@ -176,6 +187,20 @@ actual class AudioPlayer {
     actual fun release() {
         endOfTrackObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         endOfTrackObserver = null
+        failedObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
+        failedObserver = null
+    }
+
+    private fun attachFailureObserver(item: AVPlayerItem) {
+        failedObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
+        failedObserver = NSNotificationCenter.defaultCenter.addObserverForName(
+            AVPlayerItemFailedToPlayToEndTimeNotification,
+            item,
+            NSOperationQueue.mainQueue,
+        ) { _ ->
+            _state.update { it.copy(isPlaying = false) }
+            onPlaybackError?.invoke(item.error?.localizedDescription ?: "Playback failed")
+        }
     }
 
     /** The AVPlayer item is left alone on purpose — see the expect declaration. */

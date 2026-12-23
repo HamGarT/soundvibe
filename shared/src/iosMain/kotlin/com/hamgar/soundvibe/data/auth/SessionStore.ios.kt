@@ -17,20 +17,20 @@ package com.hamgar.soundvibe.data.auth
  * and the rest of the auth stack works unchanged — nothing above [SessionStore] knows where
  * the bytes live.
  */
-actual class SessionStore {
+actual class SessionStore : SessionStorage {
 
     private var session: StoredSession? = null
 
-    override suspend fun load(): StoredSession? = session
+    actual override suspend fun load(): StoredSession? = session
 
     // In-memory only: nothing on disk to recover, so a restore can never be deferred.
-    override suspend fun canRetryLoad(): Boolean = false
+    actual override suspend fun canRetryLoad(): Boolean = false
 
-    override suspend fun save(session: StoredSession) {
+    actual override suspend fun save(session: StoredSession) {
         this.session = session
     }
 
-    override suspend fun clear() {
+    actual override suspend fun clear() {
         session = null
     }
 }

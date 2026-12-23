@@ -24,7 +24,15 @@ expect class AudioPlayer {
      */
     var onTrackEnded: (() -> Unit)?
 
+    /**
+     * Called when the engine fails to play the current track (bad URL, codec/network error).
+     * The repository uses this to surface a notice and skip instead of leaving silent playback.
+     */
+    var onPlaybackError: ((String) -> Unit)?
+
     fun play(song: Song)
+
+    fun replay()
 
     /**
      * Loads [song] seeked to [positionMs] but **paused**, for restoring a session on launch.

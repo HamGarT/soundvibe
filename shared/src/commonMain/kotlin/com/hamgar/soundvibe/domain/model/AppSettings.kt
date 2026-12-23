@@ -21,6 +21,7 @@ data class AppSettings(
     val crossfadeSeconds: Int = 0,
     val gaplessPlayback: Boolean = true,
     val spinRecord: Boolean = true,
+    val turntablePlayer: Boolean = false,
     val filmGrain: FilmGrainScope = FilmGrainScope.OFF,
     val filmGrainStrength: Int = 50,
     val frostedGlass: Boolean = true,

@@ -27,12 +27,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hamgar.soundvibe.core.common.formatStorageSize
-import com.hamgar.soundvibe.core.designsystem.component.GlobeGlyph
 import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.RefreshBox
 import com.hamgar.soundvibe.core.designsystem.component.ScreenHeader
@@ -57,57 +57,51 @@ fun SongsScreen(
     currentSongId: String?,
     isPlaying: Boolean,
     onBack: (() -> Unit)?,
-    onOpenOnlineSearch: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SongsViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     Column(modifier = modifier.fillMaxSize()) {
-        ScreenHeader(
-            title = if (uiState.isSelecting) "Select tracks" else "Songs",
-            // Back leaves the selection before it leaves the screen. Anything else loses a
-            // selection the user may have spent a while building, with no way to get it back.
-            onBack = if (uiState.isSelecting) viewModel::onClearSelection else onBack,
-            // Delete takes over the trailing slot during a selection.
-            //
-            // The header is the only part of this screen that does not scroll. The selection
-            // bar lives in the list, so selecting a track near the bottom of a long library
-            // used to mean scrolling all the way back up to reach the delete button. Search is
-            // also meaningless mid-selection, so the slot is free.
+        if (!uiState.isSelecting) {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, top = 40.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(
+                    text = "DOWNLOADS",
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontSize = 46.sp,
+                        fontWeight = FontWeight.Black,
+                    ),
+                    color = SoundvibeColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                )
+                SearchGlyph(
+                    color = SoundvibeColors.TextPrimary,
+                    modifier = Modifier.clickable {
+                        if (uiState.isSearchOpen) viewModel.onSearchClose() else viewModel.onSearchOpen()
+                    },
+                )
+                Text(
+                    text = "←",
+                    fontSize = 34.sp,
+                    color = SoundvibeColors.TextPrimary,
+                    modifier = Modifier.clickable { onBack?.invoke() },
+                )
+            }
+        } else ScreenHeader(
+            title = "Select tracks",
+            onBack = viewModel::onClearSelection,
             trailing = {
-                if (uiState.isSelecting) {
-                    HeaderDeleteAction(
-                        count = uiState.selectedCount,
-                        isDeleting = uiState.isDeleting,
-                        onClick = viewModel::onDeleteSelectedClick,
-                    )
-                } else {
-                    // The globe and the glass, as a pair of questions: "the rest of the
-                    // world" and "this device". Sizing the row rather than the glyphs keeps
-                    // the hit targets the same distance apart as the icons sit.
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        GlobeGlyph(
-                            color = SoundvibeColors.TextSecondary,
-                            modifier = Modifier.clickable(onClick = onOpenOnlineSearch),
-                        )
-                        SearchGlyph(
-                            // Tinted while open, so the header still says why the list is short
-                            // once the field has scrolled out of mind.
-                            color = if (uiState.isSearchOpen) {
-                                SoundvibeColors.Accent
-                            } else {
-                                SoundvibeColors.TextSecondary
-                            },
-                            modifier = Modifier.clickable {
-                                if (uiState.isSearchOpen) viewModel.onSearchClose() else viewModel.onSearchOpen()
-                            },
-                        )
-                    }
-                }
+                HeaderDeleteAction(
+                    count = uiState.selectedCount,
+                    isDeleting = uiState.isDeleting,
+                    onClick = viewModel::onDeleteSelectedClick,
+                )
             },
         )
 
@@ -180,12 +174,37 @@ fun SongsScreen(
 
                     uiState.permissionDenied -> item {
                         StatusMessage {
-                            Text(
-                                text = "Soundvibe needs access to your audio files to build your library.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = SoundvibeColors.TextSecondary,
-                                textAlign = TextAlign.Center,
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Text(
+                                    // Once the OS stops prompting, "tap to grant" would be a
+                                    // dead end: the request returns a denial and no dialog
+                                    // ever appears. The copy points at Settings instead, and the
+                                    // action below is the only one that can actually help.
+                                    text = if (uiState.permissionPermanentlyDenied) {
+                                        "Soundvibe needs access to your audio files. Turn it on " +
+                                            "in Settings to build your library."
+                                    } else {
+                                        "Soundvibe needs access to your audio files to build your library."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = SoundvibeColors.TextSecondary,
+                                    textAlign = TextAlign.Center,
+                                )
+                                if (uiState.permissionPermanentlyDenied) {
+                                    Text(
+                                        text = "OPEN SETTINGS",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SoundvibeColors.Accent,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable(onClick = viewModel::onOpenSettingsClick)
+                                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                                    )
+                                }
+                            }
                         }
                     }
 
