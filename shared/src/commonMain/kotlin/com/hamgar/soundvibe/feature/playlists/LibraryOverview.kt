@@ -48,6 +48,7 @@ import com.hamgar.soundvibe.core.designsystem.component.PlusGlyph
 import com.hamgar.soundvibe.core.designsystem.component.SearchField
 import com.hamgar.soundvibe.core.designsystem.component.SearchGlyph
 import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
+import com.hamgar.soundvibe.core.designsystem.component.filmGrain
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.domain.model.Playlist
 
@@ -186,10 +187,13 @@ private fun LibraryCard(
     icon: @Composable () -> Unit,
 ) {
     val ink = if (dark) Color.White else Color.Black
-    Column(
+    Box(
         modifier = modifier
             .height(142.dp)
             .clip(RoundedCornerShape(21.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Box(Modifier.fillMaxSize()
             .background(baseColor)
             .drawWithCache {
                 val leftGlow = Brush.radialGradient(
@@ -207,13 +211,16 @@ private fun LibraryCard(
                     drawRect(rightGlow)
                 }
             }
-            .clickable(onClick = onClick)
-            .padding(18.dp),
-        verticalArrangement = Arrangement.Bottom,
-    ) {
-        icon()
-        Text(title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, fontWeight = FontWeight.Black),
-            color = ink, maxLines = 1)
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.8f))
+            .filmGrain(enabled = true, strength = 65),
+        )
+        Column(
+            modifier = Modifier.fillMaxSize().padding(18.dp),
+            verticalArrangement = Arrangement.Bottom,
+        ) {
+            icon()
+            Text(title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, fontWeight = FontWeight.Black),
+                color = ink, maxLines = 1)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.8f))
+        }
     }
 }

@@ -16,6 +16,7 @@ import com.hamgar.soundvibe.domain.model.SleepTimer
 import com.hamgar.soundvibe.domain.model.ThemeMode
 import com.hamgar.soundvibe.domain.repository.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,6 +61,11 @@ private const val KEY_EQ_SPATIAL = "eq_spatial_audio"
 private const val KEY_LYRICS_PROVIDER_ORDER = "lyrics_provider_order"
 private const val KEY_LYRICS_PREFER_SYNCED = "lyrics_prefer_synced"
 private const val KEY_LYRICS_DONT_OVERWRITE = "lyrics_dont_overwrite"
+private const val KEY_GEMINI_API_KEY = "gemini_api_key"
+private const val KEY_INSIGHT_REQUEST_DAY = "insight_request_day"
+private const val KEY_INSIGHT_REQUEST_COUNT = "insight_request_count"
+private const val KEY_INSIGHT_LAUNCH_DAY = "insight_launch_day"
+private const val KEY_CACHED_INSIGHT = "cached_insight"
 
 /** Separates the band gains inside [KEY_EQ_GAINS] — one row, six numbers. */
 private const val GAIN_SEPARATOR = ","
@@ -88,7 +94,7 @@ class SettingsRepositoryImpl(
     override val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
     init {
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             // drop(1) skips the value just loaded — persisting it would be a no-op write on
             // every cold start.
             _settings.drop(1).collect { persist(it) }
@@ -109,7 +115,8 @@ class SettingsRepositoryImpl(
             // is plain text in a file on the device, and an unparseable one should fall back
             // to the preset rather than reach the palette.
             customAccentHex = stored[KEY_CUSTOM_ACCENT]?.let(AccentHex::normalize),
-            displayFont = stored.enum(KEY_DISPLAY_FONT, defaults.displayFont, DisplayFont.entries),
+            displayFont = if (stored[KEY_DISPLAY_FONT] == "ARCHIVO") DisplayFont.INTER
+                else stored.enum(KEY_DISPLAY_FONT, defaults.displayFont, DisplayFont.entries),
             glow = stored.enum(KEY_GLOW, defaults.glow, GlowLevel.entries),
             glowStyle = stored.enum(KEY_GLOW_STYLE, defaults.glowStyle, GlowStyle.entries),
             // Not checked for existence here: this runs on the main thread during startup,
@@ -152,6 +159,12 @@ class SettingsRepositoryImpl(
                 ?: defaults.lyricsPreferSynced,
             lyricsDontOverwrite = stored[KEY_LYRICS_DONT_OVERWRITE]?.toBooleanStrictOrNull()
                 ?: defaults.lyricsDontOverwrite,
+            geminiApiKey = stored[KEY_GEMINI_API_KEY]?.takeIf { it.isNotBlank() },
+            insightRequestDay = stored[KEY_INSIGHT_REQUEST_DAY]?.toLongOrNull() ?: -1L,
+            insightRequestCount = stored[KEY_INSIGHT_REQUEST_COUNT]?.toIntOrNull()
+                ?: if (stored[KEY_INSIGHT_REQUEST_DAY] != null) 1 else 0,
+            insightLaunchDay = stored[KEY_INSIGHT_LAUNCH_DAY]?.toLongOrNull() ?: -1L,
+            cachedInsight = stored[KEY_CACHED_INSIGHT],
         )
     }
 
@@ -225,6 +238,15 @@ class SettingsRepositoryImpl(
             queries.upsert(KEY_LYRICS_PROVIDER_ORDER, settings.lyricsProviderOrder.name)
             queries.upsert(KEY_LYRICS_PREFER_SYNCED, settings.lyricsPreferSynced.toString())
             queries.upsert(KEY_LYRICS_DONT_OVERWRITE, settings.lyricsDontOverwrite.toString())
+            settings.geminiApiKey
+                ?.takeIf { it.isNotBlank() }
+                ?.let { queries.upsert(KEY_GEMINI_API_KEY, it) }
+                ?: queries.delete(KEY_GEMINI_API_KEY)
+            queries.upsert(KEY_INSIGHT_REQUEST_DAY, settings.insightRequestDay.toString())
+            queries.upsert(KEY_INSIGHT_REQUEST_COUNT, settings.insightRequestCount.toString())
+            queries.upsert(KEY_INSIGHT_LAUNCH_DAY, settings.insightLaunchDay.toString())
+            settings.cachedInsight?.let { queries.upsert(KEY_CACHED_INSIGHT, it) }
+                ?: queries.delete(KEY_CACHED_INSIGHT)
         }
     }
 }

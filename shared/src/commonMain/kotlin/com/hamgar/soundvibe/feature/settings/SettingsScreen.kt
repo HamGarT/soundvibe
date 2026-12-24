@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -90,6 +91,7 @@ fun SettingsScreen(
     contentPadding: PaddingValues = PaddingValues(),
     onOpenSongs: () -> Unit = {},
     onOpenAdvancedAppearance: () -> Unit = {},
+    onOpenDailyInsight: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -247,6 +249,60 @@ fun SettingsScreen(
                             onToggle = viewModel::onUtilityRowToggled,
                             accent = accent,
                         )
+                    }
+                }
+
+                SectionLabel("AI (Gemini)", modifier = Modifier.padding(top = 28.dp, bottom = 12.dp))
+
+                FlatCard {
+                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                        Text(
+                            text = "Gemini API key",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = SettingsText,
+                        )
+                        Text(
+                            text = "Optional. Add a key to enable AI features like daily listening insights. Your key is stored locally on this device.",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                            color = SettingsMuted,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
+                        )
+                        OutlinedTextField(
+                            value = settings.geminiApiKey.orEmpty(),
+                            onValueChange = viewModel::onGeminiApiKeyChanged,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            placeholder = { Text("Paste your Gemini API key") },
+                        )
+                        if (!settings.geminiApiKey.isNullOrBlank()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(onClick = onOpenDailyInsight)
+                                    .padding(vertical = 14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Today's listening insight",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = SettingsText,
+                                    )
+                                    Text(
+                                        text = "A short AI note about what you listened to today",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                        color = SettingsMuted,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
+                                }
+                                Text(
+                                    text = "›",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = accent,
+                                )
+                            }
+                        }
                     }
                 }
 

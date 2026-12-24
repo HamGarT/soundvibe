@@ -71,6 +71,8 @@ import com.hamgar.soundvibe.feature.discovery.DiscoveryCategoryScreen
 import com.hamgar.soundvibe.feature.friends.FriendsScreen
 import com.hamgar.soundvibe.feature.friends.sent.SentRequestsScreen
 import com.hamgar.soundvibe.feature.home.HomeScreen
+import com.hamgar.soundvibe.feature.home.BubbleDiscoveryScreen
+import com.hamgar.soundvibe.feature.insight.DailyInsightScreen
 import com.hamgar.soundvibe.feature.lyricseditor.LyricsEditorScreen
 import com.hamgar.soundvibe.feature.nowplaying.NowPlayingScreen
 import com.hamgar.soundvibe.feature.onlinemusic.OnlineArtistShelfScreen
@@ -89,6 +91,8 @@ import com.hamgar.soundvibe.feature.settings.SettingsScreen
 import com.hamgar.soundvibe.feature.settings.advanced.AdvancedAppearanceScreen
 import com.hamgar.soundvibe.feature.songs.SongsScreen
 import com.hamgar.soundvibe.feature.topsongs.TopSongsScreen
+import com.hamgar.soundvibe.feature.topsongs.ListeningRecapScreen
+import com.hamgar.soundvibe.feature.topsongs.TopSongsPosterScreen
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
@@ -127,6 +131,7 @@ fun App() {
         // The whole trail, not just where we are: the system back button needs somewhere to go,
         // and a crate reachable from two places needs to return to whichever one opened it.
         // Never empty — Home is the floor, and popping stops there.
+        val appViewModel: AppViewModel = koinViewModel()
         val backStack = remember { mutableStateListOf<Route>(Route.Home) }
         val route = backStack.last()
 
@@ -176,14 +181,16 @@ fun App() {
         LaunchedEffect(deepLink) {
             // Consumed, not just read: a rotation re-runs this effect, and a destination left
             // in the slot would drag the user back out of wherever they had navigated to.
-            pendingDeepLink.consume()?.let { selectTab(it) }
+            pendingDeepLink.consume()?.let {
+                appViewModel.dismissBubbleDiscovery()
+                selectTab(it)
+            }
         }
 
         // Screens report when they put up a modal, because the mini player would otherwise
         // draw over it: the bar is an overlay on top of the content, so it outranks anything
         // a screen raises from inside its own slot. See PlaylistDetailScreen.
         var modalOpen by remember { mutableStateOf(false) }
-        val appViewModel: AppViewModel = koinViewModel()
         // The one thing app start cannot wait for: a device opened before first unlock keeps
         // its Keystore closed until then, so the startup restore fails with nothing wrong. Redo
         // it whenever the app returns to the foreground — AppViewModel decides whether the
@@ -384,9 +391,10 @@ fun App() {
                                 onOpenSongs = { push(Route.Downloads) },
                                 onOpenPlaylists = { push(Route.Playlists) },
                                 onOpenCrate = { push(Route.PlaylistDetail(it)) },
-                                onOpenTopSongs = { push(Route.TopSongs) },
+                                onOpenTopSongs = { push(Route.ListeningRecap) },
                                 onOpenNowPlaying = { push(Route.NowPlaying) },
                                 onOpenFriends = { push(Route.Friends) },
+                                onOpenOnlineSearch = { selectTab(Route.OnlineSearch) },
                                 // A charted artist opens the same internet artist page a
                                 // search result does — one destination for both.
                                 onOpenArtist = { row ->
@@ -610,6 +618,16 @@ fun App() {
                                 onBack = { pop() },
                                 modifier = contentModifier,
                             )
+                            Route.ListeningRecap -> ListeningRecapScreen(
+                                onBack = { pop() },
+                                onOpenTopSongs = { push(Route.TopSongsPoster) },
+                                modifier = contentModifier,
+                            )
+                            Route.TopSongsPoster -> TopSongsPosterScreen(
+                                onBack = { pop() },
+                                onOpenFullRanking = { push(Route.TopSongs) },
+                                modifier = contentModifier,
+                            )
                             // The one destination behind an account. Dismissing backs out rather than
                             // leaving the user on an empty Friends screen they cannot use.
                             Route.Friends -> AuthGate(
@@ -661,6 +679,7 @@ fun App() {
                                 onBack = null,
                                 onOpenSongs = { push(Route.Downloads) },
                                 onOpenAdvancedAppearance = { push(Route.AdvancedAppearance) },
+                                onOpenDailyInsight = { push(Route.DailyInsight) },
                                 contentPadding = contentPadding,
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -673,6 +692,8 @@ fun App() {
                                 contentPadding = contentPadding,
                                 modifier = Modifier.fillMaxSize(),
                             )
+                            // Drawn as a full-screen overlay below, outside the Scaffold.
+                            Route.DailyInsight -> Unit
                         }
                         }
                     }
@@ -697,6 +718,18 @@ fun App() {
                     )
                 }
                 }
+            }
+
+            if (appViewModel.showLaunchInsight) {
+                DailyInsightScreen(onClose = appViewModel::dismissBubbleDiscovery)
+            } else if (appViewModel.showBubbleDiscovery) {
+                BubbleDiscoveryScreen(
+                    onContinue = appViewModel::dismissBubbleDiscovery,
+                )
+            }
+
+            if (route == Route.DailyInsight) {
+                DailyInsightScreen(onClose = { pop() })
             }
         }
     }
@@ -736,13 +769,16 @@ private fun titleFor(route: Route): String = when (route) {
     is Route.OnlineArtistSongs -> "Artist"
     is Route.OnlineArtistShelf -> route.title
     Route.TopSongs -> "Top songs"
+    Route.TopSongsPoster -> "My top songs"
+    Route.ListeningRecap -> "Your music"
     Route.Friends -> "Friends"
     Route.SentRequests -> "Sent requests"
     Route.NowPlaying -> "Now Playing"
     Route.Settings -> "Settings"
     Route.LyricsEditor -> "Edit lyrics"
     Route.AdvancedAppearance -> "Advanced"
-    // Never shown — the screen draws its own header. Present to keep this exhaustive.
+    Route.DailyInsight -> "Daily insight"
+    // Never shown �?" the screen draws its own header. Present to keep this exhaustive.
     Route.OnlineSearch -> "Online search"
     is Route.DiscoveryCategory -> "Browse"
 }

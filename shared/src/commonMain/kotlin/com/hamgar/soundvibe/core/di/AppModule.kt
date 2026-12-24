@@ -7,6 +7,7 @@ import com.hamgar.soundvibe.data.local.database.DatabaseDriverFactory
 import com.hamgar.soundvibe.data.push.PushRegistrar
 import com.hamgar.soundvibe.data.push.PushTokens
 import com.hamgar.soundvibe.data.remote.auth.AuthApi
+import com.hamgar.soundvibe.data.remote.ai.GeminiInsightService
 import com.hamgar.soundvibe.data.remote.lyrics.LrclibProvider
 import com.hamgar.soundvibe.data.remote.lyrics.LyricsProvider
 import com.hamgar.soundvibe.data.remote.lyrics.RemoteLyricsFetcher
@@ -63,6 +64,7 @@ import com.hamgar.soundvibe.domain.usecase.auth.ObserveAuthStateUseCase
 import com.hamgar.soundvibe.domain.usecase.auth.RegisterUseCase
 import com.hamgar.soundvibe.domain.usecase.auth.RestoreSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.auth.RetryRestoreSessionUseCase
+import com.hamgar.soundvibe.domain.usecase.ai.GenerateDailyInsightUseCase
 import com.hamgar.soundvibe.domain.usecase.discovery.ClearRecentSearchesUseCase
 import com.hamgar.soundvibe.domain.usecase.discovery.ObserveRecentSearchesUseCase
 import com.hamgar.soundvibe.domain.usecase.discovery.RecordSearchUseCase
@@ -77,6 +79,7 @@ import com.hamgar.soundvibe.domain.usecase.lyrics.GetLyricsUseCase
 import com.hamgar.soundvibe.domain.usecase.lyrics.ObserveLyricsUseCase
 import com.hamgar.soundvibe.domain.usecase.lyrics.SaveLyricsUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadGlobalArtistsUseCase
+import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadGlobalSongsUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadOnlineArtistSectionUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadOnlineArtistTracksUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadOnlineCollectionUseCase
@@ -196,6 +199,7 @@ val appModule = module {
 
     // Auth is only reached for by the social features; the rest of the app works signed out.
     single { soundvibeHttpClient() }
+    single { GeminiInsightService(get()) }
     // Internet music over YouTube Music's InnerTube API. Shares the process-wide client
     // above — the same engine, timeout and JSON config — because there is nothing about a
     // search request that needs its own.
@@ -306,12 +310,14 @@ val appModule = module {
 
     factory { ObserveSettingsUseCase(get()) }
     factory { UpdateSettingsUseCase(get()) }
+    factory { GenerateDailyInsightUseCase(get(), get(), get(), get()) }
 
     factory { SearchOnlineUseCase(get()) }
     factory { LoadOnlineCollectionUseCase(get()) }
     factory { LoadOnlineArtistTracksUseCase(get()) }
     factory { LoadOnlineArtistSectionUseCase(get()) }
     factory { LoadGlobalArtistsUseCase(get()) }
+    factory { LoadGlobalSongsUseCase(get()) }
     factory { ObserveOnlineTracksUseCase(get()) }
     factory { SaveOnlineTrackUseCase(get()) }
 }

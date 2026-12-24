@@ -61,6 +61,9 @@ class OnlineMusicRepositoryImpl(
     override suspend fun globalTopArtists(): List<OnlineSearchRow.Artist> =
         api.browseChartsArtists().mapNotNull { it.toArtistRow() }
 
+    override suspend fun globalTopSongs(): List<Song> =
+        api.browseChartsSongs().mapNotNull { it.toSong() }
+
     override suspend fun resolveStream(song: Song): Song {
         // A local file already carries its own uri — the one path where the "live" part of
         // the contract costs nothing.

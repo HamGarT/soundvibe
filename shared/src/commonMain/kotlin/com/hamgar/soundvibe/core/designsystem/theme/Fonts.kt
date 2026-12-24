@@ -8,7 +8,7 @@ import com.hamgar.soundvibe.domain.model.DisplayFont
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.FontResource
 import soundvibe.shared.generated.resources.Res
-import soundvibe.shared.generated.resources.archivo
+import soundvibe.shared.generated.resources.inter
 import soundvibe.shared.generated.resources.bricolage_grotesque
 import soundvibe.shared.generated.resources.host_grotesk
 import soundvibe.shared.generated.resources.jetbrains_mono
@@ -38,7 +38,7 @@ import soundvibe.shared.generated.resources.pixelify_sans
 @Composable
 fun displayFamily(font: DisplayFont): FontFamily = when (font) {
     DisplayFont.BRICOLAGE -> variableFamily(Res.font.bricolage_grotesque)
-    DisplayFont.ARCHIVO -> variableFamily(Res.font.archivo)
+    DisplayFont.INTER -> variableFamily(Res.font.inter)
     DisplayFont.HOST_GROTESK -> variableFamily(Res.font.host_grotesk)
     DisplayFont.PIXELIFY -> variableFamily(Res.font.pixelify_sans)
 }

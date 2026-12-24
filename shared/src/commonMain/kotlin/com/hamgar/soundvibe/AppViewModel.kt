@@ -2,7 +2,11 @@ package com.hamgar.soundvibe
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.hamgar.soundvibe.core.permissions.PermissionController
+import com.hamgar.soundvibe.core.common.localDayIndex
 import com.hamgar.soundvibe.data.player.PlaybackSessionRecorder
 import com.hamgar.soundvibe.data.push.PushRegistrar
 import com.hamgar.soundvibe.data.streaming.PresenceAnnouncer
@@ -10,6 +14,8 @@ import com.hamgar.soundvibe.domain.usecase.auth.RestoreSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.auth.RetryRestoreSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ScanLibraryUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.RestorePlaybackSessionUseCase
+import com.hamgar.soundvibe.domain.repository.SettingsRepository
+import com.hamgar.soundvibe.domain.usecase.ai.GenerateDailyInsightUseCase
 import kotlinx.coroutines.launch
 
 /**
@@ -42,12 +48,35 @@ class AppViewModel(
     private val restorePlaybackSession: RestorePlaybackSessionUseCase,
     private val restoreSession: RestoreSessionUseCase,
     private val retryRestoreSession: RetryRestoreSessionUseCase,
+    private val settingsRepository: SettingsRepository,
     @Suppress("unused") private val recorder: PlaybackSessionRecorder,
     @Suppress("unused") private val presenceAnnouncer: PresenceAnnouncer,
     @Suppress("unused") private val pushRegistrar: PushRegistrar,
 ) : ViewModel() {
 
+    // Kept in the process-scoped ViewModel so rotation does not replay this screen, while a
+    // fresh app process starts with it visible again.
+    var showBubbleDiscovery by mutableStateOf(false)
+        private set
+    var showLaunchInsight by mutableStateOf(false)
+        private set
+
+    fun dismissBubbleDiscovery() {
+        showBubbleDiscovery = false
+        showLaunchInsight = false
+    }
+
     init {
+        val settings = settingsRepository.settings.value
+        val day = localDayIndex()
+        showLaunchInsight = !settings.geminiApiKey.isNullOrBlank() &&
+            (settings.insightLaunchDay < 0 || day - settings.insightLaunchDay >= 2) &&
+            (settings.insightRequestDay != day ||
+                settings.insightRequestCount < GenerateDailyInsightUseCase.DAILY_INSIGHT_LIMIT ||
+                settings.cachedInsight != null)
+        showBubbleDiscovery = !showLaunchInsight
+        if (showLaunchInsight) settingsRepository.update { it.copy(insightLaunchDay = day) }
+
         // Its own coroutine, ahead of the library scan rather than behind it: reading stored
         // credentials is fast and local, while a scan can take seconds on a full device.
         // Chained after it, AuthState would sit at Unknown long enough for a user who opened

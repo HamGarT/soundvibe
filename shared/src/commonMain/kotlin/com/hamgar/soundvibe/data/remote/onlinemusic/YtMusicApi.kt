@@ -249,6 +249,18 @@ class YtMusicApi(private val client: HttpClient) {
         return parseChartsArtists(response.bodyAsText())
     }
 
+    suspend fun browseChartsSongs(): List<Track> {
+        val response = client.post(BROWSE_URL) {
+            contentType(ContentType.Application.Json)
+            header("User-Agent", WEB_USER_AGENT)
+            setBody(browseRequest(CHARTS_BROWSE_ID))
+        }
+        if (response.status.value !in 200..299) {
+            throw YtMusicException("Charts failed: HTTP ${response.status.value}")
+        }
+        return parseChartsSongs(response.bodyAsText())
+    }
+
     private suspend fun browse(browseId: String): List<Track> {
         val response = client.post(BROWSE_URL) {
             contentType(ContentType.Application.Json)
@@ -832,6 +844,21 @@ internal fun parseChartsArtists(text: String): List<YtMusicApi.Track> {
     return shelf.arrOrNull("contents").orEmpty()
         .mapNotNull { item ->
             item.objOrNull("musicResponsiveListItemRenderer")?.let(::chartArtistRow)
+        }
+        .distinctBy(YtMusicApi.Track::rowKey)
+}
+
+internal fun parseChartsSongs(text: String): List<YtMusicApi.Track> {
+    val root = parseJson(text) ?: throw YtMusicException("Charts response was not JSON")
+    val shelf = root.findCarousels().firstOrNull {
+        carouselTitle(it).contains("top songs", ignoreCase = true)
+    } ?: return emptyList()
+    return shelf.arrOrNull("contents").orEmpty()
+        .mapNotNull { item ->
+            item.objOrNull("musicTwoRowItemRenderer")?.toVideoTrack()
+                ?: item.objOrNull("musicResponsiveListItemRenderer")
+                    ?.let(::parseResponsiveRow)
+                    ?.takeIf { it.videoId != null }
         }
         .distinctBy(YtMusicApi.Track::rowKey)
 }

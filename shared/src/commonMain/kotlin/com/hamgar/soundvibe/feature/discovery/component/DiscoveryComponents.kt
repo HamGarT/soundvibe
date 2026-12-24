@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkImage
 import com.hamgar.soundvibe.core.designsystem.component.SectionHeader
+import com.hamgar.soundvibe.core.designsystem.component.filmGrain
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.domain.model.DiscoveryCategory
 import com.hamgar.soundvibe.domain.model.SongArtwork
@@ -145,6 +147,9 @@ fun CategoryTile(
         modifier = modifier
             .height(tileHeight)
             .clip(shape)
+            .clickable(onClick = onClick),
+    ) {
+        Box(Modifier.fillMaxSize()
             .background(palette.base)
             .drawWithCache {
                 val first = Brush.radialGradient(
@@ -162,8 +167,8 @@ fun CategoryTile(
                     drawRect(second)
                 }
             }
-            .clickable(onClick = onClick),
-    ) {
+            .filmGrain(enabled = true, strength = 65),
+        )
         Text(
             text = category.title.take(2).uppercase(),
             style = MaterialTheme.typography.displayLarge.copy(fontSize = 76.sp, fontWeight = FontWeight.Black),

@@ -102,6 +102,12 @@ class SettingsViewModel(
 
     fun onLyricsDontOverwriteToggled() = edit { it.copy(lyricsDontOverwrite = !it.lyricsDontOverwrite) }
 
+    fun onGeminiApiKeyChanged(value: String) = edit {
+        val key = value.takeIf { candidate -> candidate.isNotBlank() }
+        if (it.geminiApiKey == key) it
+        else it.copy(geminiApiKey = key, insightLaunchDay = -1L, cachedInsight = null)
+    }
+
     /** Takes effect immediately — the library is filtered as it is read, not as it is scanned,
      *  so nothing has to be re-read from the device. */
     fun onIncludeVoiceNotesToggled() = edit { it.copy(includeVoiceNotes = !it.includeVoiceNotes) }

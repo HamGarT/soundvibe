@@ -79,6 +79,8 @@ interface OnlineMusicRepository {
      */
     suspend fun globalTopArtists(): List<OnlineSearchRow.Artist>
 
+    suspend fun globalTopSongs(): List<Song>
+
     /**
      * A copy of [song] whose [Song.uri] is a live stream URL the players can open.
      *

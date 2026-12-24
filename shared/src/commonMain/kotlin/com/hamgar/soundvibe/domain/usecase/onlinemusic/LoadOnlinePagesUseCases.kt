@@ -50,3 +50,7 @@ class LoadOnlineArtistSectionUseCase(private val online: OnlineMusicRepository) 
 class LoadGlobalArtistsUseCase(private val online: OnlineMusicRepository) {
     suspend operator fun invoke(): List<OnlineSearchRow.Artist> = online.globalTopArtists()
 }
+
+class LoadGlobalSongsUseCase(private val online: OnlineMusicRepository) {
+    suspend operator fun invoke(): List<Song> = online.globalTopSongs()
+}

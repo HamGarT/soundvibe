@@ -3,6 +3,10 @@ package com.hamgar.soundvibe.feature.home
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.SectionHeader
+import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.domain.model.OnlineSearchRow
 import com.hamgar.soundvibe.domain.model.SongArtwork
 import com.hamgar.soundvibe.feature.home.component.ArtistPortraitRow
@@ -18,8 +23,8 @@ import com.hamgar.soundvibe.feature.home.component.CratesRow
 import com.hamgar.soundvibe.feature.home.component.FriendsRow
 import com.hamgar.soundvibe.feature.home.component.HomeHeadline
 import com.hamgar.soundvibe.feature.home.component.ListeningNowRow
-import com.hamgar.soundvibe.feature.home.component.MusicBubbles
-import com.hamgar.soundvibe.feature.home.component.RecentlyPlayedCarousel
+import com.hamgar.soundvibe.feature.home.component.OnlineTopSongsRow
+import com.hamgar.soundvibe.feature.home.component.RecentlyPlayedArtworkRow
 import com.hamgar.soundvibe.feature.home.component.TopSongsRow
 import com.hamgar.soundvibe.feature.home.component.VisualizerPanel
 import kotlinx.coroutines.flow.collect
@@ -44,6 +49,7 @@ fun HomeScreen(
     onOpenTopSongs: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onOpenFriends: () -> Unit,
+    onOpenOnlineSearch: () -> Unit,
     /** One artist row — charted or the listener's own — opens their YouTube Music page. */
     onOpenArtist: (OnlineSearchRow.Artist) -> Unit,
     modifier: Modifier = Modifier, // Modifier lets me customize the appearance, layout, and behavior of a composable, similar to how CSS styles HTML elements.
@@ -74,16 +80,6 @@ fun HomeScreen(
             HomeHeadline(modifier = Modifier.padding(horizontal = PageMargin))
         }
 
-        if (uiState.bubbleSongs.isNotEmpty()) {
-            item {
-                MusicBubbles(
-                    songs = uiState.bubbleSongs,
-                    onSongClick = viewModel::onBubbleClick,
-                    modifier = Modifier.padding(horizontal = PageMargin, vertical = 14.dp),
-                )
-            }
-        }
-
         if (uiState.recentlyPlayed.isNotEmpty()) {
             item {
                 SectionHeader(
@@ -96,16 +92,13 @@ fun HomeScreen(
                 )
             }
         }
-        // Hidden until something has actually been played, like the sections above —
-        // "Recently played" with nothing under it reads as broken rather than as empty.
-        item {
-            RecentlyPlayedCarousel(
-                songs = uiState.recentlyPlayed,
-                currentSongId = uiState.nowSpinning.currentSong?.id,
-                isNowPlaying = uiState.nowSpinning.isPlaying,
-                onSongClick = { viewModel.onSongClick(it) },
-                modifier = Modifier.padding(horizontal = PageMargin),
-            )
+        if (uiState.recentlyPlayed.isNotEmpty()) {
+            item {
+                RecentlyPlayedArtworkRow(
+                    songs = uiState.recentlyPlayed,
+                    onSongClick = viewModel::onSongClick,
+                )
+            }
         }
 
         if (uiState.visibleCrates.isNotEmpty()) {
@@ -122,11 +115,12 @@ fun HomeScreen(
             item {
                 CratesRow(
                     crates = uiState.visibleCrates,
-                    covers = uiState.crateCovers,
+                    artwork = uiState.crateArtwork,
                     onCrateClick = { onOpenCrate(it.id) },
                 )
             }
         }
+
         item {
             // The richer row when there is someone to name, the plain door otherwise. Friends
             // must always be reachable from Home: gating the only entrance on presence — which
@@ -147,6 +141,44 @@ fun HomeScreen(
                 // Inherits the friends row's bottom rule — there is always one above it now.
                 showTopRule = false,
             )
+        }
+
+        item {
+            SectionHeader(
+                title = if (uiState.onlineSongsStatus == OnlineSongsStatus.CHARTS) {
+                    "Top songs on YouTube Music"
+                } else {
+                    "YouTube Music"
+                },
+                actionLabel = "Browse",
+                onActionClick = onOpenOnlineSearch,
+                modifier = Modifier.padding(horizontal = PageMargin)
+                    .padding(top = 18.dp, bottom = 12.dp),
+            )
+        }
+        item {
+            when (uiState.onlineSongsStatus) {
+                OnlineSongsStatus.CHARTS, OnlineSongsStatus.SEARCH -> OnlineTopSongsRow(
+                    songs = uiState.globalSongs,
+                    onSongClick = viewModel::onGlobalSongClick,
+                    showRank = uiState.onlineSongsStatus == OnlineSongsStatus.CHARTS,
+                )
+                OnlineSongsStatus.LOADING -> CircularProgressIndicator(
+                    modifier = Modifier.padding(horizontal = PageMargin, vertical = 12.dp),
+                )
+                OnlineSongsStatus.UNAVAILABLE -> {
+                    Text(
+                        text = "Online music couldn't load right now.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SoundvibeColors.TextSecondary,
+                        modifier = Modifier.padding(horizontal = PageMargin),
+                    )
+                    TextButton(
+                        onClick = viewModel::refreshGlobalSongs,
+                        modifier = Modifier.padding(horizontal = PageMargin),
+                    ) { Text("Retry") }
+                }
+            }
         }
 
         // Under the headline rather than behind it, and full-bleed while the headline holds

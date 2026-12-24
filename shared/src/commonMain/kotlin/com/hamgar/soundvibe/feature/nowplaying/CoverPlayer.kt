@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Help
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.QueueMusic
@@ -159,6 +163,7 @@ internal fun CoverPlayer(
                     contentAlignment = Alignment.Center,
                 ) {
                     HeartGlyph(filled = false, color = ink)
+
                 }
             }
             val progress = if (playback.durationMs > 0L) {
@@ -247,13 +252,13 @@ internal fun CoverPlayer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 PlayerAction("Add to Crate", Modifier.weight(1.2f), onClick = viewModel::onAddToPlaylistClick) {
-                    Icon(Icons.Outlined.PlaylistAdd, null, Modifier.size(20.dp), tint = ink)
+                    Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, null, Modifier.size(20.dp), tint = ink)
                 }
                 PlayerAction("Lyrics", Modifier.weight(0.9f), onClick = { viewModel.onTabSelected(NowPlayingTab.LYRICS) }) {
                     Icon(Icons.Outlined.MusicNote, null, Modifier.size(20.dp), tint = ink)
                 }
                 PlayerAction("Queue", Modifier.weight(0.9f), onClick = viewModel::onQueueClick) {
-                    Icon(Icons.Outlined.QueueMusic, null, Modifier.size(20.dp), tint = ink)
+                    Icon(Icons.AutoMirrored.Outlined.QueueMusic, null, Modifier.size(20.dp), tint = ink)
                 }
             }
         }

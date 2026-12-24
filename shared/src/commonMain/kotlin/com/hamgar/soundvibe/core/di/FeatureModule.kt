@@ -17,17 +17,19 @@ import com.hamgar.soundvibe.feature.onlinesearch.OnlineSearchViewModel
 import com.hamgar.soundvibe.feature.player.PlayerViewModel
 import com.hamgar.soundvibe.feature.playlists.PlaylistsViewModel
 import com.hamgar.soundvibe.feature.playlists.detail.PlaylistDetailViewModel
+import com.hamgar.soundvibe.feature.insight.DailyInsightViewModel
 import com.hamgar.soundvibe.feature.settings.SettingsViewModel
 import com.hamgar.soundvibe.feature.settings.advanced.AdvancedAppearanceViewModel
 import com.hamgar.soundvibe.feature.songs.SongsViewModel
 import com.hamgar.soundvibe.feature.topsongs.TopSongsViewModel
+import com.hamgar.soundvibe.feature.topsongs.ListeningRecapViewModel
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val featureModule = module {
-    viewModel { AppViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { AppViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { PlayerViewModel(get(), get(), get()) }
-    viewModel { HomeViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { HomeViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { SongsViewModel(get(), get(), get(), get(), get()) }
     viewModel { PlaylistsViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
 
@@ -43,6 +45,7 @@ val featureModule = module {
         )
     }
     viewModel { TopSongsViewModel(get(), get()) }
+    viewModel { ListeningRecapViewModel(get(), get(), get()) }
     viewModel { OnlineSearchViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
 
     // Scoped to one category, like the album and crate pages: the catalog id is handed in by
@@ -80,4 +83,5 @@ val featureModule = module {
     viewModel { LyricsEditorViewModel(get(), get(), get(), get(), get()) }
     viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { AdvancedAppearanceViewModel(get(), get(), get()) }
+    viewModel { DailyInsightViewModel(get(), get()) }
 }

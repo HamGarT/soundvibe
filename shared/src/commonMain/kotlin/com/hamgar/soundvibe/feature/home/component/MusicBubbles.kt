@@ -54,6 +54,10 @@ private val BubblePositions = listOf(
     BubblePosition(0.02f, 226, 0.26f),
     BubblePosition(0.68f, 256, 0.25f),
     BubblePosition(0.25f, 314, 0.20f),
+    BubblePosition(0.48f, 346, 0.28f),
+    BubblePosition(0.02f, 390, 0.19f),
+    BubblePosition(0.76f, 386, 0.20f),
+    BubblePosition(0.30f, 442, 0.22f),
 )
 
 private const val TwoPi = (2 * PI).toFloat()
@@ -63,9 +67,10 @@ fun MusicBubbles(
     songs: List<Song>,
     onSongClick: (Song) -> Unit,
     modifier: Modifier = Modifier,
+    fullScreen: Boolean = false,
 ) {
     BoxWithConstraints(
-        modifier = modifier.fillMaxWidth().height(410.dp)
+        modifier = if (fullScreen) modifier.fillMaxSize() else modifier.fillMaxWidth().height(410.dp)
             .clip(RoundedCornerShape(28.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF11101C), Color(0xFF050509)))),
     ) {
@@ -87,12 +92,14 @@ fun MusicBubbles(
                 drawCircle(Color(0x667C83B8), radius, center, style = Stroke(1.dp.toPx()))
             }
         }
-        Text(
-            "YOUR MUSIC, IN ORBIT",
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            color = Color.White.copy(alpha = 0.74f),
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 20.dp, top = 18.dp),
-        )
+        if (!fullScreen) {
+            Text(
+                "YOUR MUSIC, IN ORBIT",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = Color.White.copy(alpha = 0.74f),
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 20.dp, top = 18.dp),
+            )
+        }
         songs.take(BubblePositions.size).forEachIndexed { index, song ->
             val position = BubblePositions[index]
             MusicBubble(
@@ -100,7 +107,10 @@ fun MusicBubbles(
                 onClick = { onSongClick(song) },
                 // Each bubble gets its own offset so they don't move in sync
                 phaseOffset = index * 1.3f,
-                modifier = Modifier.offset(x = maxWidth * position.x, y = position.y.dp)
+                modifier = Modifier.offset(
+                    x = maxWidth * position.x,
+                    y = if (fullScreen) maxHeight * (0.25f + position.y / 1200f) else position.y.dp,
+                )
                     .size(maxWidth * position.size),
             )
         }

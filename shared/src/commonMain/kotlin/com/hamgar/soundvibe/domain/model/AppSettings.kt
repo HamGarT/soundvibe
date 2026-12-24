@@ -37,6 +37,12 @@ data class AppSettings(
     val lyricsProviderOrder: LyricsProviderOrder = LyricsProviderOrder.LRCLIB_FIRST,
     val lyricsPreferSynced: Boolean = true,
     val lyricsDontOverwrite: Boolean = true,
+    /** Optional Gemini API key. When set, AI features are enabled. */
+    val geminiApiKey: String? = null,
+    val insightRequestDay: Long = -1L,
+    val insightRequestCount: Int = 0,
+    val insightLaunchDay: Long = -1L,
+    val cachedInsight: String? = null,
 ) {
     companion object {
         val CROSSFADE_RANGE = 0..12
@@ -47,7 +53,7 @@ data class AppSettings(
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 enum class DisplayFont(val displayName: String, val shortLabel: String) {
     BRICOLAGE("Bricolage Grotesque", "Bric"),
-    ARCHIVO("Archivo", "Archivo"),
+    INTER("Inter", "Inter"),
     HOST_GROTESK("Host Grotesk", "Host"),
 
     PIXELIFY("Pixelify Sans", "Pixel"),
