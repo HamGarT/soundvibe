@@ -31,6 +31,8 @@ data class PresenceUpdate(
     val album: String = "",
     @kotlinx.serialization.SerialName("duration_ms") val durationMs: Long = 0L,
     @kotlinx.serialization.SerialName("position_ms") val positionMs: Long = 0L,
+    @kotlinx.serialization.SerialName("album_art_uri") val albumArtUri: String = "",
+    @kotlinx.serialization.SerialName("is_playing") val isPlaying: Boolean = true,
 )
 
 /**

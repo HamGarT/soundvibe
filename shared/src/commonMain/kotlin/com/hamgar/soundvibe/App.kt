@@ -69,6 +69,7 @@ import com.hamgar.soundvibe.feature.auth.AuthGate
 import com.hamgar.soundvibe.feature.auth.AuthReason
 import com.hamgar.soundvibe.feature.discovery.DiscoveryCategoryScreen
 import com.hamgar.soundvibe.feature.friends.FriendsScreen
+import com.hamgar.soundvibe.feature.friends.ListeningTogetherScreen
 import com.hamgar.soundvibe.feature.friends.sent.SentRequestsScreen
 import com.hamgar.soundvibe.feature.home.HomeScreen
 import com.hamgar.soundvibe.feature.home.BubbleDiscoveryScreen
@@ -324,7 +325,7 @@ fun App() {
                     // the layout reserve a strip for it, and content stopping above the strip
                     // means nothing ever passes behind the glass. It is drawn over the content
                     // instead — see barShowing below.
-                    if (route != Route.NowPlaying && route != Route.LyricsEditor && !modalOpen) {
+                    if (route != Route.NowPlaying && route != Route.LyricsEditor && route != Route.ListeningTogether && !modalOpen) {
                         Column {
                             // Only on the top-level destinations. On a pushed page — a crate,
                             // advanced appearance — the way out is that page's own back
@@ -340,7 +341,6 @@ fun App() {
                                                 NavDestination.PLAYLISTS -> Route.Playlists
                                                 NavDestination.SEARCH -> Route.OnlineSearch
                                                 NavDestination.FRIENDS -> Route.Friends
-                                                NavDestination.SETTINGS -> Route.Settings
                                             },
                                         )
                                     },
@@ -366,7 +366,8 @@ fun App() {
                 // controls was one play button too many.
                 val song = playbackState.currentSong
                 val barShowing = song != null &&
-                    route != Route.NowPlaying && route != Route.LyricsEditor && !modalOpen
+                    route != Route.NowPlaying && route != Route.LyricsEditor &&
+                    route != Route.ListeningTogether && !modalOpen
 
                 // Measured rather than assumed. The bar's height follows its text, which
                 // follows the user's font scale, and a hardcoded figure would leave the last
@@ -394,6 +395,7 @@ fun App() {
                                 onOpenTopSongs = { push(Route.ListeningRecap) },
                                 onOpenNowPlaying = { push(Route.NowPlaying) },
                                 onOpenFriends = { push(Route.Friends) },
+                                onOpenSettings = { push(Route.Settings) },
                                 onOpenOnlineSearch = { selectTab(Route.OnlineSearch) },
                                 // A charted artist opens the same internet artist page a
                                 // search result does — one destination for both.
@@ -637,7 +639,19 @@ fun App() {
                             ) {
                                 FriendsScreen(
                                     onBack = { pop() },
+                                    onOpenSession = { push(Route.ListeningTogether) },
                                     onSentRequests = { push(Route.SentRequests) },
+                                    contentPadding = contentPadding,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            Route.ListeningTogether -> AuthGate(
+                                reason = AuthReason.SeeFriends,
+                                onDismiss = { pop() },
+                                modifier = Modifier.fillMaxSize().padding(contentPadding),
+                            ) {
+                                ListeningTogetherScreen(
+                                    onBack = { pop() },
                                     contentPadding = contentPadding,
                                     modifier = Modifier.fillMaxSize(),
                                 )
@@ -675,8 +689,8 @@ fun App() {
                             // Given the raw size and the padding separately: its background is
                             // full-bleed while its content stays inside the safe area.
                             Route.Settings -> SettingsScreen(
-                                // A tab now, reached from the bar rather than pushed over Home.
-                                onBack = null,
+                                // Opened from Home's header, with a way back to the same page.
+                                onBack = { pop() },
                                 onOpenSongs = { push(Route.Downloads) },
                                 onOpenAdvancedAppearance = { push(Route.AdvancedAppearance) },
                                 onOpenDailyInsight = { push(Route.DailyInsight) },
@@ -753,7 +767,6 @@ private val Route.navDestination: NavDestination?
         Route.Playlists -> NavDestination.PLAYLISTS
         Route.OnlineSearch -> NavDestination.SEARCH
         Route.Friends -> NavDestination.FRIENDS
-        Route.Settings -> NavDestination.SETTINGS
         else -> null
     }
 
@@ -772,6 +785,7 @@ private fun titleFor(route: Route): String = when (route) {
     Route.TopSongsPoster -> "My top songs"
     Route.ListeningRecap -> "Your music"
     Route.Friends -> "Friends"
+    Route.ListeningTogether -> "Listening together"
     Route.SentRequests -> "Sent requests"
     Route.NowPlaying -> "Now Playing"
     Route.Settings -> "Settings"

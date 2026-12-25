@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.time.TimeSource
 
 /**
@@ -52,6 +53,8 @@ class PresenceAnnouncer(
 
     private var lastAnnouncedSongId: String? = null
     private var lastAnnouncedAtMs = 0L
+    private var lastAnnouncedPositionMs = 0L
+    private var lastAnnouncedPlaying: Boolean? = null
 
     private val isSharing: Boolean get() = broadcast.isSharing.value
 
@@ -122,15 +125,16 @@ class PresenceAnnouncer(
                         logDebug(LOG, if (isSharing) "playback cleared — closing" else "sharing off — closing")
                         client.stop()
                         lastAnnouncedSongId = null
+                        lastAnnouncedPositionMs = 0L
+                        lastAnnouncedPlaying = null
                     }
                     return@collect
                 }
 
-                if (!state.isPlaying) return@collect
-
                 // Opening lazily, on the first track actually played, keeps a signed-out or
                 // never-listening user from holding a socket open for nothing.
                 if (!client.isRunning) {
+                    if (!state.isPlaying) return@collect
                     // Read per connection, not held: signaling authenticates with a core access
                     // token and those expire in about fifteen minutes.
                     val token = auth.accessToken()
@@ -144,17 +148,30 @@ class PresenceAnnouncer(
                         url = Server.presenceUrl,
                         accessToken = token,
                         onCommand = ::onCommand,
-                        onClosed = { lastAnnouncedSongId = null },
+                        onClosed = {
+                            lastAnnouncedSongId = null
+                            lastAnnouncedPlaying = null
+                        },
                     )
                 }
 
                 val now = elapsedMs()
                 val songChanged = song.id != lastAnnouncedSongId
-                val dueForHeartbeat = now - lastAnnouncedAtMs >= HEARTBEAT_MS
-                if (!songChanged && !dueForHeartbeat) return@collect
+                val playStateChanged = state.isPlaying != lastAnnouncedPlaying
+                val positionChanged = abs(state.positionMs - lastAnnouncedPositionMs) >= 1_000L
+                if (!state.isPlaying) {
+                    if (!songChanged && !positionChanged && !playStateChanged) return@collect
+                } else {
+                    val dueForHeartbeat = now - lastAnnouncedAtMs >= HEARTBEAT_MS
+                    val expectedPosition = lastAnnouncedPositionMs + (now - lastAnnouncedAtMs)
+                    val drifted = abs(state.positionMs - expectedPosition) >= 1_000L
+                    if (!songChanged && !dueForHeartbeat && !drifted && !playStateChanged) return@collect
+                }
 
                 lastAnnouncedSongId = song.id
                 lastAnnouncedAtMs = now
+                lastAnnouncedPositionMs = state.positionMs
+                lastAnnouncedPlaying = state.isPlaying
 
                 if (songChanged) logDebug(LOG, "announcing ${song.title} — ${song.artist}")
 
@@ -165,6 +182,10 @@ class PresenceAnnouncer(
                         album = song.album,
                         durationMs = song.durationMs,
                         positionMs = state.positionMs,
+                        albumArtUri = song.albumArtUri
+                            ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                            .orEmpty(),
+                        isPlaying = state.isPlaying,
                     ),
                 )
             }

@@ -45,6 +45,7 @@ class FriendsRepositoryImpl(
      * re-fetching friendships on every push would put that traffic on core for nothing.
      */
     private var roster: List<FriendDto> = emptyList()
+    private var liveHosts: Map<String, ActiveHostDto> = emptyMap()
 
     private val _friends = MutableStateFlow<List<Friend>>(emptyList())
     override val friends: StateFlow<List<Friend>> = _friends.asStateFlow()
@@ -142,6 +143,8 @@ class FriendsRepositoryImpl(
             host = friend,
             currentSong = friend.nowPlaying,
             isInSync = true,
+            positionMs = friend.positionMs,
+            isHostPlaying = liveHosts[sessionId]?.isPlaying ?: (friend.nowPlaying != null),
         )
     }
 
@@ -169,6 +172,7 @@ class FriendsRepositoryImpl(
      * cannot drift into showing different things.
      */
     private fun applyActiveHosts(live: Map<String, ActiveHostDto>) {
+        liveHosts = live
         _friends.value = roster.map { dto ->
             Friend(
                 id = dto.userId,
@@ -179,6 +183,7 @@ class FriendsRepositoryImpl(
                 username = dto.username,
                 friendshipId = dto.friendshipId,
                 nowPlaying = live[dto.userId]?.toNowPlaying(),
+                positionMs = live[dto.userId]?.positionMs ?: 0L,
                 // Only meaningful while they are *not* live; the row shows one or the other.
                 // Kept on every friend anyway so a friend who drops off the active list
                 // between two refreshes has something to fall back to.
@@ -207,7 +212,13 @@ class FriendsRepositoryImpl(
         _activeSession.update { session ->
             if (session == null) return@update null
             val host = _friends.value.find { it.id == session.id } ?: return@update session
-            session.copy(host = host, currentSong = host.nowPlaying ?: session.currentSong)
+            val activeHost = liveHosts[host.id]
+            session.copy(
+                host = host,
+                currentSong = host.nowPlaying ?: session.currentSong,
+                positionMs = if (host.nowPlaying != null) host.positionMs else session.positionMs,
+                isHostPlaying = activeHost?.isPlaying ?: session.isHostPlaying,
+            )
         }
     }
 }
@@ -282,4 +293,5 @@ private fun ActiveHostDto.toNowPlaying(): Song = Song(
     durationMs = durationMs,
     format = AudioFormat.OTHER,
     sizeBytes = 0,
+    albumArtUri = albumArtUri.takeIf { it.isNotBlank() },
 )

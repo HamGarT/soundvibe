@@ -45,7 +45,7 @@ private const val PRESENCE_POLL_MS = 60_000L
 class FriendsViewModel(
     observeFriends: ObserveFriendsUseCase,
     observeLiveFriends: ObserveLiveFriendsUseCase,
-    observeActiveSession: ObserveActiveSessionUseCase,
+    private val observeActiveSession: ObserveActiveSessionUseCase,
     observePendingRequests: ObservePendingRequestsUseCase,
     observeSentRequests: ObserveSentRequestsUseCase,
     private val refreshFriends: RefreshFriendsUseCase,
@@ -244,8 +244,11 @@ class FriendsViewModel(
         }
     }
 
-    fun onListenInClick(friend: Friend) {
-        viewModelScope.launch { joinSession(friend.id) }
+    fun onListenInClick(friend: Friend, onJoined: () -> Unit) {
+        viewModelScope.launch {
+            runCatching { joinSession(friend.id) }
+            if (observeActiveSession().value?.id == friend.id) onJoined()
+        }
     }
 
     fun onLeaveClick() {

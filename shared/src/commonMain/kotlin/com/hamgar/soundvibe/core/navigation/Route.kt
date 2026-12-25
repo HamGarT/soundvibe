@@ -42,6 +42,8 @@ sealed interface Route {
     data object TopSongsPoster : Route
     data object ListeningRecap : Route
     data object Friends : Route
+    /** The full-screen room shown after joining a friend's live audio. */
+    data object ListeningTogether : Route
 
     /**
      * Requests this user sent and nobody answered, pushed over [Friends].

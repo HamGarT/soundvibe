@@ -72,6 +72,7 @@ class SimpmusicProviderTest {
         // also returned was validated out rather than fetched.
         assertEquals("Y9SmNz2RofI", result.lyrics.videoId)
         assertEquals(listOf("/v1/search", "/v1/Y9SmNz2RofI"), paths)
+        assertEquals("Demons", requests.first().url.parameters["q"])
         assertEquals(clientAgent, requests.first().headers[HttpHeaders.UserAgent])
     }
 

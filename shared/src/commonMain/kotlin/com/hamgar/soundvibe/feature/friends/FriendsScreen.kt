@@ -96,6 +96,7 @@ private const val OfflineAlpha = 0.55f
 @Composable
 fun FriendsScreen(
     onBack: (() -> Unit)?,
+    onOpenSession: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onAddFriend: () -> Unit = {},
@@ -167,6 +168,7 @@ fun FriendsScreen(
                             trackTitle = session.currentSong?.title,
                             trackArtist = session.currentSong?.artist,
                             onLeaveClick = viewModel::onLeaveClick,
+                            onOpenClick = onOpenSession,
                         )
                     }
                 }
@@ -217,7 +219,7 @@ fun FriendsScreen(
                             // The row's button is the way *out* of a session as well as in, so the
                             // one friend you are tuned into does not offer to tune in again.
                             isTunedIn = uiState.activeSession?.host?.id == friend.id,
-                            onTuneIn = { viewModel.onListenInClick(friend) },
+                            onTuneIn = { viewModel.onListenInClick(friend, onOpenSession) },
                             onLeave = viewModel::onLeaveClick,
                             onLongPress = { viewModel.onFriendLongPress(friend) },
                         )
@@ -325,6 +327,7 @@ private fun TuneInCard(
     trackTitle: String?,
     trackArtist: String?,
     onLeaveClick: () -> Unit,
+    onOpenClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(18.dp)
     Box(
@@ -332,6 +335,7 @@ private fun TuneInCard(
             .fillMaxWidth()
             .padding(bottom = 22.dp)
             .clip(shape)
+            .clickable(onClick = onOpenClick)
             .background(
                 Brush.linearGradient(
                     listOf(SoundvibeColors.CardRaisedTop, SoundvibeColors.CardRaisedBottom),

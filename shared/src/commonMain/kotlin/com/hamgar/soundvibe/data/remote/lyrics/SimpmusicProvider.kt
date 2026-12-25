@@ -5,6 +5,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -87,7 +88,7 @@ internal class SimpmusicProvider(
         // "artist - title" string would only match a row that spells it exactly that way.
         // The candidate filter below does the rest of the work — artist and duration are
         // checked against every row that comes back.
-        val outcome = paced("$BASE_URL/v1/search") { response ->
+        val outcome = paced("$BASE_URL/v1/search", "q" to query.title) { response ->
             runCatching { response.body<SimpmusicEnvelope>() }.getOrNull()
                 ?.let { Shot.Candidates(it.data) }
                 ?: Shot.Broken("simpmusic returned a body that is not an envelope")
@@ -117,14 +118,18 @@ internal class SimpmusicProvider(
      *
      * [onBody] classifies a 200; [Shot.Miss] from it means the catalogue has nothing here.
      */
-    private suspend fun paced(url: String, onBody: suspend (HttpResponse) -> Shot): Shot {
-        val first = pacer.permit { shoot(url, onBody) }
+    private suspend fun paced(
+        url: String,
+        query: Pair<String, String>? = null,
+        onBody: suspend (HttpResponse) -> Shot,
+    ): Shot {
+        val first = pacer.permit { shoot(url, query, onBody) }
         val shot = when (first) {
             is Shot.RateLimited -> {
                 val waitSeconds = first.retryAfterSeconds
                     ?: return first
                 delay(waitSeconds.coerceAtMost(MAX_RETRY_WAIT_SECONDS) * 1_000)
-                pacer.permit { shoot(url, onBody) }
+                pacer.permit { shoot(url, query, onBody) }
             }
 
             else -> first
@@ -135,8 +140,15 @@ internal class SimpmusicProvider(
         }
     }
 
-    private suspend fun shoot(url: String, onBody: suspend (HttpResponse) -> Shot): Shot {
-        val response = client.get(url) { header(HttpHeaders.UserAgent, USER_AGENT) }
+    private suspend fun shoot(
+        url: String,
+        query: Pair<String, String>?,
+        onBody: suspend (HttpResponse) -> Shot,
+    ): Shot {
+        val response = client.get(url) {
+            header(HttpHeaders.UserAgent, USER_AGENT)
+            query?.let { parameter(it.first, it.second) }
+        }
         return when (response.status) {
             HttpStatusCode.OK -> onBody(response)
             HttpStatusCode.NotFound -> Shot.Miss

@@ -289,24 +289,33 @@ class YtMusicApi(private val client: HttpClient) {
      * age-restricted), or when every URL in the response is refused.
      */
     suspend fun player(videoId: String): Stream {
+        var unverified: Stream? = null
         val android = runCatching {
             playerWithClient(videoId, ANDROID_CLIENT_NAME, ANDROID_CLIENT_VERSION, ANDROID_USER_AGENT, androidSdkVersion = 34)
         }.getOrNull().orEmpty()
-        pickReachable(android)?.let { return it }
+        pickReachable(android).also { result ->
+            result.reachable?.let { return it }
+            unverified = result.unverified ?: unverified
+        }
 
         // Some videos return URLs that are refused for ANDROID but playable for IOS / WEB.
         val ios = runCatching {
             playerWithClient(videoId, IOS_CLIENT_NAME, IOS_CLIENT_VERSION, IOS_USER_AGENT, androidSdkVersion = null)
         }.getOrNull().orEmpty()
-        pickReachable(ios)?.let { return it }
+        pickReachable(ios).also { result ->
+            result.reachable?.let { return it }
+            unverified = result.unverified ?: unverified
+        }
 
         val web = runCatching {
             playerWithClient(videoId, WEB_REMIX_CLIENT_NAME, WEB_REMIX_VERSION, WEB_USER_AGENT, androidSdkVersion = null)
         }.getOrNull().orEmpty()
-        pickReachable(web)?.let { return it }
+        pickReachable(web).also { result ->
+            result.reachable?.let { return it }
+            unverified = result.unverified ?: unverified
+        }
 
-        // All probes refused/inconclusive: prefer IOS/WEB over ANDROID (ANDROID often 403s).
-        return ios.firstOrNull() ?: web.firstOrNull() ?: android.firstOrNull()
+        return unverified
             ?: throw YtMusicException("No direct stream URL (ciphered or absent)")
     }
 
@@ -334,20 +343,20 @@ class YtMusicApi(private val client: HttpClient) {
         return parsePlayerCandidates(response.bodyAsText()).map { it.copy(userAgent = userAgent) }
     }
 
-    private suspend fun pickReachable(candidates: List<Stream>): Stream? {
-        var muxedUnknown: Stream? = null
+    private data class ProbeChoice(val reachable: Stream? = null, val unverified: Stream? = null)
+
+    private suspend fun pickReachable(candidates: List<Stream>): ProbeChoice {
         var firstUnknown: Stream? = null
-        for ((index, candidate) in candidates.withIndex()) {
+        for (candidate in candidates) {
             when (probeUrl(candidate.url, candidate.userAgent)) {
-                ProbeResult.REACHABLE -> return candidate
+                ProbeResult.REACHABLE -> return ProbeChoice(reachable = candidate)
                 ProbeResult.UNKNOWN -> {
-                    if (index == 0) muxedUnknown = candidate
-                    else if (firstUnknown == null) firstUnknown = candidate
+                    if (firstUnknown == null) firstUnknown = candidate
                 }
                 ProbeResult.REFUSED -> Unit
             }
         }
-        return muxedUnknown ?: firstUnknown
+        return ProbeChoice(unverified = firstUnknown)
     }
 
     private enum class ProbeResult { REACHABLE, REFUSED, UNKNOWN }

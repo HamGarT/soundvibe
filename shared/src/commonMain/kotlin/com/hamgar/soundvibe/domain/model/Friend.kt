@@ -25,6 +25,8 @@ data class Friend(
      */
     val friendshipId: String? = null,
     val nowPlaying: Song? = null,
+    /** Host's playback position at the latest presence update. */
+    val positionMs: Long = 0L,
     val isInSync: Boolean = false,
     val lastPlayedSong: Song? = null,
     val lastPlayedAt: Long? = null,
@@ -38,4 +40,7 @@ data class ListeningSession(
     val host: Friend,
     val currentSong: Song?,
     val isInSync: Boolean,
+    /** Host's playback position at the latest presence update. */
+    val positionMs: Long = 0L,
+    val isHostPlaying: Boolean = true,
 )

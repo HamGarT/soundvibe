@@ -94,6 +94,8 @@ data class ActiveHostDto(
     @SerialName("duration_ms") val durationMs: Long = 0L,
     /** Where the host was at their last announcement, not now: these arrive seconds apart. */
     @SerialName("position_ms") val positionMs: Long = 0L,
+    @SerialName("album_art_uri") val albumArtUri: String = "",
+    @SerialName("is_playing") val isPlaying: Boolean = true,
 )
 
 @Serializable
