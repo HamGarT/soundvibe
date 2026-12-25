@@ -32,7 +32,7 @@ actual open class OnlineStreamResolver actual constructor() {
             throw YtMusicException(e.message ?: "Could not extract stream")
         }
 
-        val stream = pickBestAudio(info.audioStreams)
+        val stream = pickReachableAudio(info.audioStreams)
             ?: throw YtMusicException("No playable audio stream found")
         val resolvedUrl = stream.content.orEmpty().ifBlank { stream.url.orEmpty() }
         if (resolvedUrl.isBlank()) throw YtMusicException("No playable audio stream found")
@@ -45,11 +45,47 @@ actual open class OnlineStreamResolver actual constructor() {
         )
     }
 
-    private fun pickBestAudio(streams: List<AudioStream>): AudioStream? {
+    private fun pickReachableAudio(streams: List<AudioStream>): AudioStream? {
         if (streams.isEmpty()) return null
         val mp4 = streams.filter { it.format?.name?.contains("M4A", true) == true || it.format?.mimeType?.contains("audio/mp4", true) == true }
         val webm = streams.filter { it.format?.name?.contains("WEBMA", true) == true || it.format?.mimeType?.contains("audio/webm", true) == true }
-        return (mp4.maxByOrNull { it.averageBitrate } ?: webm.maxByOrNull { it.averageBitrate } ?: streams.maxByOrNull { it.averageBitrate })
+        val ordered = (mp4.sortedByDescending { it.averageBitrate } +
+            webm.sortedByDescending { it.averageBitrate } +
+            streams.sortedByDescending { it.averageBitrate }).distinctBy { stream ->
+                stream.content.orEmpty().ifBlank { stream.url.orEmpty() }
+            }
+        var unverified: AudioStream? = null
+        for (stream in ordered) {
+            val url = stream.content.orEmpty().ifBlank { stream.url.orEmpty() }
+            if (url.isBlank()) continue
+            when (probe(url)) {
+                ProbeResult.REACHABLE -> return stream
+                ProbeResult.UNKNOWN -> if (unverified == null) unverified = stream
+                ProbeResult.REFUSED -> Unit
+            }
+        }
+        return unverified
+    }
+
+    private enum class ProbeResult { REACHABLE, REFUSED, UNKNOWN }
+
+    private fun probe(url: String): ProbeResult = try {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 5_000
+            readTimeout = 5_000
+            instanceFollowRedirects = true
+            setRequestProperty("Range", "bytes=0-0")
+            setRequestProperty("User-Agent", YOUTUBE_STREAM_USER_AGENT)
+            setRequestProperty("Referer", "https://www.youtube.com/")
+        }
+        try {
+            if (connection.responseCode in 200..299) ProbeResult.REACHABLE else ProbeResult.REFUSED
+        } finally {
+            connection.disconnect()
+        }
+    } catch (_: IOException) {
+        ProbeResult.UNKNOWN
     }
 
     private fun AudioStream.toAudioFormat(): AudioFormat {

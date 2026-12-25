@@ -8,6 +8,10 @@ uniform float phase;
 const float GRAIN = 0.13;
 // How much the colors move. 0.0 is still, 1.5 is lively.
 const float MOTION = 0.7;
+// Anything darker than this is pure black
+const float BLACK_POINT = 0.12;
+// Anything brighter than this keeps its original color
+const float SHADOW_END = 0.28;
 
 float noise(float2 p) {
     float3 q = fract(float3(p.xyx) * 0.1031);
@@ -104,8 +108,13 @@ half4 main(float2 fragCoord) {
 
     float3 col = gradient(p.x, p.y);
 
-    // Film grain
-    col += (noise(floor(fragCoord / 1.5)) - 0.5) * GRAIN;
+    // Crush the dark areas to black, leaving the brighter colors untouched
+    float luma = dot(col, float3(0.299, 0.587, 0.114));
+    float mask = smoothstep(BLACK_POINT, SHADOW_END, luma);
+    col *= mask;
+
+    // Film grain, faded out in the blacks
+    col += (noise(floor(fragCoord / 1.5)) - 0.5) * GRAIN * mask;
     return half4(half3(clamp(col, 0.0, 1.0)), 1.0);
 }
 """

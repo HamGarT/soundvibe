@@ -71,7 +71,7 @@ fun SongsScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(
-                    text = "DOWNLOADS",
+                    text = "MY SONGS",
                     style = MaterialTheme.typography.displayLarge.copy(
                         fontSize = 46.sp,
                         fontWeight = FontWeight.Black,
