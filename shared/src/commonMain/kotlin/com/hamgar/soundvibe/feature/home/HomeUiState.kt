@@ -5,6 +5,7 @@ import com.hamgar.soundvibe.domain.model.Friend
 import com.hamgar.soundvibe.domain.model.OnlineSearchRow
 import com.hamgar.soundvibe.domain.model.PlaybackState
 import com.hamgar.soundvibe.domain.model.Playlist
+import com.hamgar.soundvibe.domain.model.LIKED_SONGS_ID
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.model.SongArtwork
 import com.hamgar.soundvibe.domain.model.SongPlayStats
@@ -39,7 +40,8 @@ data class HomeUiState(
     /** Prioritize the playing crate, then filled crates. */
     val visibleCrates: List<Playlist>
         get() {
-            val (spare, kept) = crates.partition { it.isSeeded && it.songIds.isEmpty() }
+            val (spare, kept) = crates.filterNot { it.id == LIKED_SONGS_ID }
+                .partition { it.isSeeded && it.songIds.isEmpty() }
             val ordered = kept + spare
             // Looked for across the whole order rather than inside the four that fit, so a
             // crate being played is pulled up onto the row instead of being cut from it.

@@ -98,6 +98,8 @@ fun NowPlayingScreen(
 
             NowPlayingControls(
                 playback = uiState.playback,
+                isLiked = uiState.isCurrentSongLiked,
+                onLikeToggled = viewModel::onLikeToggled,
                 isHiRes = uiState.isHiRes,
                 queue = uiState.queue,
                 onTogglePlayPause = viewModel::onTogglePlayPause,
@@ -204,7 +206,7 @@ fun NowPlayingScreen(
 
         PlaylistPickerSheet(
             visible = uiState.isPlaylistPickerVisible,
-            playlists = uiState.playlists,
+            playlists = uiState.playlists.filterNot { it.isLikedSongs },
             checkedPlaylistIds = uiState.playlistIdsContainingSong,
             onDismiss = viewModel::onPlaylistPickerDismiss,
             onTogglePlaylist = viewModel::onPlaylistToggled,

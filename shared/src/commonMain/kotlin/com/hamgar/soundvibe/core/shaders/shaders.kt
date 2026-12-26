@@ -4,6 +4,7 @@ internal const val CHROMA_SHADER = """
 uniform float2 size;
 // Animate from 0 to 2*PI and restart. The loop is seamless.
 uniform float phase;
+uniform float3 tint;
 
 const float GRAIN = 0.13;
 // How much the colors move. 0.0 is still, 1.5 is lively.
@@ -97,6 +98,17 @@ float3 gradient(float x, float y) {
     return col;
 }
 
+// Change hue without moving the gradient's luminance thresholds.
+float3 recolor(float3 col, float3 t) {
+    float3 w = float3(0.299, 0.587, 0.114);
+    float l = dot(col, w);
+    float tl = dot(t, w);
+    if (l < tl) {
+        return t * (l / max(tl, 0.001));
+    }
+    return mix(t, float3(1.0), (l - tl) / max(1.0 - tl, 0.001));
+}
+
 half4 main(float2 fragCoord) {
     float2 uv = fragCoord / size;
 
@@ -107,6 +119,7 @@ half4 main(float2 fragCoord) {
     float2 p = clamp(uv + warp * MOTION, 0.0, 1.0);
 
     float3 col = gradient(p.x, p.y);
+    col = recolor(col, tint);
 
     // Crush the dark areas to black, leaving the brighter colors untouched
     float luma = dot(col, float3(0.299, 0.587, 0.114));

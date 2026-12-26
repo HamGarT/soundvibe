@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,13 +120,15 @@ fun LyricsTab(
             modifier = modifier,
         )
     } else {
-        TimedLyrics(
-            lines = uiState.lines,
-            activeLineIndex = uiState.activeLineIndex,
-            onLineClick = viewModel::onLineClick,
-            onEditLyrics = onEditLyrics,
-            modifier = modifier,
-        )
+        key(uiState.songId) {
+            TimedLyrics(
+                lines = uiState.lines,
+                activeLineIndex = uiState.activeLineIndex,
+                onLineClick = viewModel::onLineClick,
+                onEditLyrics = onEditLyrics,
+                modifier = modifier,
+            )
+        }
     }
 }
 
@@ -141,11 +144,13 @@ private fun TimedLyrics(
 ) {
     val listState = rememberLazyListState()
 
-    // Follows the track. Keyed on the index alone, so it fires once when the line changes
-    // rather than on every position tick — the player reports a new position twice a second
-    // and re-launching this that often would restart the animation before it ever arrived.
+    // Follow line changes rather than every position tick. Large seeks land immediately so
+    // scrolling through many lines cannot leave the visible verse behind the audio.
     LaunchedEffect(activeLineIndex) {
-        if (activeLineIndex < 0) return@LaunchedEffect
+        if (activeLineIndex < 0) {
+            listState.scrollToItem(0)
+            return@LaunchedEffect
+        }
 
         val target = activeLineIndex
         val layout = listState.layoutInfo
@@ -154,10 +159,12 @@ private fun TimedLyrics(
         // A negative offset pushes the item down from the top of the viewport. Half the
         // viewport less half the line lands it in the middle, which keeps the lines already
         // sung visible above and the ones coming below.
-        listState.animateScrollToItem(
-            index = target,
-            scrollOffset = -((layout.viewportSize.height - lineHeight) / 2),
-        )
+        val offset = -((layout.viewportSize.height - lineHeight) / 2)
+        if (kotlin.math.abs(target - listState.firstVisibleItemIndex) > 3) {
+            listState.scrollToItem(index = target, scrollOffset = offset)
+        } else {
+            listState.animateScrollToItem(index = target, scrollOffset = offset)
+        }
     }
 
     LazyColumn(

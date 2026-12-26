@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.hamgar.soundvibe.domain.model.Album
 import com.hamgar.soundvibe.domain.model.AppSettings
 import com.hamgar.soundvibe.domain.model.Playlist
+import com.hamgar.soundvibe.domain.model.LIKED_SONGS_ID
 import com.hamgar.soundvibe.domain.model.ShelfGridStyle
 import com.hamgar.soundvibe.domain.model.ShelfViewMode
 import com.hamgar.soundvibe.domain.model.crateCovers
@@ -94,7 +95,8 @@ class PlaylistsViewModel(
     ) { (playlists, covers), albums, own, settings ->
         val term = own.query.trim()
         PlaylistsUiState(
-            playlists = playlists.filter { it.matches(term) },
+            likedSongsCount = playlists.firstOrNull { it.id == LIKED_SONGS_ID }?.trackCount ?: 0,
+            playlists = playlists.filter { it.id != LIKED_SONGS_ID && it.matches(term) },
             crateCovers = covers,
             albums = albums.filter { it.matches(term) },
             tab = own.tab,

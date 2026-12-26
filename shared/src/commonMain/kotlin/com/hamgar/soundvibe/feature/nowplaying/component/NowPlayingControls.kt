@@ -40,7 +40,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hamgar.soundvibe.core.common.formatDuration
 import com.hamgar.soundvibe.core.designsystem.component.EqualizerGlyph
-import com.hamgar.soundvibe.core.designsystem.component.HeartGlyph
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material3.Icon
 import com.hamgar.soundvibe.core.designsystem.component.MoreGlyph
 import com.hamgar.soundvibe.core.designsystem.component.PlayPauseGlyph
 import com.hamgar.soundvibe.core.designsystem.component.QueueGlyph
@@ -221,11 +224,11 @@ private fun TrackMetadata(
             }
         }
 
-        HeartGlyph(
-            filled = isLiked,
-            size = 28.dp,
-            color = if (isLiked) MaterialTheme.colorScheme.primary else ChipText,
-            modifier = Modifier.padding(top = 4.dp).clickable(onClick = onLikeToggled),
+        Icon(
+            imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+            contentDescription = if (isLiked) "Remove from Liked Songs" else "Add to Liked Songs",
+            tint = if (isLiked) MaterialTheme.colorScheme.primary else ChipText,
+            modifier = Modifier.padding(top = 4.dp).size(28.dp).clickable(onClick = onLikeToggled),
         )
     }
 }

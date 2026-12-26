@@ -67,6 +67,7 @@ import com.hamgar.soundvibe.core.designsystem.component.placeholderArtworkColor
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.core.designsystem.theme.readableOn
 import com.hamgar.soundvibe.domain.model.Song
+import com.hamgar.soundvibe.domain.model.LIKED_SONGS_ID
 import com.hamgar.soundvibe.domain.model.SongArtwork
 import com.hamgar.soundvibe.domain.model.artwork
 import com.hamgar.soundvibe.feature.nowplaying.component.DangerRed
@@ -308,6 +309,7 @@ fun PlaylistDetailScreen(
             title = uiState.name,
             onBack = onBack,
             onMenuClick = viewModel::onMenuClick,
+            showMenu = playlistId != LIKED_SONGS_ID,
             collapse = collapse,
             topPadding = contentPadding.calculateTopPadding(),
         )
@@ -624,6 +626,7 @@ private fun CrateTopBar(
     title: String,
     onBack: () -> Unit,
     onMenuClick: () -> Unit,
+    showMenu: Boolean,
     collapse: () -> Float,
     topPadding: Dp,
 ) {
@@ -686,15 +689,19 @@ private fun CrateTopBar(
             // The back button's twin in width, so the title centres on the bar rather than on
             // what is left over after the arrow — and the only place the crate's own menu has
             // to live once the nav row stopped scrolling with the list.
-            Box(
-                modifier = Modifier
-                    .size(NavCircle)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.32f))
-                    .clickable(onClick = onMenuClick),
-                contentAlignment = Alignment.Center,
-            ) {
-                MoreGlyph(size = 20.dp, color = Color.White)
+            if (showMenu) {
+                Box(
+                    modifier = Modifier
+                        .size(NavCircle)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.32f))
+                        .clickable(onClick = onMenuClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MoreGlyph(size = 20.dp, color = Color.White)
+                }
+            } else {
+                Box(Modifier.size(NavCircle))
             }
         }
     }

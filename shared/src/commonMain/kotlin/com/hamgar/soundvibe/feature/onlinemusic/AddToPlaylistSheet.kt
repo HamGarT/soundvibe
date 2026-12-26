@@ -7,6 +7,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hamgar.soundvibe.domain.model.Song
+import com.hamgar.soundvibe.domain.model.LIKED_SONGS_ID
 import com.hamgar.soundvibe.domain.usecase.playlist.AddSongToPlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.CreatePlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.ObservePlaylistsUseCase
@@ -49,12 +50,12 @@ fun AddToPlaylistSheet(
     // elsewhere while the sheet is open still ticks from the truth.
     val checkedIds = remember(song, playlists) {
         val id = song?.id ?: return@remember emptySet()
-        playlists.filter { id in it.songIds }.mapTo(mutableSetOf()) { it.id }
+        playlists.filter { it.id != LIKED_SONGS_ID && id in it.songIds }.mapTo(mutableSetOf()) { it.id }
     }
 
     PlaylistPickerSheet(
         visible = song != null,
-        playlists = playlists,
+        playlists = playlists.filterNot { it.id == LIKED_SONGS_ID },
         checkedPlaylistIds = checkedIds,
         onDismiss = onDismiss,
         onTogglePlaylist = { playlistId ->

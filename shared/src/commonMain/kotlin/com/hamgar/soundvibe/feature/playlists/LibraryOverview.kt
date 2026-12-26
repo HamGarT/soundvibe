@@ -55,6 +55,7 @@ import com.hamgar.soundvibe.domain.model.Playlist
 @Composable
 internal fun LibraryOverview(
     state: PlaylistsUiState,
+    onOpenLikedSongs: () -> Unit,
     onOpenSongs: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenAlbums: () -> Unit,
@@ -93,7 +94,7 @@ internal fun LibraryOverview(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LibraryCard("Liked Songs", "Your favorites", Color(0xFFF477C9), Color(0xFF9A4BFF), Color(0xFF7DDCFF), Modifier.weight(1f), onOpenSongs) {
+                    LibraryCard("Liked Songs", if (state.likedSongsCount == 1) "1 song" else "${state.likedSongsCount} songs", Color(0xFFF477C9), Color(0xFF9A4BFF), Color(0xFF7DDCFF), Modifier.weight(1f), onOpenLikedSongs) {
                         Icon(Icons.Outlined.FavoriteBorder, null, Modifier.size(42.dp), tint = Color.Black)
                     }
                     LibraryCard("Downloads", "On this device", Color(0xFFFFE83D), Color(0xFFDFFFA4), Color(0xFFFFA66F), Modifier.weight(1f), onOpenDownloads) {

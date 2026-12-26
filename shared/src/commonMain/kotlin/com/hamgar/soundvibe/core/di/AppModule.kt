@@ -122,6 +122,7 @@ import com.hamgar.soundvibe.domain.usecase.social.CancelFriendRequestUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObservePendingRequestsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveSentRequestsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.RefreshFriendsUseCase
+import com.hamgar.soundvibe.domain.usecase.social.RefreshPresenceUseCase
 import com.hamgar.soundvibe.domain.usecase.social.RejectFriendRequestUseCase
 import com.hamgar.soundvibe.domain.usecase.social.RemoveFriendUseCase
 import com.hamgar.soundvibe.domain.usecase.social.LeaveListeningSessionUseCase
@@ -279,6 +280,7 @@ val appModule = module {
     factory { ObserveSentRequestsUseCase(get()) }
     factory { CancelFriendRequestUseCase(get()) }
     factory { RefreshFriendsUseCase(get()) }
+    factory { RefreshPresenceUseCase(get()) }
     factory { AddFriendByHandleUseCase(get()) }
     factory { AcceptFriendRequestUseCase(get()) }
     factory { RejectFriendRequestUseCase(get()) }

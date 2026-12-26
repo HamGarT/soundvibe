@@ -1,5 +1,7 @@
 package com.hamgar.soundvibe.domain.model
 
+const val LIKED_SONGS_ID = "system-liked-songs"
+
 data class Playlist(
     val id: String,
     val name: String,
@@ -16,4 +18,5 @@ data class Playlist(
     val isSeeded: Boolean = false,
 ) {
     val trackCount: Int get() = songIds.size
+    val isLikedSongs: Boolean get() = id == LIKED_SONGS_ID
 }

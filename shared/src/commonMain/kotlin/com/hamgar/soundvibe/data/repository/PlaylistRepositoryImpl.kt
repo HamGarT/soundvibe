@@ -5,6 +5,7 @@ import app.cash.sqldelight.coroutines.mapToList
 import com.hamgar.soundvibe.data.local.database.PlaylistQueries
 import com.hamgar.soundvibe.data.local.database.PreferenceQueries
 import com.hamgar.soundvibe.domain.model.Playlist
+import com.hamgar.soundvibe.domain.model.LIKED_SONGS_ID
 import com.hamgar.soundvibe.domain.repository.PlaylistRepository
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +60,7 @@ class PlaylistRepositoryImpl(
 
     init {
         seedIfFirstRun()
+        ensureLikedSongs()
     }
 
     override val playlists: StateFlow<List<Playlist>> =
@@ -96,10 +98,12 @@ class PlaylistRepositoryImpl(
 
     override suspend fun renamePlaylist(playlistId: String, name: String): Unit =
         withContext(Dispatchers.Default) {
+            if (playlistId == LIKED_SONGS_ID) return@withContext
             queries.renamePlaylist(name = name, id = playlistId)
         }
 
     override suspend fun deletePlaylist(playlistId: String): Unit = withContext(Dispatchers.Default) {
+        if (playlistId == LIKED_SONGS_ID) return@withContext
         queries.transaction {
             queries.deleteSongsOf(playlistId)
             queries.deletePlaylist(playlistId)
@@ -109,6 +113,9 @@ class PlaylistRepositoryImpl(
     override suspend fun addSong(playlistId: String, songId: String): Unit =
         withContext(Dispatchers.Default) {
             queries.transaction {
+                if (playlistId == LIKED_SONGS_ID &&
+                    queries.selectSongs().executeAsList().any { it.playlistId == playlistId && it.songId == songId }
+                ) return@transaction
                 queries.insertSong(
                     playlistId = playlistId,
                     songId = songId,
@@ -168,5 +175,16 @@ class PlaylistRepositoryImpl(
             }
         }
         preferences.upsert(KEY_PLAYLISTS_SEEDED, "true")
+    }
+
+    private fun ensureLikedSongs() {
+        if (queries.selectPlaylists().executeAsList().any { it.id == LIKED_SONGS_ID }) return
+        queries.insertPlaylist(
+            id = LIKED_SONGS_ID,
+            name = "Liked Songs",
+            coverUri = null,
+            sortIndex = -1L,
+            isSeeded = 0L,
+        )
     }
 }

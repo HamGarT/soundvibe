@@ -350,16 +350,22 @@ fun App() {
                     }
                 },
             ) { contentPadding ->
-                val contentModifier = if (route == Route.Playlists || route == Route.Downloads) {
-                    val layoutDirection = LocalLayoutDirection.current
-                    Modifier.fillMaxSize().padding(
-                        start = contentPadding.calculateStartPadding(layoutDirection),
-                        end = contentPadding.calculateEndPadding(layoutDirection),
-                        bottom = contentPadding.calculateBottomPadding(),
-                    )
-                } else {
-                    Modifier.fillMaxSize().padding(contentPadding)
-                }
+                val layoutDirection = LocalLayoutDirection.current
+                val bottomInset = contentPadding.calculateBottomPadding()
+
+// Tabs whose content passes behind the floating bar
+                val floatsOverContent = route == Route.Home ||
+                        route == Route.Playlists ||
+                        route == Route.OnlineSearch
+
+                val ownsTopInset = route == Route.Playlists || route == Route.Downloads
+
+                val contentModifier = Modifier.fillMaxSize().padding(
+                    start = contentPadding.calculateStartPadding(layoutDirection),
+                    top = if (ownsTopInset) 0.dp else contentPadding.calculateTopPadding(),
+                    end = contentPadding.calculateEndPadding(layoutDirection),
+                    bottom = if (floatsOverContent) 0.dp else bottomInset,
+                )
 
                 // Not on the full player, and not in the lyrics editor: that screen owns the
                 // transport itself, and a second title-and-play-button bar under its own
@@ -376,8 +382,10 @@ fun App() {
                 val density = LocalDensity.current
 
                 Box(modifier = Modifier.fillMaxSize()) {
+                    val miniPlayerHeight = if (barShowing) barHeight else 0.dp
                     CompositionLocalProvider(
-                        LocalMiniPlayerInset provides if (barShowing) barHeight else 0.dp,
+                        LocalMiniPlayerInset provides
+                                miniPlayerHeight + if (floatsOverContent) bottomInset else 0.dp,
                     ) {
                         // Preserved per route instead of per position in the stack, so a page's
                         // scroll (and a search's scroll, and its open sheets) survives leaving it
@@ -458,6 +466,7 @@ fun App() {
                             Route.Playlists -> PlaylistsScreen(
                                 onPlaylistClick = { push(Route.PlaylistDetail(it.id)) },
                                 onAlbumClick = { push(Route.AlbumDetail(it.id)) },
+                                onOpenLikedSongs = { push(Route.PlaylistDetail(com.hamgar.soundvibe.domain.model.LIKED_SONGS_ID)) },
                                 // The local songs shelf lives here now, as one of the options
                                 // of the user's own library — see PlaylistsScreen.
                                 onOpenSongs = { push(Route.Downloads) },
@@ -635,11 +644,12 @@ fun App() {
                             Route.Friends -> AuthGate(
                                 reason = AuthReason.SeeFriends,
                                 onDismiss = { pop() },
-                                modifier = Modifier.fillMaxSize().padding(contentPadding),
+                                modifier = Modifier.fillMaxSize(),
                             ) {
                                 FriendsScreen(
                                     onBack = { pop() },
                                     onOpenSession = { push(Route.ListeningTogether) },
+                                    onOpenNowPlaying = { push(Route.NowPlaying) },
                                     onSentRequests = { push(Route.SentRequests) },
                                     contentPadding = contentPadding,
                                     modifier = Modifier.fillMaxSize(),
@@ -784,7 +794,7 @@ private fun titleFor(route: Route): String = when (route) {
     Route.TopSongs -> "Top songs"
     Route.TopSongsPoster -> "My top songs"
     Route.ListeningRecap -> "Your music"
-    Route.Friends -> "Friends"
+    Route.Friends -> "My tag"
     Route.ListeningTogether -> "Listening together"
     Route.SentRequests -> "Sent requests"
     Route.NowPlaying -> "Now Playing"

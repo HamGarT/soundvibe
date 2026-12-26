@@ -51,6 +51,7 @@ import com.hamgar.soundvibe.domain.usecase.playlist.AddSongToPlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.CreatePlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.ObservePlaylistsUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.RemoveSongFromPlaylistUseCase
+import com.hamgar.soundvibe.domain.model.LIKED_SONGS_ID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -220,6 +221,9 @@ class NowPlayingViewModel(
             sleepTimer = settings.sleepTimer,
             spinRecord = settings.spinRecord,
             turntablePlayer = settings.turntablePlayer,
+            backgroundImagePath = settings.backgroundImagePath,
+            backgroundScrim = settings.backgroundScrim,
+            backgroundFrostedStrength = if (settings.frostedGlass) settings.frostedGlassStrength else 0,
             showUtilityRow = settings.showUtilityRow,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowPlayingUiState())
@@ -481,6 +485,18 @@ class NowPlayingViewModel(
                 removeSongFromPlaylist(playlistId, song.id)
             } else {
                 addSongToPlaylist(playlistId, song)
+            }
+        }
+    }
+
+    fun onLikeToggled() {
+        val song = uiState.value.playback.currentSong ?: return
+        val wasLiked = uiState.value.isCurrentSongLiked
+        viewModelScope.launch {
+            if (wasLiked) {
+                removeSongFromPlaylist(LIKED_SONGS_ID, song.id)
+            } else {
+                addSongToPlaylist(LIKED_SONGS_ID, song)
             }
         }
     }

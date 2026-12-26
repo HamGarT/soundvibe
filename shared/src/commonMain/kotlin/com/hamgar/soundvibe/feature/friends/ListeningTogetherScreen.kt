@@ -5,9 +5,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,8 +24,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.Image as CoilImage
 import coil3.compose.SubcomposeAsyncImage
 import com.hamgar.soundvibe.core.designsystem.component.AnimatedShaderBackground
+import com.hamgar.soundvibe.core.designsystem.component.ChevronLeft
+import com.hamgar.soundvibe.core.designsystem.component.MoreGlyph
 // Change this to your module's generated resources package.
 import soundvibe.shared.generated.resources.*
 import com.hamgar.soundvibe.core.designsystem.theme.posterBodyFont
@@ -42,21 +42,23 @@ import com.hamgar.soundvibe.domain.usecase.social.LeaveListeningSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveActiveSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveLiveFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.RefreshFriendsUseCase
+import com.hamgar.soundvibe.domain.usecase.social.RefreshPresenceUseCase
 import com.hamgar.soundvibe.feature.insight.CAT_SHADER
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
 import kotlin.time.TimeSource
 
 private val Ink = Color(0xFF08070B)
-private val ButtonGrey = Color(0xFF343039)
 private val LiveGreen = Color(0xFF73CB5B)
 private val Muted = Color(0xFFBFBACA)
-private const val PRESENCE_EXTRAPOLATION_MS = 18_000L
+private val DefaultArtworkTint = Color(0xFF5C63CF)
 
 /** The room shown after Tune in succeeds. Back keeps the audio running; Stop leaves it. */
 @Composable
@@ -68,6 +70,7 @@ fun ListeningTogetherScreen(
     val observeSession: ObserveActiveSessionUseCase = koinInject()
     val observeLiveFriends: ObserveLiveFriendsUseCase = koinInject()
     val refreshFriends: RefreshFriendsUseCase = koinInject()
+    val refreshPresence: RefreshPresenceUseCase = koinInject()
     val leaveSession: LeaveListeningSessionUseCase = koinInject()
     val searchOnline: SearchOnlineUseCase = koinInject()
     val getLyrics: GetLyricsUseCase = koinInject()
@@ -90,6 +93,29 @@ fun ListeningTogetherScreen(
     val fallbackArtwork = matchedTrack?.song?.albumArtUri
         ?.takeIf { it.isNotBlank() }
         ?.let { SongArtwork(songUri = it) }
+    val displayedArtwork = artwork ?: fallbackArtwork
+    var loadedArtworkImage by remember(displayedArtwork) { mutableStateOf<CoilImage?>(null) }
+    var extractedTint by remember(displayedArtwork) { mutableStateOf<Color?>(null) }
+    LaunchedEffect(loadedArtworkImage) {
+        val image = loadedArtworkImage
+        extractedTint = if (image == null) {
+            null
+        } else {
+            try {
+                withContext(Dispatchers.Default) {
+                    readArtworkPixels(image)?.let { sampled ->
+                        selectArtworkTint(sampled.pixels, sampled.width, sampled.height)?.let { Color(it) }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+    val targetTint = extractedTint ?: DefaultArtworkTint
+    val tint by animateColorAsState(targetTint, animationSpec = tween(800), label = "artwork tint")
     val scope = rememberCoroutineScope()
     var menuOpen by remember { mutableStateOf(false) }
     var peekOpen by remember { mutableStateOf(false) }
@@ -115,14 +141,26 @@ fun ListeningTogetherScreen(
                     // The live subscription can still supply the next position.
                 }
             }
+            launch {
+                while (true) {
+                    delay(2_000L)
+                    try {
+                        refreshPresence()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // The socket and the next refresh can still deliver the seek.
+                    }
+                }
+            }
             observeLiveFriends().collect { }
         }
     }
     // Presence reports a position every few seconds, not on every audio frame. Advance the
     // latest snapshot with a monotonic clock so the highlighted line moves between updates.
-    // Stop extrapolating after a grace window: presence has no "paused" flag, so without this
-    // lyrics would keep moving after the host pauses. Do not wrap locally on loop end; the
-    // host's next position snapshot (jump back to ~0) is the authoritative restart signal.
+    // Presence includes the host's play state. Keep advancing while it says playing: a missed
+    // heartbeat must not freeze lyrics while the room's audio continues. A pause or seek
+    // resets this loop from the next host snapshot.
     LaunchedEffect(
         session?.id,
         song?.title,
@@ -132,21 +170,15 @@ fun ListeningTogetherScreen(
         session?.isHostPlaying,
     ) {
         val snapshot = (session?.positionMs ?: 0L).coerceAtLeast(0L)
-        val durationMs = song?.durationMs ?: 0L
         val hostPlaying = session?.isHostPlaying == true
         val receivedAt = TimeSource.Monotonic.markNow()
         while (true) {
-            val elapsed = if (hostPlaying) {
-                receivedAt.elapsedNow().inWholeMilliseconds.coerceIn(0L, PRESENCE_EXTRAPOLATION_MS)
-            } else {
-                0L
-            }
-            val estimated = snapshot + elapsed
-            playbackPositionMs = if (durationMs > 0L) {
-                estimated.coerceIn(0L, durationMs)
-            } else {
-                estimated
-            }
+            playbackPositionMs = estimateListeningPosition(
+                snapshotMs = snapshot,
+                elapsedMs = receivedAt.elapsedNow().inWholeMilliseconds,
+                isHostPlaying = hostPlaying,
+                durationMs = song?.durationMs ?: 0L,
+            )
             delay(100L)
         }
     }
@@ -208,9 +240,10 @@ fun ListeningTogetherScreen(
             shaderSource = CHROMA_SHADER,
             phase = { phase },
             fallback = Brush.linearGradient(
-                listOf(Color(0xFF020207), Color(0xFF526ACA), Color(0xFF020207)),
+                listOf(Color(0xFF020207), tint, Color(0xFF020207)),
             ),
             modifier = Modifier.fillMaxSize(),
+            tint = tint,
         )
         Column(
             Modifier.fillMaxSize().padding(contentPadding).padding(horizontal = 16.dp),
@@ -221,14 +254,14 @@ fun ListeningTogetherScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                HeaderButton("‹", "Back to friends", onBack)
+                HeaderButton("Back to friends", onBack) { ChevronLeft() }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(10.dp).background(LiveGreen, CircleShape))
                     Spacer(Modifier.width(7.dp))
                     Label("Listening together", 14, italic = true)
                 }
                 Box {
-                    HeaderButton("•••", "More options") { menuOpen = true }
+                    HeaderButton("More options", { menuOpen = true }) { MoreGlyph() }
                     DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text("About this track", fontFamily = posterBodyFont()) },
@@ -243,14 +276,14 @@ fun ListeningTogetherScreen(
             }
 
             Box(Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp)) {
-                Hero(artwork, fallbackArtwork, active.currentSong?.title)
+                Hero(artwork, fallbackArtwork, active.currentSong?.title) { loadedArtworkImage = it }
                 Row(
                     Modifier.align(Alignment.BottomCenter),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Avatar("YOU", null, Color(0xFF9B7BE0))
-                    Image(painterResource(Res.drawable.listen_link), null, Modifier.size(51.dp, 38.dp))
+
                     Avatar(
                         active.host.displayName.take(2).uppercase(),
                         active.host.avatarUrl,
@@ -292,6 +325,17 @@ fun ListeningTogetherScreen(
             )
         }
     }
+}
+
+internal fun estimateListeningPosition(
+    snapshotMs: Long,
+    elapsedMs: Long,
+    isHostPlaying: Boolean,
+    durationMs: Long,
+): Long {
+    val estimated = snapshotMs.coerceAtLeast(0L) +
+        if (isHostPlaying) elapsedMs.coerceAtLeast(0L) else 0L
+    return if (durationMs > 0L) estimated.coerceAtMost(durationMs) else estimated
 }
 
 
@@ -384,79 +428,98 @@ private fun Label(
 )
 
 @Composable
-private fun HeaderButton(symbol: String, description: String, onClick: () -> Unit) {
+private fun HeaderButton(
+    description: String,
+    onClick: () -> Unit,
+    glyph: @Composable () -> Unit,
+) {
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(ButtonGrey)
+        Modifier.size(44.dp)
             .semantics { contentDescription = description }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Label(symbol, if (symbol == "‹") 34 else 23)
+        glyph()
     }
 }
 
-/** Large square cover with soft edges and a blurred halo (the halo blur needs Android 12+). */
+/** Large square cover with diffused edges and a blurred halo (blur needs Android 12+). */
 @Composable
-private fun BoxScope.Hero(artwork: SongArtwork?, fallbackArtwork: SongArtwork?, title: String?) {
+private fun BoxScope.Hero(
+    artwork: SongArtwork?,
+    fallbackArtwork: SongArtwork?,
+    title: String?,
+    onArtworkLoaded: (CoilImage) -> Unit,
+) {
     val square = Modifier.align(Alignment.Center).padding(bottom = 24.dp).aspectRatio(1f)
-    if (artwork == null) {
-        Box(square.clip(RoundedCornerShape(24.dp))) { CoverPlaceholder() }
-        return
-    }
+    val primaryArtwork = artwork ?: fallbackArtwork ?: return
+    val primaryModel = paletteArtworkModel(primaryArtwork)
+    val fallbackModel = if (fallbackArtwork != null && fallbackArtwork != primaryArtwork) {
+        paletteArtworkModel(fallbackArtwork)
+    } else null
+
+    // Halo difuminado de fondo
     SubcomposeAsyncImage(
-        model = artwork,
+        model = primaryModel,
         contentDescription = null,
         contentScale = ContentScale.Crop,
-        modifier = square.blur(30.dp, BlurredEdgeTreatment.Unbounded).alpha(0.7f),
+        modifier = square
+            .blur(48.dp, BlurredEdgeTreatment.Unbounded)
+            .alpha(0.7f)
+            .softCircleFade(solidUntil = 0.35f), // va después del blur: primero enmascara y luego difumina
     )
+
+    // Carátula principal
     SubcomposeAsyncImage(
-        model = artwork,
+        model = primaryModel,
         contentDescription = title,
         contentScale = ContentScale.Crop,
-        loading = { CoverPlaceholder() },
+        onSuccess = { onArtworkLoaded(it.result.image) },
+        loading = {},
         error = {
-            if (fallbackArtwork != null && fallbackArtwork != artwork) {
+            if (fallbackModel != null) {
                 SubcomposeAsyncImage(
-                    model = fallbackArtwork,
+                    model = fallbackModel,
                     contentDescription = title,
                     contentScale = ContentScale.Crop,
+                    onSuccess = { onArtworkLoaded(it.result.image) },
                     modifier = Modifier.fillMaxSize(),
-                    loading = { CoverPlaceholder() },
-                    error = { CoverPlaceholder() },
+                    loading = {},
+                    error = {},
                 )
-            } else {
-                CoverPlaceholder()
             }
         },
-        modifier = square.padding(12.dp)
-            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-            .drawWithContent {
-                drawContent()
-                val clear = Color.Transparent
-                val solid = Color.Black
-                drawRect(
-                    Brush.horizontalGradient(0f to clear, 0.08f to solid, 0.92f to solid, 1f to clear),
-                    blendMode = BlendMode.DstIn,
-                )
-                drawRect(
-                    Brush.verticalGradient(0f to clear, 0.04f to solid, 0.75f to solid, 1f to clear),
-                    blendMode = BlendMode.DstIn,
-                )
-            },
+        modifier = square
+            .padding(12.dp)
+            .graphicsLayer(alpha = 0.60f)
+            .softCircleFade(solidUntil = 0.45f),
     )
 }
 
-@Composable
-private fun CoverPlaceholder() {
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.linearGradient(listOf(Color(0xFF7179FF), Color(0xFFDA5294), Color(0xFFF3A942))),
-        ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(Icons.Filled.MusicNote, null, Modifier.size(96.dp), tint = Color.White)
-    }
-}
+/** Desvanece el contenido en círculo hasta quedar 100 % transparente antes de tocar los bordes. */
+/** Desvanece los cuatro lados; las esquinas se redondean al combinarse ambos degradados. */
+private fun Modifier.softCircleFade(solidUntil: Float): Modifier =
+    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        .drawWithContent {
+            drawContent()
+
+            val f = (1f - solidUntil) / 2f // ancho del desvanecido en cada lado
+            val stops = arrayOf(
+                0f to Color.Transparent,
+                f * 0.25f to Color.Black.copy(alpha = 0.15f),
+                f * 0.50f to Color.Black.copy(alpha = 0.48f),
+                f * 0.75f to Color.Black.copy(alpha = 0.82f),
+                f to Color.Black,
+                1f - f to Color.Black,
+                1f - f * 0.75f to Color.Black.copy(alpha = 0.82f),
+                1f - f * 0.50f to Color.Black.copy(alpha = 0.48f),
+                1f - f * 0.25f to Color.Black.copy(alpha = 0.15f),
+                1f to Color.Transparent,
+            )
+
+            drawRect(Brush.horizontalGradient(*stops), blendMode = BlendMode.DstIn)
+            drawRect(Brush.verticalGradient(*stops), blendMode = BlendMode.DstIn)
+        }
 
 @Composable
 private fun Avatar(label: String, url: String?, color: Color) {

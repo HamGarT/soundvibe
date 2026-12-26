@@ -64,7 +64,8 @@ val featureModule = module {
     viewModel {
         FriendsViewModel(
             get(), get(), get(), get(), get(), get(),
-            get(), get(), get(), get(), get(), get(),
+            get(), get(), get(), get(), get(),
+            get(), get(),
         )
     }
     viewModel { SentRequestsViewModel(get(), get(), get()) }

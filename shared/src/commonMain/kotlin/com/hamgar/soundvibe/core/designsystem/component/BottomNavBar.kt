@@ -67,9 +67,9 @@ fun BottomNavBar(
     modifier: Modifier = Modifier,
 ) {
     val barColor = if (SoundvibeColors.IsDark) {
-        Color.White.copy(alpha = 0.16f)
+        Color(0xFF292929)
     } else {
-        Color.Black.copy(alpha = 0.54f)
+        Color(0xFF757575)
     }
 
     // -1 when Search (or nothing) is selected. The circle then hides where it was.
@@ -166,7 +166,7 @@ private fun NavButton(
     val (icon, label) = when (destination) {
         NavDestination.HOME -> Icons.Outlined.Home to "Home"
         NavDestination.PLAYLISTS -> Icons.Outlined.LibraryMusic to "Library"
-        NavDestination.FRIENDS -> Icons.Outlined.People to "Friends"
+        NavDestination.FRIENDS -> Icons.Outlined.People to "My tag"
         NavDestination.SEARCH -> Icons.Filled.Search to "Search"
     }
 

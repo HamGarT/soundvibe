@@ -19,13 +19,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Help
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.automirrored.outlined.Help
 import androidx.compose.material.icons.outlined.MonitorHeart
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.PlaylistAdd
-import androidx.compose.material.icons.outlined.QueueMusic
+import androidx.compose.material.icons.outlined.FormatQuote
+import androidx.compose.material.icons.outlined.Podcasts
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,7 +52,6 @@ import androidx.compose.ui.unit.sp
 import com.hamgar.soundvibe.core.common.formatDuration
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkFill
 import com.hamgar.soundvibe.core.designsystem.component.ChevronDown
-import com.hamgar.soundvibe.core.designsystem.component.HeartGlyph
 import com.hamgar.soundvibe.core.designsystem.component.MoreGlyph
 import com.hamgar.soundvibe.core.designsystem.component.PlayPauseGlyph
 import com.hamgar.soundvibe.core.designsystem.component.RepeatGlyph
@@ -79,22 +79,27 @@ internal fun CoverPlayer(
     val density = LocalDensity.current
     var trackWidthPx by remember { mutableIntStateOf(0) }
     val shade = if (SoundvibeColors.IsDark) 0.6f else 0.18f
-    Box(modifier = Modifier.fillMaxSize().background(page)) {
-        if (artwork != null) {
-            ArtworkFill(
-                model = artwork,
-                placeholder = {},
-                modifier = Modifier.fillMaxSize().blur(90.dp),
-            )
+    val hasBackgroundImage = state.backgroundImagePath != null
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (!hasBackgroundImage) {
+            Box(Modifier.fillMaxSize().background(page))
+            if (artwork != null) {
+                ArtworkFill(
+                    model = artwork,
+                    placeholder = {},
+                    modifier = Modifier.fillMaxSize().blur(90.dp),
+                )
+            }
         }
         Box(
             modifier = Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    colors = listOf(
-                        page.copy(alpha = shade),
-                        page.copy(alpha = 0.7f),
-                        page.copy(alpha = 0.96f),
-                    ),
+                    colors = if (!hasBackgroundImage) {
+                        listOf(page.copy(alpha = shade), page.copy(alpha = 0.7f), page.copy(alpha = 0.96f))
+                    } else {
+                        // The app already draws and dims the selected image behind this screen.
+                        listOf(page.copy(alpha = 0.15f), page.copy(alpha = 0.35f), page.copy(alpha = 0.7f))
+                    },
                 ),
             ),
         )
@@ -125,7 +130,10 @@ internal fun CoverPlayer(
                 }
             }
             BoxWithConstraints(
-                modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 24.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(
+                    horizontal = if (state.turntablePlayer) 12.dp else 24.dp,
+                    vertical = if (state.turntablePlayer) 4.dp else 8.dp,
+                ),
                 contentAlignment = Alignment.Center,
             ) {
                 val coverSize = minOf(maxWidth, maxHeight)
@@ -159,11 +167,16 @@ internal fun CoverPlayer(
                         color = SoundvibeColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Box(
-                    modifier = Modifier.size(48.dp).clip(CircleShape).background(surface.copy(alpha = 0.82f)),
+                    modifier = Modifier.size(48.dp).clip(CircleShape).background(surface.copy(alpha = 0.82f))
+                        .clickable(enabled = playback.currentSong != null, onClick = viewModel::onLikeToggled),
                     contentAlignment = Alignment.Center,
                 ) {
-                    HeartGlyph(filled = false, color = ink)
-
+                    Icon(
+                        imageVector = if (state.isCurrentSongLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        contentDescription = if (state.isCurrentSongLiked) "Remove from Liked Songs" else "Add to Liked Songs",
+                        tint = if (state.isCurrentSongLiked) accent else ink,
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             }
             val progress = if (playback.durationMs > 0L) {
@@ -248,17 +261,30 @@ internal fun CoverPlayer(
                 }
             }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 22.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                PlayerAction("Add to Crate", Modifier.weight(1.2f), onClick = viewModel::onAddToPlaylistClick) {
-                    Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, null, Modifier.size(20.dp), tint = ink)
+                val actionColor = SoundvibeColors.TextSecondary
+                PlayerAction("Add to playlist", onClick = viewModel::onAddToPlaylistClick) {
+                    Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, null, Modifier.size(22.dp), tint = actionColor)
                 }
-                PlayerAction("Lyrics", Modifier.weight(0.9f), onClick = { viewModel.onTabSelected(NowPlayingTab.LYRICS) }) {
-                    Icon(Icons.Outlined.MusicNote, null, Modifier.size(20.dp), tint = ink)
+                PlayerAction("Lyrics", onClick = { viewModel.onTabSelected(NowPlayingTab.LYRICS) }) {
+                    Icon(Icons.Outlined.FormatQuote, null, Modifier.size(22.dp), tint = actionColor)
                 }
-                PlayerAction("Queue", Modifier.weight(0.9f), onClick = viewModel::onQueueClick) {
-                    Icon(Icons.AutoMirrored.Outlined.QueueMusic, null, Modifier.size(20.dp), tint = ink)
+                PlayerAction("Queue", onClick = viewModel::onQueueClick) {
+                    Icon(Icons.AutoMirrored.Outlined.QueueMusic, null, Modifier.size(22.dp), tint = actionColor)
+                }
+                PlayerAction("Share stream", enabled = state.canBroadcast, onClick = viewModel::onLiveClick) {
+                    Icon(
+                        Icons.Outlined.Podcasts,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                        tint = when {
+                            state.isSharing || state.isBroadcasting -> accent
+                            state.canBroadcast -> actionColor
+                            else -> SoundvibeColors.TextMuted
+                        },
+                    )
                 }
             }
         }
@@ -268,20 +294,16 @@ internal fun CoverPlayer(
 @Composable
 private fun PlayerAction(
     label: String,
-    modifier: Modifier,
     onClick: () -> Unit,
+    enabled: Boolean = true,
     icon: @Composable () -> Unit,
 ) {
-    val ink = SoundvibeColors.TextPrimary
-    Row(
-        modifier = modifier.height(48.dp).clip(CircleShape)
-            .background(SoundvibeColors.Surface.copy(alpha = 0.82f))
-            .clickable(onClick = onClick).padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+    Box(
+        modifier = Modifier.size(48.dp)
+            .semantics { contentDescription = label }
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
         icon()
-        Text(label, color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, modifier = Modifier.padding(start = 5.dp))
     }
 }

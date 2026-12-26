@@ -7,6 +7,7 @@ import com.hamgar.soundvibe.domain.model.Friend
 import com.hamgar.soundvibe.domain.model.ShareAudience
 import com.hamgar.soundvibe.domain.model.PlaybackState
 import com.hamgar.soundvibe.domain.model.Playlist
+import com.hamgar.soundvibe.domain.model.LIKED_SONGS_ID
 import com.hamgar.soundvibe.domain.model.Queue
 import com.hamgar.soundvibe.domain.model.SleepTimer
 
@@ -30,10 +31,13 @@ data class NowPlayingUiState(
     /** Set when a save failed; cleared on the next attempt or when the editor closes. */
     val metadataError: String? = null,
     val sleepTimer: SleepTimer = SleepTimer.OFF,
-    /** From [com.hamgar.soundvibe.domain.model.AppSettings] — the two preferences this
-     *  screen honours. */
+    /** Playback appearance preferences from [com.hamgar.soundvibe.domain.model.AppSettings]. */
     val spinRecord: Boolean = true,
     val turntablePlayer: Boolean = false,
+    /** The app's chosen background image, shared by the Song and Lyrics views. */
+    val backgroundImagePath: String? = null,
+    val backgroundScrim: Int = 30,
+    val backgroundFrostedStrength: Int = 0,
     /** True while audio is actually leaving the phone, which happens only once a friend tunes in. */
     val isBroadcasting: Boolean = false,
     /**
@@ -62,6 +66,11 @@ data class NowPlayingUiState(
     val broadcastMessage: String? = null,
     val showUtilityRow: Boolean = true,
 ) {
+    val isCurrentSongLiked: Boolean
+        get() = playback.currentSong?.id?.let { songId ->
+            playlists.any { it.id == LIKED_SONGS_ID && songId in it.songIds }
+        } ?: false
+
     /** What the "Who can listen" row shows without opening the sheet. */
     val audienceLabel: String
         get() = when (audience) {
@@ -86,7 +95,7 @@ data class NowPlayingUiState(
     /** The crates the playing track is already in — the picker's ticked rows. */
     val playlistIdsContainingSong: Set<String>
         get() = playback.currentSong?.id?.let { songId ->
-            playlists.filter { songId in it.songIds }.mapTo(mutableSetOf()) { it.id }
+            playlists.filter { !it.isLikedSongs && songId in it.songIds }.mapTo(mutableSetOf()) { it.id }
         } ?: emptySet()
 
     /**
@@ -96,7 +105,7 @@ data class NowPlayingUiState(
     val playlistLabel: String
         get() {
             val songId = playback.currentSong?.id ?: return "None"
-            val containing = playlists.filter { songId in it.songIds }
+            val containing = playlists.filter { !it.isLikedSongs && songId in it.songIds }
             return when (containing.size) {
                 0 -> "None"
                 1 -> containing.single().name

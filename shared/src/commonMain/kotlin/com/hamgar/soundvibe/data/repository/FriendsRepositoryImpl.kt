@@ -85,6 +85,10 @@ class FriendsRepositoryImpl(
             .map { it.toFriendRequest() }
     }
 
+    override suspend fun refreshPresence() {
+        applyActiveHosts(activeHosts.activeHosts().associateBy { it.hostId })
+    }
+
     override suspend fun addByHandle(handle: String) {
         // Two calls because core has no "befriend by username" endpoint, and should not: the
         // handle is a lookup key for humans, while the friendship is between account ids.

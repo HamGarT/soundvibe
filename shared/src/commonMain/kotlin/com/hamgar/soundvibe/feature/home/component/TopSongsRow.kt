@@ -3,6 +3,9 @@ package com.hamgar.soundvibe.feature.home.component
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -11,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hamgar.soundvibe.core.designsystem.component.BarChartGlyph
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 
 /**
@@ -33,17 +35,13 @@ fun TopSongsRow(
         modifier = modifier,
         showTopRule = showTopRule,
         leading = {
-            // Boxed to the same 34dp as the friend avatars so both rows put their text on the
-            // same left edge; the bars are bottom-aligned inside it, standing on a floor.
-            Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.BottomCenter) {
-                BarChartGlyph(
-                    width = 21.dp,
-                    height = 32.dp,
-                    barFractions = listOf(0.375f, 0.6875f, 1f),
-                    barColors = listOf(
-                        SoundvibeColors.Overlay.copy(alpha = 0.25f),
-                        SoundvibeColors.Overlay.copy(alpha = 0.45f),
-                    ),
+            // The same slot keeps both summary rows' text aligned.
+            Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Outlined.BarChart,
+                    contentDescription = null,
+                    modifier = Modifier.size(26.dp),
+                    tint = SoundvibeColors.TextSecondary,
                 )
             }
         },

@@ -3,6 +3,9 @@ package com.hamgar.soundvibe.feature.home.component
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -11,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hamgar.soundvibe.core.designsystem.component.PersonAddGlyph
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 
 /**
@@ -35,10 +37,15 @@ fun FriendsRow(
         modifier = modifier,
         showTopRule = showTopRule,
         leading = {
-            // Boxed to the same 34dp as the friend avatars and the Top songs bars, so all
+            // Boxed to the same 34dp as the friend avatars and the Top songs icon, so all
             // three rows put their text on one left edge.
             Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-                PersonAddGlyph(size = 22.dp, color = SoundvibeColors.TextSecondary)
+                Icon(
+                    imageVector = Icons.Outlined.People,
+                    contentDescription = null,
+                    modifier = Modifier.size(26.dp),
+                    tint = SoundvibeColors.TextSecondary,
+                )
             }
         },
     ) {

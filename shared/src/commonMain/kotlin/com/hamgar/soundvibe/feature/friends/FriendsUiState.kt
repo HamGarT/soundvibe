@@ -3,9 +3,13 @@ package com.hamgar.soundvibe.feature.friends
 import com.hamgar.soundvibe.domain.model.Friend
 import com.hamgar.soundvibe.domain.model.FriendRequest
 import com.hamgar.soundvibe.domain.model.ListeningSession
+import com.hamgar.soundvibe.domain.model.Account
+import com.hamgar.soundvibe.domain.model.PlaybackState
 
 data class FriendsUiState(
     val activeSession: ListeningSession? = null,
+    val selfAccount: Account? = null,
+    val selfPlayback: PlaybackState = PlaybackState.Idle,
     val online: List<Friend> = emptyList(),
     val offline: List<Friend> = emptyList(),
     /** Requests received and unanswered. Shown above the roster — they need an answer. */

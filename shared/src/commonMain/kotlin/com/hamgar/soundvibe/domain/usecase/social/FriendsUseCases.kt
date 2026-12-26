@@ -46,6 +46,10 @@ class RefreshFriendsUseCase(private val repository: FriendsRepository) {
     suspend operator fun invoke() = repository.refresh()
 }
 
+class RefreshPresenceUseCase(private val repository: FriendsRepository) {
+    suspend operator fun invoke() = repository.refreshPresence()
+}
+
 /** Looks up a handle and sends a friend request to whoever owns it. */
 class AddFriendByHandleUseCase(private val repository: FriendsRepository) {
     suspend operator fun invoke(handle: String) = repository.addByHandle(handle)

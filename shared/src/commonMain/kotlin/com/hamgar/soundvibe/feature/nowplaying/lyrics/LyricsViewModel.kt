@@ -61,6 +61,16 @@ class LyricsViewModel(
         }
 
     val uiState: StateFlow<LyricsUiState> = combine(playbackState, lyrics) { playback, currentLyrics ->
+        val songId = playback.currentSong?.id.orEmpty()
+        val progress = if (playback.durationMs > 0L) {
+            (playback.positionMs.toFloat() / playback.durationMs).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        // A new song's position can arrive before its lyrics finish loading.
+        if (currentLyrics.songId != songId) {
+            return@combine LyricsUiState(songId = songId, progress = progress)
+        }
         // Untimed lines are excluded rather than compared. NO_TIMESTAMP is negative, so an
         // unstamped line sits "before" every position — and indexOfLast searches from the
         // end, so a document with any unstamped lines after the timed ones would pin the
@@ -69,13 +79,10 @@ class LyricsViewModel(
             it.isTimed && it.timestampMs <= playback.positionMs
         }
         LyricsUiState(
+            songId = songId,
             lines = currentLyrics.lines,
             activeLineIndex = activeIndex,
-            progress = if (playback.durationMs > 0L) {
-                (playback.positionMs.toFloat() / playback.durationMs).coerceIn(0f, 1f)
-            } else {
-                0f
-            },
+            progress = progress,
             source = currentLyrics.source,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LyricsUiState())

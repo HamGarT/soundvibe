@@ -13,10 +13,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,8 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,28 +47,29 @@ import com.hamgar.soundvibe.core.designsystem.component.RefreshBox
 import com.hamgar.soundvibe.core.designsystem.component.ChevronLeft
 import com.hamgar.soundvibe.core.designsystem.component.PersonAddGlyph
 import com.hamgar.soundvibe.core.designsystem.component.SectionLabel
-import com.hamgar.soundvibe.core.designsystem.component.VinylRecord
 import com.hamgar.soundvibe.core.designsystem.component.placeholderAvatarColor
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.feature.nowplaying.component.DangerRed
 import com.hamgar.soundvibe.domain.model.Friend
 import com.hamgar.soundvibe.domain.model.FriendRequest
+import com.hamgar.soundvibe.domain.model.Account
+import com.hamgar.soundvibe.domain.model.PlaybackState
+import coil3.compose.SubcomposeAsyncImage
 import org.koin.compose.viewmodel.koinViewModel
 
 private val PageMargin = 22.dp
 
 private val AvatarSize = 50.dp
+private val ListeningAvatarSize = 74.dp
+private val ListeningTileWidth = 108.dp
 
 /** The record in the tune-in card, and the coloured label at its centre. */
-private val SessionRecordSize = 62.dp
-private val SessionLabelSize = 24.dp
-
 /**
- * The presence dot's colour when a friend is playing but not synced with you.
+ * The avatar ring colour when a friend is listening but not synced with you.
  *
  * A literal rather than a theme token: the scheme has no "live" colour, and this one must not
- * follow the accent — the accent already means *in sync with you*, and a dot that matched it
- * for everyone would erase the distinction the row is making.
+ * follow the accent — the accent already means *in sync with you*, and a ring that matched it
+ * for everyone would erase the distinction between the two states.
  */
 private val LiveGreen = Color(0xFF4ADE80)
 
@@ -80,11 +81,8 @@ private val StaleAmber = Color(0xFFE0A458)
 private const val OfflineAlpha = 0.55f
 
 /**
- * Friends, as presence.
- *
- * The page is a list of what people are *playing*, not a list of people — which is why every
- * live row leads with a track and a state, and the offline section is a footnote at 55%
- * rather than a second equal list.
+ * Friends, as presence. People listening now appear in a horizontal row with their song and
+ * avatar. The quieter offline rows retain their last-played details below.
  *
  * [onSentRequests] pushes the page for requests this user sent — offered from here because
  * this is where they were sent from, and shown only when there are any.
@@ -97,6 +95,7 @@ private const val OfflineAlpha = 0.55f
 fun FriendsScreen(
     onBack: (() -> Unit)?,
     onOpenSession: () -> Unit,
+    onOpenNowPlaying: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onAddFriend: () -> Unit = {},
@@ -104,10 +103,20 @@ fun FriendsScreen(
     viewModel: FriendsViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // Keep the joined host reachable even if the presence roster briefly drops them.
+    val listeningFriends = uiState.online.toMutableList().apply {
+        uiState.activeSession?.let { session ->
+            if (none { it.id == session.host.id }) {
+                add(session.host.copy(nowPlaying = session.currentSong))
+            }
+        }
+    }
+    val offlineFriends = uiState.offline.filterNot { it.id == uiState.activeSession?.host?.id }
 
     Column(modifier = modifier.fillMaxSize().padding(contentPadding)) {
         FriendsHeader(
             onBack = onBack,
+            handle = uiState.selfAccount?.handle,
             onAddFriend = {
                 onAddFriend()
                 viewModel.onAddFriendClick()
@@ -160,16 +169,36 @@ fun FriendsScreen(
                     item { StaleNotice(message) }
                 }
 
-                uiState.activeSession?.let { session ->
-                    item {
-                        TuneInCard(
-                            hostId = session.host.id,
-                            hostName = session.host.displayName,
-                            trackTitle = session.currentSong?.title,
-                            trackArtist = session.currentSong?.artist,
-                            onLeaveClick = viewModel::onLeaveClick,
-                            onOpenClick = onOpenSession,
-                        )
+                item {
+                    SectionLabel(
+                        "Listening now",
+                        modifier = Modifier.padding(bottom = 14.dp),
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(end = PageMargin),
+                    ) {
+                        item(key = "your_turn") {
+                            YourTurnTile(
+                                account = uiState.selfAccount,
+                                playback = uiState.selfPlayback,
+                                onOpen = if (uiState.activeSession != null) onOpenSession else onOpenNowPlaying,
+                            )
+                        }
+                        items(listeningFriends, key = Friend::id) { friend ->
+                            ListeningFriendTile(
+                                friend = friend,
+                                isTunedIn = uiState.activeSession?.host?.id == friend.id,
+                                onOpen = {
+                                    if (uiState.activeSession?.host?.id == friend.id) {
+                                        onOpenSession()
+                                    } else {
+                                        viewModel.onListenInClick(friend, onOpenSession)
+                                    }
+                                },
+                                onLongPress = { viewModel.onFriendLongPress(friend) },
+                            )
+                        }
                     }
                 }
 
@@ -206,34 +235,14 @@ fun FriendsScreen(
                     item { EmptyFriends(onAddFriend = viewModel::onAddFriendClick) }
                 }
 
-                if (uiState.online.isNotEmpty()) {
-                    item {
-                        SectionLabel(
-                            "On the turntable now",
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
-                    }
-                    items(uiState.online, key = Friend::id) { friend ->
-                        LiveFriendRow(
-                            friend = friend,
-                            // The row's button is the way *out* of a session as well as in, so the
-                            // one friend you are tuned into does not offer to tune in again.
-                            isTunedIn = uiState.activeSession?.host?.id == friend.id,
-                            onTuneIn = { viewModel.onListenInClick(friend, onOpenSession) },
-                            onLeave = viewModel::onLeaveClick,
-                            onLongPress = { viewModel.onFriendLongPress(friend) },
-                        )
-                    }
-                }
-
-                if (uiState.offline.isNotEmpty()) {
+                if (offlineFriends.isNotEmpty()) {
                     item {
                         SectionLabel(
                             "Offline",
                             modifier = Modifier.padding(top = 26.dp, bottom = 6.dp),
                         )
                     }
-                    items(uiState.offline, key = Friend::id) { friend ->
+                    items(offlineFriends, key = Friend::id) { friend ->
                         OfflineFriendRow(
                             friend = friend,
                             onLongPress = { viewModel.onFriendLongPress(friend) },
@@ -281,7 +290,7 @@ private fun StaleNotice(message: String) {
 }
 
 @Composable
-private fun FriendsHeader(onBack: (() -> Unit)?, onAddFriend: () -> Unit) {
+private fun FriendsHeader(onBack: (() -> Unit)?, handle: String?, onAddFriend: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -289,7 +298,7 @@ private fun FriendsHeader(onBack: (() -> Unit)?, onAddFriend: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        // No chevron on a tab. The spacer keeps "Friends" optically centred against the
+        // No chevron on a tab. The spacer keeps the handle optically centred against the
         // person glyph on the other side, which is what the arrow used to balance.
         if (onBack != null) {
             ChevronLeft(modifier = Modifier.clickable(onClick = onBack))
@@ -297,12 +306,16 @@ private fun FriendsHeader(onBack: (() -> Unit)?, onAddFriend: () -> Unit) {
             Box(modifier = Modifier.size(22.dp))
         }
         Text(
-            text = "Friends",
+            text = handle ?: "My tag",
             style = MaterialTheme.typography.titleMedium.copy(
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
             ),
             color = SoundvibeColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f),
         )
         PersonAddGlyph(
             size = 22.dp,
@@ -312,182 +325,169 @@ private fun FriendsHeader(onBack: (() -> Unit)?, onAddFriend: () -> Unit) {
     }
 }
 
-/**
- * The session you are currently in.
- *
- * The record spins for the same reason the deck on Home does — it is the one element on the
- * page that says something is happening *right now*, and a still record says the opposite.
- * The host's avatar tint sits where the label would be, so the card reads as their record on
- * your turntable.
- */
 @Composable
-private fun TuneInCard(
-    hostId: String,
-    hostName: String,
-    trackTitle: String?,
-    trackArtist: String?,
-    onLeaveClick: () -> Unit,
-    onOpenClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(18.dp)
-    Box(
+private fun YourTurnTile(account: Account?, playback: PlaybackState, onOpen: () -> Unit) {
+    val song = playback.currentSong.takeIf { playback.isPlaying }
+    val name = account?.displayName?.takeIf(String::isNotBlank) ?: account?.username ?: "You"
+    Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 22.dp)
-            .clip(shape)
-            .clickable(onClick = onOpenClick)
-            .background(
-                Brush.linearGradient(
-                    listOf(SoundvibeColors.CardRaisedTop, SoundvibeColors.CardRaisedBottom),
-                ),
-            ),
+            .size(width = ListeningTileWidth, height = 172.dp)
+            .clickable(onClick = onOpen),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // The design's `inset 0 1.5px 0 rgba(255,255,255,.09)` — the top edge catching light.
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(1.5.dp)
-                .background(SoundvibeColors.Overlay.copy(alpha = 0.09f)),
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .height(49.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(SoundvibeColors.CardRaisedTop)
+                .padding(horizontal = 9.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                VinylRecord(size = SessionRecordSize, isSpinning = true)
-                Box(
-                    modifier = Modifier
-                        .size(SessionLabelSize)
-                        .clip(CircleShape)
-                        .background(placeholderAvatarColor(hostId)),
-                )
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "LISTENING WITH ${hostName.uppercase()}",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 9.sp,
-                        letterSpacing = 1.44.sp,
-                    ),
-                    color = SoundvibeColors.Accent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = trackTitle ?: "Nothing playing",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.36).sp,
-                    ),
-                    color = SoundvibeColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-                if (trackArtist != null) {
-                    Text(
-                        text = trackArtist,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                        color = SoundvibeColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 3.dp),
-                    )
-                }
-            }
-
-            PillButton(
-                label = "Leave",
-                color = SoundvibeColors.TextSecondary,
-                onClick = onLeaveClick,
+            Text(
+                text = song?.let { "♪ ${it.title}" } ?: "Your turn",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                color = SoundvibeColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = song?.artist ?: "Play a song",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = SoundvibeColors.TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+        Box(
+            modifier = Modifier
+                .padding(top = 9.dp)
+                .size(ListeningAvatarSize)
+                .border(
+                    2.dp,
+                    if (song != null) SoundvibeColors.Accent else SoundvibeColors.TextMuted,
+                    CircleShape,
+                )
+                .padding(4.dp)
+                .clip(CircleShape)
+                .background(placeholderAvatarColor(account?.id ?: "self")),
+            contentAlignment = Alignment.Center,
+        ) {
+            AvatarInitials(avatarInitials(name))
+        }
+        Text(
+            text = "Your turn",
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+            color = SoundvibeColors.TextPrimary,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        )
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LiveFriendRow(
+private fun ListeningFriendTile(
     friend: Friend,
     isTunedIn: Boolean,
-    onTuneIn: () -> Unit,
-    onLeave: () -> Unit,
+    onOpen: () -> Unit,
     onLongPress: () -> Unit,
 ) {
-    Column {
-        Row(
+    val ringColor = if (friend.isInSync || isTunedIn) SoundvibeColors.Accent else LiveGreen
+    Column(
+        modifier = Modifier
+            .size(width = ListeningTileWidth, height = 172.dp)
+            .combinedClickable(
+                onClickLabel = if (isTunedIn) "Open listening session" else "Listen with ${friend.displayName}",
+                onLongClickLabel = "Remove ${friend.displayName}",
+                onClick = onOpen,
+                onLongClick = onLongPress,
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .combinedClickable(onClick = {}, onLongClick = onLongPress)
-                .padding(vertical = 13.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .height(49.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(SoundvibeColors.CardRaisedTop)
+                .padding(horizontal = 9.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
-            PresenceAvatar(
-                friendId = friend.id,
-                dotColor = if (friend.isInSync) SoundvibeColors.Accent else LiveGreen,
+            Text(
+                text = friend.nowPlaying?.let { "♪ ${it.title}" } ?: "Listening together",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                color = SoundvibeColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = friend.displayName,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = SoundvibeColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    // "LISTENING", not "LIVE": the host is not broadcasting anything yet and
-                    // will not until somebody taps Tune in — publishing continuously would
-                    // cost them battery and data for an audience that may never arrive. So
-                    // this badge means "has music on, you can join them", and calling it LIVE
-                    // read as "streaming to me right now", which made a friend who simply kept
-                    // playing their own music look like a stream that refused to stop.
-                    Text(
-                        text = if (friend.isInSync) "IN SYNC" else "LISTENING",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 9.sp,
-                            letterSpacing = 0.9.sp,
-                        ),
-                        color = if (friend.isInSync) SoundvibeColors.Accent else LiveGreen,
-                    )
-                }
-                Text(
-                    text = friend.nowPlaying?.title.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                    color = SoundvibeColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
-                Text(
-                    text = friend.nowPlaying?.artist.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                    color = SoundvibeColors.TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 1.dp),
-                )
-            }
-
-            PillButton(
-                label = if (isTunedIn) "Leave" else "Tune in",
-                color = if (isTunedIn) SoundvibeColors.TextSecondary else SoundvibeColors.Accent,
-                onClick = if (isTunedIn) onLeave else onTuneIn,
+            Text(
+                text = friend.nowPlaying?.artist.orEmpty(),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = SoundvibeColors.TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        RowDivider(alpha = 0.07f)
+        Box(
+            modifier = Modifier
+                .padding(top = 9.dp)
+                .size(ListeningAvatarSize)
+                .border(2.dp, ringColor, CircleShape)
+                .padding(4.dp)
+                .clip(CircleShape)
+                .background(placeholderAvatarColor(friend.id)),
+            contentAlignment = Alignment.Center,
+        ) {
+            val initials = avatarInitials(friend.displayName)
+            if (friend.avatarUrl != null) {
+                SubcomposeAsyncImage(
+                    model = friend.avatarUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    loading = { AvatarInitials(initials) },
+                    error = { AvatarInitials(initials) },
+                )
+            } else {
+                AvatarInitials(initials)
+            }
+        }
+        Text(
+            text = friend.displayName,
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+            color = SoundvibeColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        )
+        if (isTunedIn) {
+            Text(
+                text = "TOGETHER",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.7.sp),
+                color = SoundvibeColors.Accent,
+            )
+        }
+    }
+}
+
+private fun avatarInitials(name: String): String = name.trim().split(' ')
+    .filter(String::isNotBlank)
+    .take(2)
+    .mapNotNull(String::firstOrNull)
+    .joinToString("")
+    .uppercase()
+
+@Composable
+private fun AvatarInitials(initials: String) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            text = initials,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = SoundvibeColors.TextPrimary,
+        )
     }
 }
 
@@ -543,35 +543,6 @@ private fun OfflineFriendRow(friend: Friend, onLongPress: () -> Unit) {
             }
         }
         RowDivider(alpha = 0.05f)
-    }
-}
-
-/**
- * An avatar with a presence dot punched out of its lower-right corner.
- *
- * The ring around the dot is the page colour rather than a translucent overlay: it has to read
- * as a gap in the avatar, and an overlay would tint whatever it sat on instead of cutting it.
- */
-@Composable
-private fun PresenceAvatar(friendId: String, dotColor: Color) {
-    Box(modifier = Modifier.size(AvatarSize)) {
-        Box(
-            modifier = Modifier
-                .size(AvatarSize)
-                .clip(CircleShape)
-                .background(placeholderAvatarColor(friendId)),
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 2.dp, y = 2.dp)
-                .size(14.dp)
-                .clip(CircleShape)
-                .background(SoundvibeColors.Ink)
-                .padding(2.5.dp)
-                .clip(CircleShape)
-                .background(dotColor),
-        )
     }
 }
 
@@ -767,8 +738,7 @@ private fun EmptyFriends(onAddFriend: () -> Unit) {
             color = SoundvibeColors.TextPrimary,
         )
         Text(
-            text = "Ask a friend for their handle — it looks like @hamer — and add them here. " +
-                "Yours is in Settings.",
+            text = "Ask a friend for their tag and add them here. Yours is at the top of this screen.",
             style = MaterialTheme.typography.bodyMedium,
             color = SoundvibeColors.TextSecondary,
             textAlign = TextAlign.Center,

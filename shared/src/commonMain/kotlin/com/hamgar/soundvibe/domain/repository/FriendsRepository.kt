@@ -42,6 +42,9 @@ interface FriendsRepository {
     /** Reloads friends and pending requests from the server. */
     suspend fun refresh()
 
+    /** Reloads only live host positions, used while listening to follow seeks. */
+    suspend fun refreshPresence()
+
     /** Looks the handle up and sends a request. Throws [com.hamgar.soundvibe.data.remote.friends.FriendsException] if it fails. */
     suspend fun addByHandle(handle: String)
 

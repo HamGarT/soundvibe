@@ -7,6 +7,7 @@ import com.hamgar.soundvibe.domain.model.ShelfViewMode
 import com.hamgar.soundvibe.domain.model.SongArtwork
 
 data class PlaylistsUiState(
+    val likedSongsCount: Int = 0,
     /** Already filtered by [query] — see the view model. */
     val playlists: List<Playlist> = emptyList(),
     /** Already filtered by [query] — see the view model. */

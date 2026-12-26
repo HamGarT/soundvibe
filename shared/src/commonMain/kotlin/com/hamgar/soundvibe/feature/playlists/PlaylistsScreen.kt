@@ -72,6 +72,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun PlaylistsScreen(
     onPlaylistClick: (Playlist) -> Unit,
     onAlbumClick: (Album) -> Unit,
+    onOpenLikedSongs: () -> Unit,
     onOpenSongs: () -> Unit,
     onOpenDownloads: () -> Unit,
     modifier: Modifier = Modifier,
@@ -82,6 +83,7 @@ fun PlaylistsScreen(
     if (uiState.tab == CratesTab.CRATES) {
         LibraryOverview(
             state = uiState,
+            onOpenLikedSongs = onOpenLikedSongs,
             onOpenSongs = onOpenSongs,
             onOpenDownloads = onOpenDownloads,
             onOpenAlbums = { viewModel.onTabSelected(CratesTab.ALBUMS) },

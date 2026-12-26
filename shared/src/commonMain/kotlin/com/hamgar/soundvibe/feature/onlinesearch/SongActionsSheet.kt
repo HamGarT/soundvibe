@@ -28,7 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material3.Icon
@@ -82,6 +83,7 @@ private val SheetCorner = 22.dp
 fun SongActionsSheet(
     song: Song?,
     onDismiss: () -> Unit,
+    isLiked: Boolean = false,
     modifier: Modifier = Modifier,
     onAddToPlaylist: () -> Unit = {},
     onPlayNext: () -> Unit = {},
@@ -150,8 +152,8 @@ fun SongActionsSheet(
 
                 currentSong?.let { song ->
                     SheetRow(
-                        icon = { Icon(Icons.Filled.FavoriteBorder, contentDescription = null, tint = SoundvibeColors.TextSecondary, modifier = Modifier.size(21.dp)) },
-                        label = "Like",
+                        icon = { Icon(if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = null, tint = SoundvibeColors.TextSecondary, modifier = Modifier.size(21.dp)) },
+                        label = if (isLiked) "Unlike" else "Like",
                         onClick = { onLike() },
                     )
                     SheetRow(

@@ -6,10 +6,12 @@ import com.hamgar.soundvibe.data.remote.friends.FriendsError
 import com.hamgar.soundvibe.data.remote.friends.FriendsException
 import com.hamgar.soundvibe.domain.model.Friend
 import com.hamgar.soundvibe.domain.model.FriendRequest
+import com.hamgar.soundvibe.domain.model.AuthState
+import com.hamgar.soundvibe.domain.usecase.auth.ObserveAuthStateUseCase
+import com.hamgar.soundvibe.domain.usecase.playback.ObservePlaybackStateUseCase
 import com.hamgar.soundvibe.domain.usecase.social.AcceptFriendRequestUseCase
 import com.hamgar.soundvibe.domain.usecase.social.AddFriendByHandleUseCase
 import com.hamgar.soundvibe.domain.usecase.social.JoinListeningSessionUseCase
-import com.hamgar.soundvibe.domain.usecase.social.LeaveListeningSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveActiveSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveLiveFriendsUseCase
@@ -54,7 +56,8 @@ class FriendsViewModel(
     private val rejectRequest: RejectFriendRequestUseCase,
     private val removeFriend: RemoveFriendUseCase,
     private val joinSession: JoinListeningSessionUseCase,
-    private val leaveSession: LeaveListeningSessionUseCase,
+    observeAuthState: ObserveAuthStateUseCase,
+    observePlaybackState: ObservePlaybackStateUseCase,
 ) : ViewModel() {
 
     /** State the screen owns rather than the repository: sheet visibility, the typed handle. */
@@ -118,15 +121,26 @@ class FriendsViewModel(
         observeSentRequests(),
     ) { received, sent -> received to sent.size }
 
+    private val requestAndSelfState = combine(
+        requestState,
+        observeAuthState(),
+        observePlaybackState(),
+    ) { requests, auth, playback ->
+        Triple(requests, (auth as? AuthState.SignedIn)?.account, playback)
+    }
+
     val uiState: StateFlow<FriendsUiState> = combine(
         observeFriends(),
         observeActiveSession(),
-        requestState,
+        requestAndSelfState,
         local,
         rosterUpdates,
-    ) { friends, session, (requests, sentCount), own, _ ->
+    ) { friends, session, (requestCounts, account, playback), own, _ ->
+        val (requests, sentCount) = requestCounts
         own.copy(
             activeSession = session,
+            selfAccount = account,
+            selfPlayback = playback,
             // Only the count: the rows themselves live on their own screen, and this page
             // needs no more than a reason to offer the way there.
             sentRequestCount = sentCount,
@@ -251,9 +265,6 @@ class FriendsViewModel(
         }
     }
 
-    fun onLeaveClick() {
-        viewModelScope.launch { leaveSession() }
-    }
 }
 
 /**

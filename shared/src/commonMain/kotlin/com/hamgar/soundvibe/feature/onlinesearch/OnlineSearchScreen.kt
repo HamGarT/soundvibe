@@ -1,37 +1,64 @@
 package com.hamgar.soundvibe.feature.onlinesearch
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.MicNone
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.OnlineResultRow
-import com.hamgar.soundvibe.core.designsystem.component.ScreenHeader
-import com.hamgar.soundvibe.core.designsystem.component.SearchField
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.domain.model.OnlineSearchRow
 import com.hamgar.soundvibe.domain.model.Song
+import com.hamgar.soundvibe.domain.model.LIKED_SONGS_ID
+import com.hamgar.soundvibe.domain.usecase.playlist.AddSongToPlaylistUseCase
+import com.hamgar.soundvibe.domain.usecase.playlist.ObservePlaylistsUseCase
+import com.hamgar.soundvibe.domain.usecase.playlist.RemoveSongFromPlaylistUseCase
 import com.hamgar.soundvibe.feature.onlinemusic.AddToPlaylistSheet
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 /** Page margin, matching the design's 22px gutter. */
@@ -41,7 +68,7 @@ private val PageMargin = 22.dp
  * Internet search: a field, and — before anything is typed — a discovery page of recent
  * searches, recent plays and a wall of genres and moods.
  *
- * Structure mirrors Songs — pinned header, pinned field, chip row, content below — because
+ * Structure mirrors Songs — pinned search bar, chip row, content below — because
  * the two screens answer the same kind of question in the same kind of way. What differs:
  * this screen's chips pick which *kinds* of row to keep (one response arrives with songs,
  * videos, albums and artists mixed together) rather than how to sort one kind, there is no
@@ -73,6 +100,11 @@ fun OnlineSearchScreen(
     viewModel: OnlineSearchViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val playlists by koinInject<ObservePlaylistsUseCase>().invoke().collectAsStateWithLifecycle()
+    val addLikedSong: AddSongToPlaylistUseCase = koinInject()
+    val removeLikedSong: RemoveSongFromPlaylistUseCase = koinInject()
+    val scope = rememberCoroutineScope()
+    val likedIds = playlists.firstOrNull { it.id == LIKED_SONGS_ID }?.songIds.orEmpty()
     var pendingSong by remember { mutableStateOf<Song?>(null) }
     // Which track's ⋮ menu is open. Row icons become menus, and AddToPlaylistSheet lives on
     // under them: choosing "Add to a playlist" hands its song from this sheet to that one.
@@ -85,15 +117,10 @@ fun OnlineSearchScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().imePadding()) {
-            ScreenHeader(title = "Online search", onBack = onBack)
-
-            // Pinned under the header for the same reason the Songs field is: results scrolling
-            // their own query out of sight is a field you have to hunt for to change.
-            SearchField(
+            OnlineSearchBar(
                 query = uiState.query,
                 onQueryChange = viewModel::onQueryChange,
-                placeholder = "Search YouTube Music",
-                modifier = Modifier.padding(horizontal = PageMargin).padding(top = 12.dp),
+                onBack = onBack,
             )
 
             if (showChips) {
@@ -190,7 +217,16 @@ fun OnlineSearchScreen(
 
         SongActionsSheet(
             song = actionSheetSong,
+            isLiked = actionSheetSong?.id?.let { it in likedIds } == true,
             onDismiss = { actionSheetSong = null },
+            onLike = {
+                val song = actionSheetSong
+                actionSheetSong = null
+                if (song != null) scope.launch {
+                    if (song.id in likedIds) removeLikedSong(LIKED_SONGS_ID, song.id)
+                    else addLikedSong(LIKED_SONGS_ID, song)
+                }
+            },
             onPlayNext = { actionSheetSong?.let(viewModel::onPlayNext) },
             onAddToQueue = { actionSheetSong?.let(viewModel::onAddToQueue) },
             onAddToPlaylist = {
@@ -199,6 +235,92 @@ fun OnlineSearchScreen(
                 pendingSong = song
             },
         )
+    }
+}
+
+/** Search and navigation share one compact header. */
+@Composable
+private fun OnlineSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    val pillColor = Color(0xFF202020)
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier.weight(1f).height(46.dp).clip(CircleShape).background(pillColor),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier.size(44.dp).clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Back",
+                    modifier = Modifier.size(21.dp),
+                    tint = Color.White,
+                )
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = "Type to search",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Color(0xFFB7B7B7),
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+                    cursorBrush = SolidColor(Color.White),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                )
+            }
+            if (query.isEmpty()) {
+                Icon(
+                    Icons.Outlined.MicNone,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 15.dp).size(22.dp),
+                    tint = Color.White,
+                )
+            } else {
+                Box(
+                    modifier = Modifier.size(40.dp).clickable { onQueryChange("") },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.Close,
+                        contentDescription = "Clear search",
+                        modifier = Modifier.size(21.dp),
+                        tint = Color.White,
+                    )
+                }
+            }
+        }
+        Box(
+            modifier = Modifier.size(46.dp).clip(CircleShape).background(pillColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Outlined.GraphicEq,
+                contentDescription = null,
+                modifier = Modifier.size(23.dp),
+                tint = Color.White,
+            )
+        }
     }
 }
 

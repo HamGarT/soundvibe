@@ -43,9 +43,11 @@ import androidx.compose.ui.unit.Velocity
 import com.hamgar.soundvibe.core.common.formatDuration
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkFill
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkImage
+import com.hamgar.soundvibe.core.designsystem.component.BackgroundImage
 import com.hamgar.soundvibe.core.designsystem.component.ChevronDown
 import com.hamgar.soundvibe.core.designsystem.component.MoreGlyph
 import com.hamgar.soundvibe.core.designsystem.component.ShareGlyph
+import com.hamgar.soundvibe.core.designsystem.component.isBackdropBlurSupported
 import com.hamgar.soundvibe.core.navigation.NowPlayingTab
 import com.hamgar.soundvibe.domain.model.artwork
 import com.hamgar.soundvibe.feature.nowplaying.lyrics.LyricsTab
@@ -60,6 +62,7 @@ internal fun LyricsPlayer(
 ) {
     val playback = state.playback
     val artwork = playback.currentSong?.artwork
+    val backgroundImagePath = state.backgroundImagePath
     val density = LocalDensity.current
     var trackWidthPx by remember { mutableIntStateOf(0) }
     val dismissDistance = with(LocalDensity.current) { 72.dp.toPx() }
@@ -87,16 +90,31 @@ internal fun LyricsPlayer(
         }
     }
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        if (artwork != null) {
+        if (backgroundImagePath != null) {
+            BackgroundImage(
+                path = backgroundImagePath,
+                scrimPercent = state.backgroundScrim,
+                frostedStrength = if (isBackdropBlurSupported) state.backgroundFrostedStrength else 0,
+            )
+        } else if (artwork != null) {
             ArtworkFill(model = artwork, placeholder = {}, modifier = Modifier.fillMaxSize().blur(100.dp))
         }
         Box(
             modifier = Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color(0xD916101B),
-                    0.35f to Color(0xF209070B),
-                    1f to Color.Black,
-                ),
+                if (backgroundImagePath == null) {
+                    Brush.verticalGradient(
+                        0f to Color(0xD916101B),
+                        0.35f to Color(0xF209070B),
+                        1f to Color.Black,
+                    )
+                } else {
+                    // Lyrics stay white, so dim the app's image without covering it.
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.6f),
+                        0.35f to Color.Black.copy(alpha = 0.65f),
+                        1f to Color.Black.copy(alpha = 0.8f),
+                    )
+                },
             ),
         )
         Column(modifier = Modifier.fillMaxSize().nestedScroll(swipeToClose).padding(contentPadding)) {
