@@ -1,0 +1,8 @@
+-- Keep the retained plays intact and index song-specific history lookups.
+CREATE INDEX playEvent_songTime ON playEvent(songId, playedAtEpochMs);
+
+-- Mark an incomplete log before the app stops pruning. Old rows cannot be reconstructed.
+INSERT OR IGNORE INTO preference(key, value)
+SELECT 'insight_history_pruned', 'true'
+FROM (SELECT MAX(id) AS lastId, COUNT(*) AS rowCount FROM playEvent) AS history
+WHERE history.lastId > history.rowCount;

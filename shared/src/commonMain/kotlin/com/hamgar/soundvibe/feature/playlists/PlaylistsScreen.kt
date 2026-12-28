@@ -61,12 +61,9 @@ import org.koin.compose.viewmodel.koinViewModel
 // shared with the album shelf so the two panes are the same layout with different things in it.
 
 /**
- * The Library destination: two shelves — the user's crates and the device's albums — under one
- * masthead that doubles as the switch between them. See [CratesTabs].
- *
- * The crates pane is an editorial mosaic; the albums pane is a plain two-up grid. That asymmetry
- * is the point, and is argued where each one is defined.
- *
+ * The Library overview and its playlist and album shelves. The standalone playlist shelf
+ * uses its own view model so its search and options survive opening a playlist without
+ * changing the Library overview.
  */
 @Composable
 fun PlaylistsScreen(
@@ -75,18 +72,23 @@ fun PlaylistsScreen(
     onOpenLikedSongs: () -> Unit,
     onOpenSongs: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenPlaylistShelf: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: PlaylistsViewModel = koinViewModel(),
+    onBackFromPlaylistShelf: (() -> Unit)? = null,
+    viewModel: PlaylistsViewModel = koinViewModel(
+        key = if (onBackFromPlaylistShelf == null) null else "playlist-shelf",
+    ),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    if (uiState.tab == CratesTab.CRATES) {
+    if (onBackFromPlaylistShelf == null && uiState.tab == CratesTab.CRATES) {
         LibraryOverview(
             state = uiState,
             onOpenLikedSongs = onOpenLikedSongs,
             onOpenSongs = onOpenSongs,
             onOpenDownloads = onOpenDownloads,
             onOpenAlbums = { viewModel.onTabSelected(CratesTab.ALBUMS) },
+            onOpenPlaylistShelf = onOpenPlaylistShelf,
             onPlaylistClick = onPlaylistClick,
             onSearchToggle = viewModel::onToggleSearch,
             onQueryChange = viewModel::onQueryChange,
@@ -107,7 +109,7 @@ fun PlaylistsScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(
-                    text = "ALBUMS",
+                    text = uiState.tab.label.uppercase(),
                     style = MaterialTheme.typography.displayLarge.copy(
                         fontSize = 46.sp,
                         fontWeight = FontWeight.Black,
@@ -127,7 +129,10 @@ fun PlaylistsScreen(
                     text = "←",
                     fontSize = 34.sp,
                     color = SoundvibeColors.TextPrimary,
-                    modifier = Modifier.clickable { viewModel.onTabSelected(CratesTab.CRATES) },
+                    modifier = Modifier.clickable(
+                        onClickLabel = "Back",
+                        onClick = onBackFromPlaylistShelf ?: { viewModel.onTabSelected(CratesTab.CRATES) },
+                    ),
                 )
             }
 

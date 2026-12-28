@@ -123,7 +123,8 @@ private class SimpleDownloader : Downloader() {
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", YOUTUBE_STREAM_USER_AGENT)
             request.headers().forEach { (name, values) ->
-                values.forEach { value -> addRequestProperty(name, value) }
+                values.firstOrNull()?.let { setRequestProperty(name, it) }
+                values.drop(1).forEach { value -> addRequestProperty(name, value) }
             }
         }
 

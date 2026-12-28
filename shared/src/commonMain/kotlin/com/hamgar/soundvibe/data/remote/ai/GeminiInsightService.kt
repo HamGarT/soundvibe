@@ -33,10 +33,22 @@ class GeminiInsightService(
             error(err?.error?.message ?: "Gemini request failed (${response.status.value})")
         }
         val parsed = json.decodeFromString(GeminiResponse.serializer(), body)
-        parsed.candidates.firstOrNull()?.content?.parts?.firstOrNull()?.text?.trim()
-            ?.takeIf { it.isNotBlank() }
-            ?: error("Gemini returned no text")
+        val candidate = parsed.candidates.firstOrNull() ?: error("Gemini returned no insight.")
+        check(candidate.finishReason == "STOP") { "Gemini did not finish the insight." }
+        val message = candidate.content?.parts.orEmpty()
+            .filterNot { it.thought }
+            .mapNotNull { it.text }
+            .joinToString(separator = "")
+            .trim()
+        check(hasInsightEnding(message)) { "Gemini returned an unfinished insight." }
+        message
     }
+}
+
+internal fun hasInsightEnding(message: String): Boolean {
+    val ending = message.trimEnd().trimEnd('"', '\'', '”', '’', ')')
+    val lastCharacter = ending.lastOrNull() ?: return false
+    return lastCharacter in ".!?" && !ending.endsWith("..") && ending.any { it.isLetterOrDigit() }
 }
 
 @Serializable
@@ -52,10 +64,16 @@ private data class Part(val text: String)
 private data class GeminiResponse(val candidates: List<Candidate> = emptyList())
 
 @Serializable
-private data class Candidate(val content: CandidateContent? = null)
+private data class Candidate(
+    val content: CandidateContent? = null,
+    val finishReason: String? = null,
+)
 
 @Serializable
-private data class CandidateContent(val parts: List<Part> = emptyList())
+private data class CandidateContent(val parts: List<ResponsePart> = emptyList())
+
+@Serializable
+private data class ResponsePart(val text: String? = null, val thought: Boolean = false)
 
 @Serializable
 private data class GeminiErrorResponse(val error: GeminiError? = null)

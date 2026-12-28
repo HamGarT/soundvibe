@@ -11,6 +11,7 @@ import com.hamgar.soundvibe.domain.model.AppSettings
 import com.hamgar.soundvibe.domain.model.DisplayFont
 import com.hamgar.soundvibe.domain.model.GlowLevel
 import com.hamgar.soundvibe.domain.model.GlowStyle
+import com.hamgar.soundvibe.domain.model.InsightLanguage
 import com.hamgar.soundvibe.domain.model.ListeningStatsSummary
 import com.hamgar.soundvibe.domain.model.LyricsProviderOrder
 import com.hamgar.soundvibe.domain.model.SleepTimer
@@ -105,7 +106,12 @@ class SettingsViewModel(
     fun onGeminiApiKeyChanged(value: String) = edit {
         val key = value.takeIf { candidate -> candidate.isNotBlank() }
         if (it.geminiApiKey == key) it
-        else it.copy(geminiApiKey = key, insightLaunchDay = -1L, cachedInsight = null)
+        else it.copy(geminiApiKey = key, lastLaunchWasInsight = false, cachedInsight = null)
+    }
+
+    fun onInsightLanguageSelected(language: InsightLanguage) = edit {
+        if (it.insightLanguage == language) it
+        else it.copy(insightLanguage = language, cachedInsight = null)
     }
 
     /** Takes effect immediately — the library is filtered as it is read, not as it is scanned,

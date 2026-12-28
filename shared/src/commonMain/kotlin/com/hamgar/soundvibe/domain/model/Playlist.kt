@@ -10,10 +10,8 @@ data class Playlist(
     /**
      * True for the three crates the app seeds on first run, false for anything the user made.
      *
-     * Home shows a fixed number of crates and lets the user's own displace the seeded ones, so
-     * it has to be able to tell them apart for the life of the install — see `visibleCrates`.
-     * A seeded crate stays seeded through a rename; what stops it being displaced is having
-     * tracks in it, not what it is called.
+     * A seeded crate stays seeded through a rename so the app can distinguish starter
+     * playlists from ones the listener created.
      */
     val isSeeded: Boolean = false,
 ) {

@@ -9,6 +9,7 @@ import com.hamgar.soundvibe.domain.model.LIKED_SONGS_ID
 import com.hamgar.soundvibe.domain.model.ShelfGridStyle
 import com.hamgar.soundvibe.domain.model.ShelfViewMode
 import com.hamgar.soundvibe.domain.model.crateCovers
+import com.hamgar.soundvibe.domain.model.crateStackCovers
 import com.hamgar.soundvibe.domain.usecase.library.ObserveAlbumsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ObserveSongsUseCase
 import com.hamgar.soundvibe.domain.usecase.library.ScanLibraryUseCase
@@ -84,7 +85,7 @@ class PlaylistsViewModel(
         observeSongs(),
         observeOnlineTracks(),
     ) { crates, songs, onlineTracks ->
-        crates to crateCovers(crates, songs + onlineTracks)
+        Triple(crates, crateCovers(crates, songs + onlineTracks), crateStackCovers(crates, songs + onlineTracks))
     }
 
     val uiState: StateFlow<PlaylistsUiState> = combine(
@@ -92,12 +93,14 @@ class PlaylistsViewModel(
         observeAlbums(),
         controls,
         observeSettings(),
-    ) { (playlists, covers), albums, own, settings ->
+    ) { (playlists, covers, stackCovers), albums, own, settings ->
         val term = own.query.trim()
         PlaylistsUiState(
             likedSongsCount = playlists.firstOrNull { it.id == LIKED_SONGS_ID }?.trackCount ?: 0,
-            playlists = playlists.filter { it.id != LIKED_SONGS_ID && it.matches(term) },
+            playlists = playlists.filter { it.id != LIKED_SONGS_ID && it.matches(term) }
+                .sortedByDescending { it.trackCount },
             crateCovers = covers,
+            crateStackCovers = stackCovers,
             albums = albums.filter { it.matches(term) },
             tab = own.tab,
             isSearchOpen = own.isSearchOpen,

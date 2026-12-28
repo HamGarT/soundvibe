@@ -7,7 +7,12 @@ import com.hamgar.soundvibe.core.common.currentTimeMillis
 import com.hamgar.soundvibe.core.common.currentUtcOffsetMillis
 import com.hamgar.soundvibe.data.local.database.LifetimeListeningQueries
 import com.hamgar.soundvibe.data.local.database.PlayEventQueries
+import com.hamgar.soundvibe.data.local.database.SongSkipEventQueries
 import com.hamgar.soundvibe.domain.model.ListeningStatsSummary
+import com.hamgar.soundvibe.domain.model.InsightHistory
+import com.hamgar.soundvibe.domain.model.InsightPlay
+import com.hamgar.soundvibe.domain.model.InsightSongHistory
+import com.hamgar.soundvibe.domain.model.InsightSkip
 import com.hamgar.soundvibe.domain.model.PlayBucket
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.model.SongPlayStats
@@ -19,6 +24,7 @@ import com.hamgar.soundvibe.domain.repository.OnlineTrackRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -28,12 +34,10 @@ private const val HOUR_MS = 60L * 60 * 1000
 private const val DAY_MS = 24 * HOUR_MS
 
 /**
- * How much history is kept. The longest view is 30 days and trend deltas need the period
- * before that, so 90 days covers every question the app can ask with room to spare — and
- * pins the table at a few thousand rows instead of letting it grow for the life of the
- * install.
+ * The stats screen reads 90 days. Its longest view is 30 days and trend deltas
+ * also need the period before that.
  */
-private const val RETENTION_MS = 90 * DAY_MS
+private const val STATS_WINDOW_MS = 90 * DAY_MS
 
 /** A chart column, in *local* millis. */
 private data class BucketWindow(val startMs: Long, val endMs: Long, val label: String)
@@ -54,6 +58,7 @@ class ListeningStatsRepositoryImpl(
     private val onlineTrackRepository: OnlineTrackRepository,
     private val queries: PlayEventQueries,
     private val lifetimeQueries: LifetimeListeningQueries,
+    private val skipQueries: SongSkipEventQueries,
 ) : ListeningStatsRepository {
 
     /**
@@ -71,11 +76,51 @@ class ListeningStatsRepositoryImpl(
             local + online
         }
 
-    // `get()` rather than a stored value so the retention cutoff is evaluated when a collector
+    override suspend fun loadInsightHistory(nowEpochMs: Long, playingSong: Song?): InsightHistory {
+        val songs = allSongs.first().associateBy(Song::id)
+        return withContext(Dispatchers.Default) {
+            queries.transactionWithResult {
+                val plays = queries.selectSince(nowEpochMs - 7 * DAY_MS).executeAsList()
+                    .mapNotNull { event ->
+                        val song = playingSong?.takeIf { it.id == event.songId } ?: songs[event.songId]
+                        song?.let { InsightPlay(it, event.playedAtEpochMs) }
+                    }
+                val recentSongs = plays.asSequence()
+                    .filter { it.playedAtEpochMs >= nowEpochMs - 2 * DAY_MS }
+                    .map(InsightPlay::song)
+                val candidates = (recentSongs + listOfNotNull(playingSong)).distinctBy(Song::id)
+                val completeSince = if (queries.selectHistoryGap().executeAsOneOrNull() == null) {
+                    queries.selectOldestTimestamp().executeAsOneOrNull()
+                } else null
+                val histories = candidates.map { song ->
+                    InsightSongHistory(
+                        song,
+                        queries.selectLatestForInsight(song.id, nowEpochMs).executeAsList(),
+                        completeSince?.let { queries.selectFirstForInsight(song.id, nowEpochMs).executeAsOneOrNull() },
+                    )
+                }
+                val skips = skipQueries.selectSince(nowEpochMs - 2 * DAY_MS).executeAsList()
+                    .mapNotNull { event -> songs[event.songId]?.let { InsightSkip(it, event.skippedAtEpochMs) } }
+                InsightHistory(plays, histories.toList(), completeSince, skips)
+            }
+        }
+    }
+
+    override suspend fun recordSkip(song: Song, skippedAtEpochMs: Long) {
+        if (song.isOnline) onlineTrackRepository.save(song)
+        withContext(Dispatchers.Default) {
+            skipQueries.transaction {
+                skipQueries.insert(song.id, skippedAtEpochMs)
+                skipQueries.deleteOlderThan(skippedAtEpochMs - 7 * DAY_MS)
+            }
+        }
+    }
+
+    // `get()` rather than a stored value so the stats cutoff is evaluated when a collector
     // subscribes, not once when the singleton is built — otherwise a long-running process
     // would keep querying against the boundary as it stood at app start.
     private val events: Flow<List<PlayEvent>>
-        get() = queries.selectSince(currentTimeMillis() - RETENTION_MS)
+        get() = queries.selectSince(currentTimeMillis() - STATS_WINDOW_MS)
             .asFlow()
             .mapToList(Dispatchers.Default)
             .map { rows -> rows.map { PlayEvent(it.songId, it.playedAtEpochMs) } }
@@ -105,7 +150,7 @@ class ListeningStatsRepositoryImpl(
              * every morning, and recover over the day. Matching the elapsed stretch compares
              * like with like at any hour.
              *
-             * The 90-day retention above is what makes this available: the monthly view
+             * The 90-day stats window is what makes this available: the monthly view
              * reaches 60 days back.
              */
             val windowLength = windowEnd - windowStart
@@ -152,7 +197,7 @@ class ListeningStatsRepositoryImpl(
 
     /**
      * Derived from the same event log the rankings use rather than a dedicated query — the
-     * log is already loaded, already retention-bounded, and a few thousand rows is nothing to
+     * loaded stats window is bounded, and a few thousand rows is nothing to
      * walk in memory.
      */
     override fun observeRecentlyPlayed(limit: Int): Flow<List<Song>> =
@@ -184,12 +229,7 @@ class ListeningStatsRepositoryImpl(
         withContext(Dispatchers.Default) {
             queries.transaction {
                 queries.insert(songId = song.id, playedAtEpochMs = playedAtEpochMs)
-                // Pruning here rather than on a timer means retention is enforced by the only
-                // operation that grows the table. One indexed DELETE per play is negligible.
-                queries.deleteOlderThan(playedAtEpochMs - RETENTION_MS)
-                // In the same transaction as the pruning delete: the accumulator exists
-                // precisely to outlive what that delete throws away, so a crash between the
-                // two would lose the only record of this play.
+                // Keep the lifetime accumulator in the same transaction as the play.
                 lifetimeQueries.add(durationMs)
             }
         }

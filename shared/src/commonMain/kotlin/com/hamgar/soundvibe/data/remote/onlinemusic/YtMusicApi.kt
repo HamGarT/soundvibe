@@ -288,12 +288,12 @@ class YtMusicApi(private val client: HttpClient) {
      * @throws YtMusicException when the video cannot be played (region-blocked, removed,
      * age-restricted), or when every URL in the response is refused.
      */
-    suspend fun player(videoId: String): Stream {
+    suspend fun player(videoId: String, rejectedUrl: String? = null): Stream {
         var unverified: Stream? = null
         val android = runCatching {
             playerWithClient(videoId, ANDROID_CLIENT_NAME, ANDROID_CLIENT_VERSION, ANDROID_USER_AGENT, androidSdkVersion = 34)
         }.getOrNull().orEmpty()
-        pickReachable(android).also { result ->
+        pickReachable(android.filterNot { it.url == rejectedUrl }).also { result ->
             result.reachable?.let { return it }
             unverified = result.unverified ?: unverified
         }
@@ -302,7 +302,7 @@ class YtMusicApi(private val client: HttpClient) {
         val ios = runCatching {
             playerWithClient(videoId, IOS_CLIENT_NAME, IOS_CLIENT_VERSION, IOS_USER_AGENT, androidSdkVersion = null)
         }.getOrNull().orEmpty()
-        pickReachable(ios).also { result ->
+        pickReachable(ios.filterNot { it.url == rejectedUrl }).also { result ->
             result.reachable?.let { return it }
             unverified = result.unverified ?: unverified
         }
@@ -310,7 +310,7 @@ class YtMusicApi(private val client: HttpClient) {
         val web = runCatching {
             playerWithClient(videoId, WEB_REMIX_CLIENT_NAME, WEB_REMIX_VERSION, WEB_USER_AGENT, androidSdkVersion = null)
         }.getOrNull().orEmpty()
-        pickReachable(web).also { result ->
+        pickReachable(web.filterNot { it.url == rejectedUrl }).also { result ->
             result.reachable?.let { return it }
             unverified = result.unverified ?: unverified
         }

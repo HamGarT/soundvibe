@@ -1,0 +1,7 @@
+CREATE TABLE songSkipEvent (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    songId           TEXT    NOT NULL,
+    skippedAtEpochMs INTEGER NOT NULL
+);
+
+CREATE INDEX songSkipEvent_skippedAt ON songSkipEvent(skippedAtEpochMs);

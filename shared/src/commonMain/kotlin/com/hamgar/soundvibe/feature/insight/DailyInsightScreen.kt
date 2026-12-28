@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -16,6 +18,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -23,10 +27,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hamgar.soundvibe.core.designsystem.component.AnimatedShaderBackground
 import com.hamgar.soundvibe.core.designsystem.theme.posterBodyFont
 import com.hamgar.soundvibe.core.designsystem.theme.posterDisplayFont
+import com.hamgar.soundvibe.domain.usecase.ai.GenerateDailyInsightUseCase.Companion.DAILY_INSIGHT_LIMIT
 import com.hamgar.soundvibe.feature.insight.CAT_SHADER
 import org.koin.compose.viewmodel.koinViewModel
 import androidx.compose.animation.core.LinearEasing
@@ -38,10 +42,16 @@ import androidx.compose.animation.core.tween
 @Composable
 fun DailyInsightScreen(
     onClose: () -> Unit,
+    initialLibraryScanComplete: Boolean,
     modifier: Modifier = Modifier,
     viewModel: DailyInsightViewModel = koinViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState by produceState(DailyInsightUiState(), viewModel, initialLibraryScanComplete) {
+        if (initialLibraryScanComplete) {
+            viewModel.refresh()
+            viewModel.uiState.collect { value = it }
+        }
+    }
     val transition = rememberInfiniteTransition(label = "insight gradient")
     val phase by transition.animateFloat(
         initialValue = 0f,
@@ -83,28 +93,22 @@ fun DailyInsightScreen(
                         style = MaterialTheme.typography.bodyLarge.copy(fontFamily = posterBodyFont()),
                         color = Color.White,
                     )
-                    else -> Text(
-                        text = uiState.message.orEmpty(),
-                        style = MaterialTheme.typography.displaySmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = posterDisplayFont(),
-                            fontSize = 34.sp,
-                            lineHeight = 40.sp,
-                        ),
-                        color = Color.White,
+                    else -> InsightMessage(
+                        message = uiState.message.orEmpty(),
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                 }
 
                 if (!uiState.isLoading) {
                     Text(
-                        text = "${uiState.remainingRequests} of 24 insights left today",
+                        text = "${uiState.remainingRequests} of $DAILY_INSIGHT_LIMIT insights left today",
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = posterBodyFont()),
                         color = Color.White.copy(alpha = 0.7f),
                         modifier = Modifier.padding(top = 18.dp),
                     )
                     if (uiState.remainingRequests > 0) {
                         Button(
-                            onClick = { viewModel.refresh(forceNew = true) },
+                            onClick = viewModel::refresh,
                             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color.White.copy(alpha = 0.18f),
@@ -130,6 +134,33 @@ fun DailyInsightScreen(
                     Text("Close", modifier = Modifier.padding(vertical = 8.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun InsightMessage(message: String, modifier: Modifier = Modifier) {
+    val scrollState = key(message) { rememberScrollState() }
+    Column(modifier = modifier) {
+        Text(
+            text = message,
+            modifier = Modifier.weight(1f, fill = false)
+                .verticalScroll(scrollState),
+            style = MaterialTheme.typography.displaySmall.copy(
+                fontWeight = FontWeight.Bold,
+                fontFamily = posterDisplayFont(),
+                fontSize = 30.sp,
+                lineHeight = 36.sp,
+            ),
+            color = Color.White,
+        )
+        if (scrollState.canScrollForward || scrollState.canScrollBackward) {
+            Text(
+                text = "Scroll to read the full insight",
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = posterBodyFont()),
+                color = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
     }
 }

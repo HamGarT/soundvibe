@@ -42,6 +42,7 @@ import com.hamgar.soundvibe.domain.model.AccentChoice
 import com.hamgar.soundvibe.domain.model.DisplayFont
 import com.hamgar.soundvibe.domain.model.GlowLevel
 import com.hamgar.soundvibe.domain.model.GlowStyle
+import com.hamgar.soundvibe.domain.model.InsightLanguage
 import com.hamgar.soundvibe.domain.model.LyricsProviderOrder
 import com.hamgar.soundvibe.domain.model.SleepTimer
 import com.hamgar.soundvibe.domain.model.ThemeMode
@@ -273,6 +274,21 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             placeholder = { Text("Paste your Gemini API key") },
+                        )
+                        Text(
+                            text = "Insight language",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = SettingsText,
+                            modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+                        )
+                        SegmentedControl(
+                            options = InsightLanguage.entries,
+                            selected = settings.insightLanguage,
+                            label = { it.label },
+                            onSelect = viewModel::onInsightLanguageSelected,
+                            fill = true,
+                            accent = accent,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                         if (!settings.geminiApiKey.isNullOrBlank()) {
                             Row(

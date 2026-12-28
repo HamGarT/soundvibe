@@ -1,11 +1,17 @@
 package com.hamgar.soundvibe.domain.repository
 
 import com.hamgar.soundvibe.domain.model.ListeningStatsSummary
+import com.hamgar.soundvibe.domain.model.InsightHistory
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.model.StatsPeriod
 import kotlinx.coroutines.flow.Flow
 
 interface ListeningStatsRepository {
+    suspend fun loadInsightHistory(nowEpochMs: Long, playingSong: Song?): InsightHistory
+
+    /** Records an early manual press of Next. */
+    suspend fun recordSkip(song: Song, skippedAtEpochMs: Long)
+
     fun observeStats(period: StatsPeriod): Flow<ListeningStatsSummary>
 
     /**
@@ -19,9 +25,8 @@ interface ListeningStatsRepository {
     /**
      * Total listening time since the app was installed, in millis.
      *
-     * Separate from [observeStats] because no [StatsPeriod] covers all time, and because the
-     * play log is pruned to 90 days — this is the one figure that has to be accumulated as
-     * plays happen rather than derived from the log afterwards.
+     * Separate from [observeStats] because no [StatsPeriod] covers all time. Duration is
+     * accumulated at playback because older tracks may have been deleted or retagged.
      */
     fun observeAllTimeListeningMs(): Flow<Long>
 

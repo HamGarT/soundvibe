@@ -11,7 +11,7 @@ class ObserveQueueUseCase(private val repository: PlaybackRepository) {
 }
 
 class SkipNextUseCase(private val repository: PlaybackRepository) {
-    operator fun invoke() = repository.skipNext()
+    operator fun invoke(recordSkip: Boolean = true) = repository.skipNext(recordSkip)
 }
 
 class SkipPreviousUseCase(private val repository: PlaybackRepository) {

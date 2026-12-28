@@ -9,6 +9,8 @@ import com.hamgar.soundvibe.domain.model.EqualizerSettings
 import com.hamgar.soundvibe.domain.model.GlowLevel
 import com.hamgar.soundvibe.domain.model.FilmGrainScope
 import com.hamgar.soundvibe.domain.model.GlowStyle
+import com.hamgar.soundvibe.domain.model.InsightLanguage
+import com.hamgar.soundvibe.domain.model.InsightRepeatHistory
 import com.hamgar.soundvibe.domain.model.LyricsProviderOrder
 import com.hamgar.soundvibe.domain.model.ShelfGridStyle
 import com.hamgar.soundvibe.domain.model.ShelfViewMode
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 
 /* Storage keys. Never rename one without a migration — an unrecognised key is dropped, so a
  * rename silently resets that preference to its default. */
@@ -62,10 +65,14 @@ private const val KEY_LYRICS_PROVIDER_ORDER = "lyrics_provider_order"
 private const val KEY_LYRICS_PREFER_SYNCED = "lyrics_prefer_synced"
 private const val KEY_LYRICS_DONT_OVERWRITE = "lyrics_dont_overwrite"
 private const val KEY_GEMINI_API_KEY = "gemini_api_key"
+private const val KEY_INSIGHT_LANGUAGE = "insight_language"
 private const val KEY_INSIGHT_REQUEST_DAY = "insight_request_day"
 private const val KEY_INSIGHT_REQUEST_COUNT = "insight_request_count"
-private const val KEY_INSIGHT_LAUNCH_DAY = "insight_launch_day"
+private const val KEY_LAST_LAUNCH_WAS_INSIGHT = "last_launch_was_insight"
 private const val KEY_CACHED_INSIGHT = "cached_insight"
+private const val KEY_LAST_INSIGHT_WAS_SPECIAL = "last_insight_was_special"
+private const val KEY_LAST_INSIGHT_RECAP_WEEK = "last_insight_recap_week"
+private const val KEY_INSIGHT_REPEAT_HISTORY = "insight_repeat_history"
 
 /** Separates the band gains inside [KEY_EQ_GAINS] — one row, six numbers. */
 private const val GAIN_SEPARATOR = ","
@@ -160,11 +167,18 @@ class SettingsRepositoryImpl(
             lyricsDontOverwrite = stored[KEY_LYRICS_DONT_OVERWRITE]?.toBooleanStrictOrNull()
                 ?: defaults.lyricsDontOverwrite,
             geminiApiKey = stored[KEY_GEMINI_API_KEY]?.takeIf { it.isNotBlank() },
+            insightLanguage = stored.enum(KEY_INSIGHT_LANGUAGE, defaults.insightLanguage, InsightLanguage.entries),
             insightRequestDay = stored[KEY_INSIGHT_REQUEST_DAY]?.toLongOrNull() ?: -1L,
             insightRequestCount = stored[KEY_INSIGHT_REQUEST_COUNT]?.toIntOrNull()
                 ?: if (stored[KEY_INSIGHT_REQUEST_DAY] != null) 1 else 0,
-            insightLaunchDay = stored[KEY_INSIGHT_LAUNCH_DAY]?.toLongOrNull() ?: -1L,
+            lastLaunchWasInsight = stored[KEY_LAST_LAUNCH_WAS_INSIGHT]?.toBooleanStrictOrNull()
+                ?: defaults.lastLaunchWasInsight,
             cachedInsight = stored[KEY_CACHED_INSIGHT],
+            lastInsightWasSpecial = stored[KEY_LAST_INSIGHT_WAS_SPECIAL].toBoolean(),
+            lastInsightRecapWeek = stored[KEY_LAST_INSIGHT_RECAP_WEEK]?.toLongOrNull(),
+            insightRepeatHistory = stored[KEY_INSIGHT_REPEAT_HISTORY]?.let { value ->
+                runCatching { Json.decodeFromString(InsightRepeatHistory.serializer(), value) }.getOrNull()
+            } ?: defaults.insightRepeatHistory,
         )
     }
 
@@ -242,11 +256,19 @@ class SettingsRepositoryImpl(
                 ?.takeIf { it.isNotBlank() }
                 ?.let { queries.upsert(KEY_GEMINI_API_KEY, it) }
                 ?: queries.delete(KEY_GEMINI_API_KEY)
+            queries.upsert(KEY_INSIGHT_LANGUAGE, settings.insightLanguage.name)
             queries.upsert(KEY_INSIGHT_REQUEST_DAY, settings.insightRequestDay.toString())
             queries.upsert(KEY_INSIGHT_REQUEST_COUNT, settings.insightRequestCount.toString())
-            queries.upsert(KEY_INSIGHT_LAUNCH_DAY, settings.insightLaunchDay.toString())
+            queries.upsert(KEY_LAST_LAUNCH_WAS_INSIGHT, settings.lastLaunchWasInsight.toString())
             settings.cachedInsight?.let { queries.upsert(KEY_CACHED_INSIGHT, it) }
                 ?: queries.delete(KEY_CACHED_INSIGHT)
+            queries.upsert(KEY_LAST_INSIGHT_WAS_SPECIAL, settings.lastInsightWasSpecial.toString())
+            settings.lastInsightRecapWeek?.let { queries.upsert(KEY_LAST_INSIGHT_RECAP_WEEK, it.toString()) }
+                ?: queries.delete(KEY_LAST_INSIGHT_RECAP_WEEK)
+            queries.upsert(
+                KEY_INSIGHT_REPEAT_HISTORY,
+                Json.encodeToString(InsightRepeatHistory.serializer(), settings.insightRepeatHistory),
+            )
         }
     }
 }

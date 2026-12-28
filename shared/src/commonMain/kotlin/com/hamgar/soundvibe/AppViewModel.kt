@@ -60,6 +60,8 @@ class AppViewModel(
         private set
     var showLaunchInsight by mutableStateOf(false)
         private set
+    var initialLibraryScanComplete by mutableStateOf(false)
+        private set
 
     fun dismissBubbleDiscovery() {
         showBubbleDiscovery = false
@@ -69,13 +71,15 @@ class AppViewModel(
     init {
         val settings = settingsRepository.settings.value
         val day = localDayIndex()
-        showLaunchInsight = !settings.geminiApiKey.isNullOrBlank() &&
-            (settings.insightLaunchDay < 0 || day - settings.insightLaunchDay >= 2) &&
+        val launchInsight = !settings.lastLaunchWasInsight &&
+            !settings.geminiApiKey.isNullOrBlank() &&
             (settings.insightRequestDay != day ||
-                settings.insightRequestCount < GenerateDailyInsightUseCase.DAILY_INSIGHT_LIMIT ||
-                settings.cachedInsight != null)
-        showBubbleDiscovery = !showLaunchInsight
-        if (showLaunchInsight) settingsRepository.update { it.copy(insightLaunchDay = day) }
+                settings.insightRequestCount < GenerateDailyInsightUseCase.DAILY_INSIGHT_LIMIT)
+        showLaunchInsight = launchInsight
+        showBubbleDiscovery = !launchInsight
+        if (settings.lastLaunchWasInsight != launchInsight) {
+            settingsRepository.update { it.copy(lastLaunchWasInsight = launchInsight) }
+        }
 
         // Its own coroutine, ahead of the library scan rather than behind it: reading stored
         // credentials is fast and local, while a scan can take seconds on a full device.
@@ -87,6 +91,7 @@ class AppViewModel(
             if (permissionController.hasAudioLibraryAccess()) {
                 scanLibrary()
             }
+            initialLibraryScanComplete = true
             // After the scan: the session stores song ids, which are meaningless until the
             // library has been read.
             restorePlaybackSession()

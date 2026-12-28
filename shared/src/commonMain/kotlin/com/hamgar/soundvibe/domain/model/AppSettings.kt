@@ -41,13 +41,22 @@ data class AppSettings(
     val geminiApiKey: String? = null,
     val insightRequestDay: Long = -1L,
     val insightRequestCount: Int = 0,
-    val insightLaunchDay: Long = -1L,
+    val lastLaunchWasInsight: Boolean = false,
     val cachedInsight: String? = null,
+    val lastInsightWasSpecial: Boolean = false,
+    val lastInsightRecapWeek: Long? = null,
+    val insightLanguage: InsightLanguage = InsightLanguage.ENGLISH,
+    val insightRepeatHistory: InsightRepeatHistory = InsightRepeatHistory(),
 ) {
     companion object {
         val CROSSFADE_RANGE = 0..12
         val SCRIM_RANGE = 0..100
     }
+}
+
+enum class InsightLanguage(val label: String, val promptLanguage: String) {
+    ENGLISH("English", "casual English"),
+    SPANISH("Español", "casual Spanish"),
 }
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }

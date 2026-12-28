@@ -17,6 +17,8 @@ data class PlaylistsUiState(
      * that the library still has. See [com.hamgar.soundvibe.domain.model.crateCovers].
      */
     val crateCovers: Map<String, SongArtwork> = emptyMap(),
+    /** Up to three track covers per crate, newest first, for the cards in a stacked tile. */
+    val crateStackCovers: Map<String, List<SongArtwork>> = emptyMap(),
     /**
      * Which shelf is showing. Held here rather than in the composable so it survives the pane
      * being torn down and rebuilt — and so the screen has one source of truth, not two.

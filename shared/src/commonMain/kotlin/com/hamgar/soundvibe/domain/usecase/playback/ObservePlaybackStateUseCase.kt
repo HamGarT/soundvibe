@@ -8,4 +8,6 @@ class ObservePlaybackStateUseCase(private val repository: PlaybackRepository) {
     //word operator tells Kotlin:
     //"This function has a special meaning when used with a particular symbol/syntax."
     operator fun invoke(): StateFlow<PlaybackState> = repository.playbackState
+
+    fun startedAtEpochMs(songId: String): Long? = repository.startedAtEpochMs(songId)
 }

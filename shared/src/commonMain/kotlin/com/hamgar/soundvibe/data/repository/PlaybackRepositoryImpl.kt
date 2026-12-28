@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -33,6 +34,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val LOG = "PlaybackRepositoryImpl"
+
+internal fun PlaybackState.earlySkippedSong(queuedSongId: String?): Song? {
+    val song = currentSong?.takeIf { it.id == queuedSongId } ?: return null
+    val duration = durationMs.takeIf { it > 0 } ?: song.durationMs
+    return song.takeIf { duration > 0 && positionMs >= 0 && positionMs < duration * 0.30 }
+}
 
 class PlaybackRepositoryImpl(
     private val audioPlayer: AudioPlayer,
@@ -45,6 +52,10 @@ class PlaybackRepositoryImpl(
 
     override val playbackState: StateFlow<PlaybackState> = audioPlayer.state
     override val queue: StateFlow<Queue> = queueManager.queue
+    private val activePlay = MutableStateFlow<Pair<String, Long>?>(null)
+
+    override fun startedAtEpochMs(songId: String): Long? =
+        activePlay.value?.takeIf { it.first == songId }?.second
 
     /**
      * One-shot notices for the UI — see [PlaybackRepository.notices].
@@ -84,8 +95,10 @@ class PlaybackRepositoryImpl(
      */
     private var notifiedUnplayable = false
 
-    /** A stream that gets a 403 from ExoPlayer gets one extractor-based retry, never a loop. */
-    private var extractorFallbackSongId: String? = null
+    /** A refused stream gets the extractor, then one fresh player URL. Never retry forever. */
+    private enum class StreamAttempt { PRIMARY, EXTRACTOR, FRESH_PRIMARY }
+    private var streamAttempt = StreamAttempt.PRIMARY
+    private var retryPositionMs = 0L
 
     init {
         audioPlayer.onTrackEnded = {
@@ -93,9 +106,10 @@ class PlaybackRepositoryImpl(
             queueManager.next()?.let { next ->
                 if (finished != null && finished.isOnline && next.id == finished.id) {
                     // Keep the media item that just played, including its resolved stream.
-                    extractorFallbackSongId = null
+                    streamAttempt = StreamAttempt.PRIMARY
+                    retryPositionMs = 0L
                     audioPlayer.replay()
-                    recordPlayFor(finished)
+                    recordPlayFor(finished, markPlaybackStarted(finished))
                 } else {
                     start(next)
                 }
@@ -103,11 +117,18 @@ class PlaybackRepositoryImpl(
         }
         audioPlayer.onPlaybackError = onPlaybackError@{ error ->
             val song = audioPlayer.state.value.currentSong ?: return@onPlaybackError
-            if (song.isOnline && error.startsWith("HTTP 403") && extractorFallbackSongId != song.id) {
-                extractorFallbackSongId = song.id
-                logDebug(LOG, "stream URL refused; retrying ${song.id} with platform extractor")
-                start(song, useExtractorFallback = true)
-                return@onPlaybackError
+            if (song.isOnline && error.startsWith("HTTP 403")) {
+                val nextAttempt = when (streamAttempt) {
+                    StreamAttempt.PRIMARY -> StreamAttempt.EXTRACTOR
+                    StreamAttempt.EXTRACTOR -> StreamAttempt.FRESH_PRIMARY
+                    StreamAttempt.FRESH_PRIMARY -> null
+                }
+                if (nextAttempt != null) {
+                    retryPositionMs = maxOf(retryPositionMs, audioPlayer.state.value.positionMs)
+                    logDebug(LOG, "stream URL refused for ${song.id}; retrying with $nextAttempt")
+                    start(song, attempt = nextAttempt, resumePositionMs = retryPositionMs)
+                    return@onPlaybackError
+                }
             }
             resolveFailed(song, RuntimeException(error))
         }
@@ -164,7 +185,7 @@ class PlaybackRepositoryImpl(
 
     override fun play(song: Song) {
         queueManager.set(listOf(song), 0)
-        extractorFallbackSongId = null
+        streamAttempt = StreamAttempt.PRIMARY
         start(song)
     }
 
@@ -197,16 +218,38 @@ class PlaybackRepositoryImpl(
         // moment the answer lands — and the resolve's caller believed it had been superseded.
         startJob?.cancel()
         val song = queueManager.set(songs, startIndex) ?: return
+        activePlay.value = null
         queueManager.setShuffle(shuffle)
         queueManager.setRepeatMode(repeatMode)
         // prepare, not start: a restore loads the track paused and must not count as a play.
         audioPlayer.prepare(song, positionMs)
     }
 
-    override fun togglePlayPause() = audioPlayer.togglePlayPause()
+    override fun togglePlayPause() {
+        val state = playbackState.value
+        val song = state.currentSong
+        if (!state.isPlaying && song != null && startedAtEpochMs(song.id) == null) markPlaybackStarted(song)
+        audioPlayer.togglePlayPause()
+    }
     override fun seekTo(positionMs: Long) = audioPlayer.seekTo(positionMs)
     override fun setSpeed(speed: PlaybackSpeed) = audioPlayer.setSpeed(speed)
-    override fun skipNext() { queueManager.next()?.let(::start) }
+    override fun skipNext(recordSkip: Boolean) {
+        val skipped = if (recordSkip) playbackState.value.earlySkippedSong(queue.value.currentSong?.id) else null
+        val next = queueManager.next() ?: return
+        if (skipped != null) {
+            val skippedAt = currentTimeMillis()
+            scope.launch {
+                try {
+                    listeningStats.recordSkip(skipped, skippedAt)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    logDebug(LOG, "Could not record early skip")
+                }
+            }
+        }
+        start(next)
+    }
     override fun skipPrevious() { queueManager.previous()?.let(::start) }
     override fun skipToIndex(index: Int) { queueManager.jumpTo(index)?.let(::start) }
     override fun setShuffle(enabled: Boolean) = queueManager.setShuffle(enabled)
@@ -215,6 +258,7 @@ class PlaybackRepositoryImpl(
     override fun stop() {
         // Stop means stop, including for a track that has not finished resolving yet.
         startJob?.cancel()
+        activePlay.value = null
         audioPlayer.stop()
     }
 
@@ -242,21 +286,29 @@ class PlaybackRepositoryImpl(
      * irrelevant. An online track is also handed its live URL on [startJob], off the calling
      * thread, because resolving is a network round trip.
      */
-    private fun start(song: Song, useExtractorFallback: Boolean = false) {
-        if (!useExtractorFallback && extractorFallbackSongId != song.id) {
-            extractorFallbackSongId = null
-        }
+    private fun start(
+        song: Song,
+        attempt: StreamAttempt = StreamAttempt.PRIMARY,
+        resumePositionMs: Long = 0L,
+    ) {
+        streamAttempt = attempt
+        if (attempt == StreamAttempt.PRIMARY) retryPositionMs = 0L
         startJob?.cancel()
         startJob = scope.launch {
             if (!song.isOnline) {
                 consecutiveResolveFailures = 0
-                withContext(Dispatchers.Main) { audioPlayer.play(song) }
-                recordPlayFor(song)
+                val playedAt = withContext(Dispatchers.Main) {
+                    audioPlayer.play(song)
+                    markPlaybackStarted(song)
+                }
+                recordPlayFor(song, playedAt)
                 return@launch
             }
 
             val playable = try {
-                if (useExtractorFallback) online.resolveStreamFallback(song)
+                // A second immediate request can hit the same temporarily refused endpoint.
+                if (attempt == StreamAttempt.FRESH_PRIMARY) delay(750)
+                if (attempt == StreamAttempt.EXTRACTOR) online.resolveStreamFallback(song)
                 else online.resolveStream(song)
             } catch (cancellation: CancellationException) {
                 // Only a genuine cancel of *this* job — a newer play overriding it — should
@@ -265,20 +317,35 @@ class PlaybackRepositoryImpl(
                 // to the handling below: this scope has no uncaught-exception handler, so a
                 // stray rethrow would close the app.
                 if (!isActive) return@launch
-                resolveFailed(song, cancellation)
+                if (attempt != StreamAttempt.FRESH_PRIMARY) {
+                    start(song, StreamAttempt.FRESH_PRIMARY, resumePositionMs)
+                } else {
+                    resolveFailed(song, cancellation)
+                }
                 return@launch
             } catch (failure: Throwable) {
                 // `Exception` would cover the IOExceptions a dead or slow connection raises;
                 // `Throwable` also keeps an Error from taking the process down over a tap on
                 // a play row.
-                resolveFailed(song, failure)
+                if (attempt != StreamAttempt.FRESH_PRIMARY) {
+                    logDebug(LOG, "stream lookup failed for ${song.id}: ${failure.message}; refreshing player URL")
+                    start(song, StreamAttempt.FRESH_PRIMARY, resumePositionMs)
+                } else {
+                    resolveFailed(song, failure)
+                }
                 return@launch
             }
             consecutiveResolveFailures = 0
             notifiedUnplayable = false
-            withContext(Dispatchers.Main) { audioPlayer.play(playable) }
+            val playedAt = withContext(Dispatchers.Main) {
+                audioPlayer.play(playable)
+                if (resumePositionMs > 0) audioPlayer.seekTo(resumePositionMs)
+                if (attempt == StreamAttempt.PRIMARY || startedAtEpochMs(playable.id) == null) {
+                    markPlaybackStarted(playable)
+                } else null
+            }
             logDebug(LOG, "resolved ${playable.uri}")
-            if (!useExtractorFallback) recordPlayFor(playable)
+            if (attempt == StreamAttempt.PRIMARY && playedAt != null) recordPlayFor(playable, playedAt)
         }
     }
 
@@ -289,8 +356,14 @@ class PlaybackRepositoryImpl(
      * rapid skip ahead would otherwise cancel it along with the [startJob] it rode in on,
      * under-recording a listening session.
      */
-    private fun recordPlayFor(song: Song) {
-        scope.launch { listeningStats.recordPlay(song, currentTimeMillis()) }
+    private fun recordPlayFor(song: Song, playedAt: Long) {
+        scope.launch { listeningStats.recordPlay(song, playedAt) }
+    }
+
+    private fun markPlaybackStarted(song: Song): Long {
+        val startedAt = currentTimeMillis()
+        activePlay.value = song.id to startedAt
+        return startedAt
     }
 
     /**
@@ -312,7 +385,7 @@ class PlaybackRepositoryImpl(
         // error state in the player for one failed tap would be a bigger surface than the
         // failure deserves.
         if (consecutiveResolveFailures < queueManager.queue.value.items.size) {
-            skipNext()
+            skipNext(recordSkip = false)
         }
     }
 }

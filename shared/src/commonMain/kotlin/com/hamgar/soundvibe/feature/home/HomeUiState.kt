@@ -24,11 +24,10 @@ data class HomeUiState(
     val nowSpinning: PlaybackState = PlaybackState.Idle,
     val topSongs: List<SongPlayStats> = emptyList(),
     val listeningNow: List<Friend> = emptyList(),
-    /** Every crate, in storage order. [visibleCrates] is what the carousel shows. */
+    /** Every crate, in storage order. [visibleCrates] shows the fullest first. */
     val crates: List<Playlist> = emptyList(),
     val crateArtwork: Map<String, List<SongArtwork>> = emptyMap(),
     val recentlyPlayed: List<Song> = emptyList(),
-    val bubbleSongs: List<Song> = emptyList(),
     val albums: List<Album> = emptyList(),
     /** The listener's own most-played artists, rolled up from the stats. */
     val topArtists: List<TopArtist> = emptyList(),
@@ -37,17 +36,9 @@ data class HomeUiState(
     val globalSongs: List<Song> = emptyList(),
     val onlineSongsStatus: OnlineSongsStatus = OnlineSongsStatus.LOADING,
 ) {
-    /** Prioritize the playing crate, then filled crates. */
+    /** Show the playlists with the most tracks first; equal counts keep storage order. */
     val visibleCrates: List<Playlist>
-        get() {
-            val (spare, kept) = crates.filterNot { it.id == LIKED_SONGS_ID }
-                .partition { it.isSeeded && it.songIds.isEmpty() }
-            val ordered = kept + spare
-            // Looked for across the whole order rather than inside the four that fit, so a
-            // crate being played is pulled up onto the row instead of being cut from it.
-            val playing = nowSpinning.currentSong?.id
-                ?.let { song -> ordered.firstOrNull { song in it.songIds } }
-            return (listOfNotNull(playing) + ordered.filterNot { it.id == playing?.id })
-                .take(CrateSlots)
-        }
+        get() = crates.filterNot { it.id == LIKED_SONGS_ID }
+            .sortedByDescending { it.trackCount }
+            .take(CrateSlots)
 }

@@ -23,3 +23,16 @@ fun crateCovers(crates: List<Playlist>, songs: List<Song>): Map<String, SongArtw
             ?.let { crate.id to it }
     }.toMap()
 }
+
+/**
+ * Up to three covers for a crate, one per track, newest first — the artwork for each card
+ * in a stacked playlist tile. Tracks the library no longer has are skipped.
+ */
+fun crateStackCovers(crates: List<Playlist>, songs: List<Song>): Map<String, List<SongArtwork>> {
+    val library = songs.associateBy(Song::id)
+    return crates.associate { crate ->
+        crate.id to crate.songIds.asReversed()
+            .mapNotNull { library[it]?.artwork }
+            .take(3)
+    }
+}

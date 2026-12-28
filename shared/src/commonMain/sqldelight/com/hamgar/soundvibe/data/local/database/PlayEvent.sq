@@ -8,8 +8,9 @@ CREATE TABLE playEvent (
     playedAtEpochMs INTEGER NOT NULL
 );
 
--- Every read and the retention delete are both time-ranged.
+-- Stats reads stay time-ranged even as the play log grows.
 CREATE INDEX playEvent_playedAt ON playEvent(playedAtEpochMs);
+CREATE INDEX playEvent_songTime ON playEvent(songId, playedAtEpochMs);
 
 insert:
 INSERT INTO playEvent(songId, playedAtEpochMs)
@@ -21,8 +22,22 @@ FROM playEvent
 WHERE playedAtEpochMs >= ?
 ORDER BY playedAtEpochMs;
 
--- Retention pruning. Keeps the table permanently bounded instead of growing for the life of
--- the install.
-deleteOlderThan:
-DELETE FROM playEvent
-WHERE playedAtEpochMs < ?;
+selectLatestForInsight:
+SELECT playedAtEpochMs
+FROM playEvent
+WHERE songId = ? AND playedAtEpochMs <= ?
+ORDER BY playedAtEpochMs DESC
+LIMIT 2;
+
+selectFirstForInsight:
+SELECT playedAtEpochMs
+FROM playEvent
+WHERE songId = ? AND playedAtEpochMs <= ?
+ORDER BY playedAtEpochMs
+LIMIT 1;
+
+selectHistoryGap:
+SELECT value FROM preference WHERE key = 'insight_history_pruned';
+
+selectOldestTimestamp:
+SELECT playedAtEpochMs FROM playEvent ORDER BY playedAtEpochMs LIMIT 1;

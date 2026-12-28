@@ -22,7 +22,8 @@ import com.hamgar.soundvibe.domain.usecase.playlist.ObservePlaylistsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveListeningStatsUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.RecordPlayUseCase
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -30,8 +31,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
-import kotlin.random.Random
+import kotlinx.coroutines.launch
 
 /** Composes the five Home shortcuts from data other screens already own — Home has no
  *  state of its own beyond what it borrows.
@@ -42,6 +47,8 @@ import kotlin.random.Random
 
 /** Tracks the "Recently played" carousel shows, three to a page. */
 private const val RecentlyPlayedLimit = 12
+private const val BubbleSongLimit = 10
+private const val BubblePicksPerSource = 2
 
 /** Portraits the "Top artists" shelf holds. */
 private const val TopArtistsLimit = 10
@@ -50,6 +57,8 @@ private data class HomeCrates(
     val playlists: List<Playlist>,
     val artwork: Map<String, List<SongArtwork>>,
     val librarySongs: List<Song>,
+    val likedSongs: List<Song>,
+    val playlistSongs: List<Song>,
 )
 
 private data class HomeStats(
@@ -71,14 +80,12 @@ class HomeViewModel(
     observePlaylists: ObservePlaylistsUseCase,
     observeSongs: ObserveSongsUseCase,
     observeOnlineTracks: ObserveOnlineTracksUseCase,
-    observeRecentlyPlayed: ObserveRecentlyPlayedUseCase,
+    private val observeRecentlyPlayed: ObserveRecentlyPlayedUseCase,
     loadGlobalArtists: LoadGlobalArtistsUseCase,
     private val loadGlobalSongs: LoadGlobalSongsUseCase,
     private val searchOnline: SearchOnlineUseCase,
     private val playQueue: PlayQueueUseCase,
 ) : ViewModel() {
-
-    private val bubbleSeed = Random.nextInt()
 
     /**
      * YouTube Music's worldwide chart artists, fetched once when Home is built.
@@ -90,6 +97,9 @@ class HomeViewModel(
      */
     private val globalArtists = MutableStateFlow<List<OnlineSearchRow.Artist>>(emptyList())
     private val globalSongs = MutableStateFlow(OnlineSongsShelf())
+    private val _bubbleSongs = MutableStateFlow<List<Song>>(emptyList())
+    val bubbleSongs: StateFlow<List<Song>> = _bubbleSongs.asStateFlow()
+    private var bubbleLoadJob: Job? = null
 
     /**
      * Real portraits for the listener's own shelf, keyed by artist name.
@@ -186,24 +196,32 @@ class HomeViewModel(
     //        count++
     //    }
 
+    private val librarySongs = observeSongs()
     private val cratesWithArtwork = combine(
         observePlaylists(),
-        observeSongs(),
+        librarySongs,
         observeOnlineTracks(),
     ) { crates, songs, onlineTracks ->
-        val allSongs = songs + onlineTracks
-        val byId = allSongs.associateBy(Song::id)
+        val byId = (songs + onlineTracks).associateBy(Song::id)
+        val tracksByCrate = crates.associate { crate ->
+            crate.id to crate.songIds.mapNotNull { byId[it] }
+        }
         HomeCrates(
             playlists = crates,
             artwork = crates.associate { crate ->
                 crate.id to (listOfNotNull(crate.coverUri?.let { SongArtwork(songUri = it) }) +
-                    crate.songIds.mapNotNull { byId[it]?.artwork })
+                    tracksByCrate.getValue(crate.id).map { it.artwork })
                     .distinctBy(SongArtwork::songUri)
                     .take(3)
             },
             librarySongs = songs,
+            likedSongs = crates.firstOrNull(Playlist::isLikedSongs)
+                ?.let { tracksByCrate.getValue(it.id) }.orEmpty(),
+            playlistSongs = crates.filterNot(Playlist::isLikedSongs)
+                .flatMap { tracksByCrate.getValue(it.id) },
         )
-    }
+    }.flowOn(Dispatchers.Default)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     private val statsWithCharts = combine(
         observeListeningStats(StatsPeriod.DAILY),
@@ -212,24 +230,64 @@ class HomeViewModel(
         globalSongs,
     ) { stats, artists, photos, songs -> HomeStats(stats.ranked, artists, photos, songs) }
 
+    private val recentlyPlayed = observeRecentlyPlayed(RecentlyPlayedLimit)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun loadBubbleSongs() {
+        if (bubbleLoadJob != null) return
+        bubbleLoadJob = viewModelScope.launch(Dispatchers.Default) {
+            // The shared crate flow can replay a result assembled before the library scan finished.
+            val crates = cratesWithArtwork.first { it.librarySongs == librarySongs.value }
+            val history = observeRecentlyPlayed(RecentlyPlayedLimit).first()
+            val picks = pickPersonalBubbleSongs(crates, history)
+            _bubbleSongs.value = picks
+
+            if (picks.size < BubbleSongLimit) {
+                val charts = globalSongs.first { it.status != OnlineSongsStatus.LOADING }
+                _bubbleSongs.value = (picks + charts.songs.shuffled())
+                    .distinctBy(Song::id)
+                    .take(BubbleSongLimit)
+            }
+        }
+    }
+
+    private fun pickPersonalBubbleSongs(crates: HomeCrates, history: List<Song>): List<Song> {
+        val recentIds = history.mapTo(mutableSetOf(), Song::id)
+        val sources = listOf(
+            crates.likedSongs,
+            crates.playlistSongs,
+            history,
+            crates.librarySongs.filterNot { it.id in recentIds },
+        )
+
+        // Give each source a turn before filling the remaining bubbles from the full pool.
+        val pickedIds = mutableSetOf<String>()
+        val picks = sources.flatMap { songs ->
+            songs.distinctBy(Song::id).shuffled().asSequence()
+                .filter { pickedIds.add(it.id) }
+                .take(BubblePicksPerSource)
+                .toList()
+        }
+        return (picks + sources.flatten().distinctBy(Song::id).shuffled())
+            .distinctBy(Song::id)
+            .take(BubbleSongLimit)
+            .shuffled()
+    }
+
     val uiState: StateFlow<HomeUiState> = combine(
         observePlaybackState(),
         statsWithCharts,
         observeFriends(),
         cratesWithArtwork,
-        observeRecentlyPlayed(RecentlyPlayedLimit),
-    ) { playback, charts, friends, crates, recentlyPlayed ->
+        recentlyPlayed,
+    ) { playback, charts, friends, crates, recentSongs ->
         HomeUiState(
             nowSpinning = playback,
             topSongs = charts.ranked.take(5),
             listeningNow = friends.filter { it.isOnline },
             crates = crates.playlists,
             crateArtwork = crates.artwork,
-            recentlyPlayed = recentlyPlayed,
-            bubbleSongs = (crates.librarySongs + charts.onlineSongs.songs + recentlyPlayed)
-                .distinctBy(Song::id)
-                .sortedBy { it.id.hashCode() xor bubbleSeed }
-                .take(10),
+            recentlyPlayed = recentSongs,
             topArtists = topArtists(charts.ranked, charts.photos),
             globalArtists = charts.artists,
             globalSongs = charts.onlineSongs.songs,
@@ -248,8 +306,9 @@ class HomeViewModel(
     }
 
     fun onBubbleClick(song: Song) {
-        val songs = uiState.value.bubbleSongs
-        playQueue(songs, songs.indexOfFirst { it.id == song.id }.coerceAtLeast(0))
+        val songs = bubbleSongs.value
+        val index = songs.indexOfFirst { it.id == song.id }
+        if (index >= 0) playQueue(songs, index) else playQueue(listOf(song), 0)
     }
 
     fun onGlobalSongClick(song: Song) {

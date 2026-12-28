@@ -14,6 +14,7 @@ import io.ktor.http.content.TextContent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -382,6 +383,25 @@ class YtMusicApiTest {
     // ---- verifying the stream before handing it over ----
 
     @Test
+    fun `refresh never selects the URL the player already refused`() = runTest {
+        val probed = mutableListOf<String>()
+        val api = YtMusicApi(HttpClient(MockEngine { request ->
+            if (request.url.host == "www.youtube.com") {
+                respond(YtMusicFixtures.playerResponse, HttpStatusCode.OK, jsonHeaders)
+            } else {
+                probed.add(request.url.toString())
+                respond("", HttpStatusCode.PartialContent, jsonHeaders)
+            }
+        }))
+
+        val rejected = "https://example.com/muxed18"
+        val stream = api.player("test-video", rejectedUrl = rejected)
+
+        assertEquals("https://example.com/audio140", stream.url)
+        assertFalse(rejected in probed)
+    }
+
+    @Test
     fun `player keeps the muxed url when it answers the probe`() = runTest {
         val api = YtMusicApi(YtMusicFixtures.client())
 
@@ -417,11 +437,17 @@ class YtMusicApiTest {
 
     @Test
     fun `player falls back to muxed when probes are inconclusive`() = runTest {
-        val api = YtMusicApi(YtMusicFixtures.client(reachable = { false }))
+        val api = YtMusicApi(YtMusicFixtures.client(reachable = { throw IllegalStateException("probe unavailable") }))
 
         val stream = api.player("dQw4w9WgXcQ")
 
         assertEquals("https://example.com/muxed18", stream.url)
+    }
+
+    @Test
+    fun `player rejects URLs when every probe returns forbidden`() = runTest {
+        val api = YtMusicApi(YtMusicFixtures.client(reachable = { false }))
+        assertFailsWith<YtMusicException> { api.player("test-video") }
     }
 
     @Test

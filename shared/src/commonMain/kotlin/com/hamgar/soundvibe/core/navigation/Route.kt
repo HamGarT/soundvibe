@@ -18,6 +18,7 @@ sealed interface Route {
      */
     data object Downloads : Route
     data object Playlists : Route
+    data object PlaylistShelf : Route
 
     /**
      * One crate's contents, pushed over [Playlists].

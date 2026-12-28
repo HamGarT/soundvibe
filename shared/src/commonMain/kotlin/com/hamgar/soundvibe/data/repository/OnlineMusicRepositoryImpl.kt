@@ -72,7 +72,7 @@ class OnlineMusicRepositoryImpl(
         // googlevideo URLs that YouTube answers with HTTP 403. NewPipe's extracted URL can
         // look valid but fail only after ExoPlayer starts requesting media data.
         val stream = runCatching {
-            api.player(videoId).let { playable ->
+            api.player(videoId, rejectedUrl = song.uri.takeIf { it.startsWith("https://") }).let { playable ->
                 ResolvedOnlineStream(
                     url = playable.url,
                     durationMs = playable.durationMs,

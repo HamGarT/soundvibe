@@ -152,6 +152,7 @@ val appModule = module {
     // One driver and one database for the process — see DatabaseDriverFactory.
     single { SoundvibeDatabase(get<DatabaseDriverFactory>().create()) }
     single { get<SoundvibeDatabase>().playEventQueries }
+    single { get<SoundvibeDatabase>().songSkipEventQueries }
     single { get<SoundvibeDatabase>().lifetimeListeningQueries }
     single { get<SoundvibeDatabase>().preferenceQueries }
     single { get<SoundvibeDatabase>().playbackSessionQueries }
@@ -164,7 +165,7 @@ val appModule = module {
     // The snapshots of internet tracks the user kept. A single instance: its flow is read by
     // the crate screen, the stats screens and the player's duration lookup at once.
     single<OnlineTrackRepository> { OnlineTrackRepositoryImpl(get()) }
-    single<ListeningStatsRepository> { ListeningStatsRepositoryImpl(get(), get(), get(), get()) }
+    single<ListeningStatsRepository> { ListeningStatsRepositoryImpl(get(), get(), get(), get(), get()) }
     single { get<SoundvibeDatabase>().lyricLineQueries }
     single { get<SoundvibeDatabase>().lyricDocumentQueries }
     // The two lyric catalogues and the resolver that asks them in the configured order —
@@ -312,7 +313,7 @@ val appModule = module {
 
     factory { ObserveSettingsUseCase(get()) }
     factory { UpdateSettingsUseCase(get()) }
-    factory { GenerateDailyInsightUseCase(get(), get(), get(), get()) }
+    single { GenerateDailyInsightUseCase(get(), get(), get(), get(), get()) }
 
     factory { SearchOnlineUseCase(get()) }
     factory { LoadOnlineCollectionUseCase(get()) }

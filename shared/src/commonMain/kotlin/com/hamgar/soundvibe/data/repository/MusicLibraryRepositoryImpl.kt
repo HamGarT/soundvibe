@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -30,6 +31,7 @@ class MusicLibraryRepositoryImpl(
 
     /** Everything the scan found, voice notes included. [songs] is the filtered view of it. */
     private val _songs = MutableStateFlow<List<Song>>(emptyList())
+    private val includeVoiceNotes = settings.settings.map { it.includeVoiceNotes }.distinctUntilChanged()
 
     /**
      * The library as the user has asked to see it.
@@ -40,13 +42,19 @@ class MusicLibraryRepositoryImpl(
      * switch. See [Song.isVoiceNote].
      */
     override val songs: StateFlow<List<Song>> =
-        combine(_songs, settings.settings.map { it.includeVoiceNotes }.distinctUntilChanged()) { all, include ->
-            if (include) all else all.filterNot { it.isVoiceNote }
+        combine(_songs, includeVoiceNotes) { all, include ->
+            all.visibleSongs(include)
         }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     override suspend fun scan() {
         _songs.value = scanner.scan().sortedBy { it.title.lowercase() }
+        combine(songs, _songs, includeVoiceNotes) { visible, all, include ->
+            visible == all.visibleSongs(include)
+        }.first { it }
     }
+
+    private fun List<Song>.visibleSongs(includeVoiceNotes: Boolean): List<Song> =
+        if (includeVoiceNotes) this else filterNot { it.isVoiceNote }
 
     override suspend fun delete(song: Song): Boolean = delete(listOf(song)).isNotEmpty()
 

@@ -12,9 +12,8 @@ import kotlin.test.assertNull
 /**
  * Which crates Home's row shows, in which order, and wearing which cover.
  *
- * Three rules meet here and none of them is visible in the code that draws the row: the crate
- * being played opens it, the user's own crates displace the seeded ones, and the tile wears
- * the newest track that is still in the library. All three are the kind of thing that looks
+ * The fullest crates lead the row, and the tile wears
+ * the newest track that is still in the library. These are the kind of rules that look
  * right on the one library it was written against and quietly stops being right on somebody
  * else's.
  */
@@ -35,24 +34,24 @@ class HomeCratesTest {
         Playlist(id = id, name = id, songIds = songIds.toList(), isSeeded = seeded)
 
     @Test
-    fun `the crate holding the playing track opens the row`() {
+    fun `playing a track does not reorder the row`() {
         val state = HomeUiState(
             crates = listOf(crate("a", "s1"), crate("b", "s2"), crate("c", "s3")),
             nowSpinning = PlaybackState(currentSong = song("s3")),
         )
 
-        assertEquals(listOf("c", "a", "b"), state.visibleCrates.map(Playlist::id))
+        assertEquals(listOf("a", "b", "c"), state.visibleCrates.map(Playlist::id))
     }
 
     @Test
-    fun `a crate being played is pulled onto the row rather than cut from it`() {
+    fun `playing a track outside the visible row does not move its crate`() {
         // Five crates for four slots, and the one playing is the one that would have been cut.
         val state = HomeUiState(
             crates = (1..5).map { crate("c$it", "s$it") },
             nowSpinning = PlaybackState(currentSong = song("s5")),
         )
 
-        assertEquals(listOf("c5", "c1", "c2", "c3"), state.visibleCrates.map(Playlist::id))
+        assertEquals(listOf("c1", "c2", "c3", "c4"), state.visibleCrates.map(Playlist::id))
     }
 
     @Test
@@ -73,7 +72,7 @@ class HomeCratesTest {
     }
 
     @Test
-    fun `an empty seeded crate still gives way to the user's own`() {
+    fun `an empty crate follows filled crates`() {
         val state = HomeUiState(
             crates = listOf(
                 crate("seeded-empty", seeded = true),
@@ -82,8 +81,32 @@ class HomeCratesTest {
             ),
         )
 
-        // The seeded crate with tracks in it counts as the user's; only the empty one drops.
+        // Seeded status does not affect the count order.
         assertEquals(listOf("seeded-used", "mine", "seeded-empty"), state.visibleCrates.map(Playlist::id))
+    }
+
+    @Test
+    fun `fullest crates fill the four home slots first`() {
+        val state = HomeUiState(crates = listOf(
+            crate("one", "a"),
+            crate("three", "a", "b", "c"),
+            crate("two", "a", "b"),
+            crate("four", "a", "b", "c", "d"),
+            crate("five", "a", "b", "c", "d", "e"),
+        ))
+
+        assertEquals(listOf("five", "four", "three", "two"), state.visibleCrates.map(Playlist::id))
+    }
+
+    @Test
+    fun `equal track counts keep their storage order`() {
+        val state = HomeUiState(crates = listOf(
+            crate("first", "a", "b"),
+            crate("second", "c", "d"),
+            crate("third", "e"),
+        ))
+
+        assertEquals(listOf("first", "second", "third"), state.visibleCrates.map(Playlist::id))
     }
 
     @Test

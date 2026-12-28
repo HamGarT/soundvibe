@@ -1,9 +1,7 @@
 -- The running total of everything ever played, in one row.
 --
--- An accumulator rather than a query over playEvent, because that table is pruned to 90 days
--- (see PlayEvent.sq): "all time" is exactly the question an event log with retention cannot
--- answer. It is also the only figure here that cannot be recomputed, which is why it is added
--- to as plays happen rather than derived later.
+-- Accumulated as plays happen. Older installs may have pruned events, and the current
+-- duration of a track in the library may differ from the duration when it was played.
 --
 -- Duration is stored at record time for the same reason. A play is worth however long the
 -- track was when it was played, and the file may be deleted, retagged or re-encoded

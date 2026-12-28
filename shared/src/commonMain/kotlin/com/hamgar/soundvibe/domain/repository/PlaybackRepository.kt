@@ -12,6 +12,9 @@ interface PlaybackRepository {
     val playbackState: StateFlow<PlaybackState>
     val queue: StateFlow<Queue>
 
+    /** Start time of the loaded play, when known. Pausing and resuming keep the same start time. */
+    fun startedAtEpochMs(songId: String): Long? = null
+
     /**
      * One-shot messages a user should actually see — a track that could not be played, for
      * instance. Collected at the app root and shown as a snackbar, because the failure can
@@ -57,7 +60,7 @@ interface PlaybackRepository {
 
     /** Sets the playback rate for this session — see [PlaybackSpeed]. */
     fun setSpeed(speed: PlaybackSpeed)
-    fun skipNext()
+    fun skipNext(recordSkip: Boolean = true)
     fun skipPrevious()
     fun skipToIndex(index: Int)
     fun setShuffle(enabled: Boolean)

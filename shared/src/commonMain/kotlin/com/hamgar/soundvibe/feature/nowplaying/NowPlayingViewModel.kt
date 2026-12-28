@@ -447,7 +447,7 @@ class NowPlayingViewModel(
     fun onDeleteTrack() {
         val song = uiState.value.playback.currentSong ?: return
         viewModelScope.launch {
-            if (uiState.value.queue.hasNext) skipNext() else stopPlayback()
+            if (uiState.value.queue.hasNext) skipNext(recordSkip = false) else stopPlayback()
             if (deleteSong(song)) {
                 isMoreSheetVisible.value = false
             }

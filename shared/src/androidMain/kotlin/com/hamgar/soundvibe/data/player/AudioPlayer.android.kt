@@ -127,9 +127,9 @@ actual class AudioPlayer(context: Context) {
             override fun onPlayerError(error: PlaybackException) {
                 val http = error.httpFailure()
                 val detail = http?.let {
-                    "HTTP ${it.responseCode} ${it.responseMessage.orEmpty()} ${it.headerFields} ${it.dataSpec.uri}"
+                    "HTTP ${it.responseCode} host=${it.dataSpec.uri.host} position=${it.dataSpec.position} length=${it.dataSpec.length} client=${it.dataSpec.uri.getQueryParameter("c")} itag=${it.dataSpec.uri.getQueryParameter("itag")}"
                 } ?: error.message.orEmpty()
-                logDebug("AudioPlayer", "player error: ${error.errorCodeName} — $detail")
+                android.util.Log.e("AudioPlayer", "player error: ${error.errorCodeName} — $detail")
                 _state.update { it.copy(isPlaying = false) }
                 onPlaybackError?.invoke(http?.let { "HTTP ${it.responseCode} from ${it.dataSpec.uri.host}" } ?: error.errorCodeName)
             }

@@ -9,7 +9,7 @@ interface MusicLibraryRepository {
     /** Songs currently known to the library. Empty until the first [scan] completes. */
     val songs: StateFlow<List<Song>>
 
-    /** Re-reads the device's audio files and replaces [songs]. */
+    /** Re-reads the device's audio files and returns after [songs] reflects the scan. */
     suspend fun scan()
 
     /**

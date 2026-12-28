@@ -13,3 +13,6 @@ expect fun currentTimeMillis(): Long
  * would also solve this, but this is the only calendar arithmetic in the app so far.
  */
 expect fun currentUtcOffsetMillis(): Long
+
+/** Device time zone's offset at the recorded instant, including daylight-saving changes. */
+expect fun utcOffsetMillisAt(epochMs: Long): Long

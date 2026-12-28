@@ -21,6 +21,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -44,11 +45,15 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun BubbleDiscoveryScreen(
     onContinue: () -> Unit,
+    initialLibraryScanComplete: Boolean,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = koinViewModel(),
 ) {
     BackHandler(onBack = onContinue)
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val songs by viewModel.bubbleSongs.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel, initialLibraryScanComplete) {
+        if (initialLibraryScanComplete) viewModel.loadBubbleSongs()
+    }
     val transition = rememberInfiniteTransition(label = "greeting gradient")
     val phase by transition.animateFloat(
         initialValue = 0f,
@@ -75,7 +80,7 @@ fun BubbleDiscoveryScreen(
         )
 
         MusicBubbles(
-            songs = uiState.bubbleSongs,
+            songs = songs,
             onSongClick = { song ->
                 viewModel.onBubbleClick(song)
                 onContinue()
@@ -109,12 +114,14 @@ fun BubbleDiscoveryScreen(
             }
 
             Column {
-                Text(
-                    text = "Tap a bubble to play a surprise.",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = posterBodyFont()),
-                    color = Color.White.copy(alpha = 0.78f),
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
+                if (songs.isNotEmpty()) {
+                    Text(
+                        text = "Tap a bubble to play a surprise.",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = posterBodyFont()),
+                        color = Color.White.copy(alpha = 0.78f),
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
+                }
                 Button(
                     onClick = onContinue,
                     modifier = Modifier.fillMaxWidth(),

@@ -358,7 +358,7 @@ fun App() {
                         route == Route.Playlists ||
                         route == Route.OnlineSearch
 
-                val ownsTopInset = route == Route.Playlists || route == Route.Downloads
+                val ownsTopInset = route == Route.Playlists || route == Route.PlaylistShelf || route == Route.Downloads
 
                 val contentModifier = Modifier.fillMaxSize().padding(
                     start = contentPadding.calculateStartPadding(layoutDirection),
@@ -463,10 +463,12 @@ fun App() {
                                 isPlaying = playbackState.isPlaying,
                                 modifier = contentModifier,
                             )
-                            Route.Playlists -> PlaylistsScreen(
+                            Route.Playlists, Route.PlaylistShelf -> PlaylistsScreen(
                                 onPlaylistClick = { push(Route.PlaylistDetail(it.id)) },
                                 onAlbumClick = { push(Route.AlbumDetail(it.id)) },
                                 onOpenLikedSongs = { push(Route.PlaylistDetail(com.hamgar.soundvibe.domain.model.LIKED_SONGS_ID)) },
+                                onOpenPlaylistShelf = { push(Route.PlaylistShelf) },
+                                onBackFromPlaylistShelf = if (current == Route.PlaylistShelf) ::pop else null,
                                 // The local songs shelf lives here now, as one of the options
                                 // of the user's own library — see PlaylistsScreen.
                                 onOpenSongs = { push(Route.Downloads) },
@@ -744,16 +746,19 @@ fun App() {
                 }
             }
 
-            if (appViewModel.showLaunchInsight) {
-                DailyInsightScreen(onClose = appViewModel::dismissBubbleDiscovery)
-            } else if (appViewModel.showBubbleDiscovery) {
-                BubbleDiscoveryScreen(
-                    onContinue = appViewModel::dismissBubbleDiscovery,
+            when {
+                route == Route.DailyInsight -> DailyInsightScreen(
+                    onClose = { pop() },
+                    initialLibraryScanComplete = appViewModel.initialLibraryScanComplete,
                 )
-            }
-
-            if (route == Route.DailyInsight) {
-                DailyInsightScreen(onClose = { pop() })
+                appViewModel.showLaunchInsight -> DailyInsightScreen(
+                    onClose = appViewModel::dismissBubbleDiscovery,
+                    initialLibraryScanComplete = appViewModel.initialLibraryScanComplete,
+                )
+                appViewModel.showBubbleDiscovery -> BubbleDiscoveryScreen(
+                    onContinue = appViewModel::dismissBubbleDiscovery,
+                    initialLibraryScanComplete = appViewModel.initialLibraryScanComplete,
+                )
             }
         }
     }
@@ -784,6 +789,7 @@ private fun titleFor(route: Route): String = when (route) {
     Route.Home -> "Soundvibe"
     Route.Downloads -> "Downloads"
     Route.Playlists -> "Library"
+    Route.PlaylistShelf -> "Playlists"
     // Never shown — the screen draws its own header. Present to keep this exhaustive.
     is Route.PlaylistDetail -> "Playlist"
     is Route.AlbumDetail -> "Album"

@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,11 +101,11 @@ fun MusicBubbles(
                 modifier = Modifier.align(Alignment.TopStart).padding(start = 20.dp, top = 18.dp),
             )
         }
-        songs.take(BubblePositions.size).forEachIndexed { index, song ->
-            val position = BubblePositions[index]
+        val positions = if (fullScreen && songs.isEmpty()) BubblePositions else BubblePositions.take(songs.size)
+        positions.forEachIndexed { index, position ->
             MusicBubble(
-                song = song,
-                onClick = { onSongClick(song) },
+                song = songs.getOrNull(index),
+                onSongClick = onSongClick,
                 // Each bubble gets its own offset so they don't move in sync
                 phaseOffset = index * 1.3f,
                 modifier = Modifier.offset(
@@ -119,8 +120,8 @@ fun MusicBubbles(
 
 @Composable
 private fun MusicBubble(
-    song: Song,
-    onClick: () -> Unit,
+    song: Song?,
+    onSongClick: (Song) -> Unit,
     phaseOffset: Float,
     modifier: Modifier = Modifier,
 ) {
@@ -132,6 +133,10 @@ private fun MusicBubble(
         label = "phase",
     )
 
+    val tapModifier = if (song == null) Modifier else Modifier
+        .semantics { contentDescription = "Play ${song.title} by ${song.artist}" }
+        .clickable { onSongClick(song) }
+
     Box(
         modifier = modifier
             // Slow drift and an almost invisible wobble
@@ -142,17 +147,20 @@ private fun MusicBubble(
                 scaleY = 1f - 0.008f * sin(t * 3f)
             }
             .clip(CircleShape)
-            .semantics { contentDescription = "Play ${song.title} by ${song.artist}" }
-            .clickable(onClick = onClick),
+            .then(tapModifier),
     ) {
         // Crisp round artwork; the shader on top adds its spherical shading
-        Box(
-            modifier = Modifier.align(Alignment.Center).fillMaxSize(0.65f).clip(CircleShape),
-        ) {
-            ArtworkFill(song.artwork, placeholder = {}, modifier = Modifier.fillMaxSize())
+        if (song != null) {
+            key(song.id) {
+                Box(
+                    modifier = Modifier.align(Alignment.Center).fillMaxSize(0.65f).clip(CircleShape),
+                ) {
+                    ArtworkFill(song.artwork, placeholder = {}, modifier = Modifier.fillMaxSize())
+                }
+            }
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (song != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             SoapFilm(phase, seed = phaseOffset)
         } else {
             SimpleFilm()
