@@ -205,6 +205,49 @@ class InsightSelectorTest {
     }
 
     @Test
+    fun recentRegularPickDefersRecapWithoutPromotingTheRunnerUp() {
+        val selector = InsightSelector(midnight + 12 * hour) { 0 }
+        val other = song.copy(id = "other", title = "Another song")
+        val history = InsightHistory(
+            List(2) { InsightPlay(song, midnight + 3 * hour) } + InsightPlay(other, midnight + hour),
+        )
+        val repeats = InsightRepeatHistory().record(null, song.id, selector.today)
+
+        val next = selector.select(history, null, repeatHistory = repeats) { it.id !in repeats.recentSongIds }
+
+        assertEquals(InsightType.TIME_OF_DAY, next?.type)
+        assertEquals(other.id, next?.song?.id)
+        assertEquals(song.id, selector.select(history, null)?.song?.id)
+    }
+
+    @Test
+    fun recentSongsRotateAcrossTypesAndKeepTheSpecialRules() {
+        val day = midnight / INSIGHT_DAY_MS
+        val history = InsightRepeatHistory()
+            .record(null, "old", day)
+            .record(null, "next", day)
+            .record(null, "middle", day)
+            .record(InsightType.SKIPS, song.id, day)
+            .record(null, "next", day + 1)
+            .record(null, "new", day + 1)
+
+        assertEquals(listOf("new", "next", song.id, "middle"), history.recentSongIds)
+        assertEquals(InsightType.SKIPS, history.lastSpecialType)
+        assertEquals(day, history.pairDay)
+        assertEquals(false, history.canUse(InsightType.SKIPS, "new", day + 1))
+    }
+
+    @Test
+    fun oldRepeatHistoryLoadsWithoutRecentSongIds() {
+        val stored = """{"lastSpecialType":"SKIPS","pairDay":42,"usedPairs":[{"type":"SKIPS","songId":"id"}]}"""
+        val restored = Json.decodeFromString(InsightRepeatHistory.serializer(), stored)
+
+        assertEquals(emptyList(), restored.recentSongIds)
+        assertEquals(InsightType.SKIPS, restored.lastSpecialType)
+        assertEquals(42L, restored.pairDay)
+    }
+
+    @Test
     fun repeatHistorySurvivesPreferenceSerialization() {
         val history = InsightRepeatHistory()
             .record(InsightType.FIRST_PLAY, "content://music/id:42", midnight / INSIGHT_DAY_MS)

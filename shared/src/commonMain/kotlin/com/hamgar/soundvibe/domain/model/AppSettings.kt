@@ -8,6 +8,7 @@ package com.hamgar.soundvibe.domain.model
  * of Compose and lets the palette change without touching stored values.
  */
 data class AppSettings(
+    val recentInsights: List<String> = emptyList(),
     val themeMode: ThemeMode = ThemeMode.DARK,
     val accent: AccentChoice = AccentChoice.VIOLET,
     val customAccentHex: String? = null,

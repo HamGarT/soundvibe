@@ -36,12 +36,14 @@ internal class InsightSelector(
         lastRecapWeek: Long? = null,
         playingSince: Long? = null,
         repeatHistory: InsightRepeatHistory = InsightRepeatHistory(),
+        matchesSong: (Song) -> Boolean = { true },
     ): SpecialInsight? {
         fun eligible(type: InsightType): (Song) -> Boolean = { song ->
-            repeatHistory.canUse(type, song.id, today)
+            matchesSong(song) && repeatHistory.canUse(type, song.id, today)
         }
         val weekly = if (lastRecapWeek == null || lastRecapWeek < week) {
-            weeklyRecap(history)?.takeIf { repeatHistory.canUse(it.type, it.song.id, today) }
+            // Find the real leader before applying rotation, so the recap's ranking stays accurate.
+            weeklyRecap(history)?.takeIf { eligible(it.type)(it.song) }
         } else null
         return weekly
             ?: comeback(history, playingSong, playingSince, eligible(InsightType.COMEBACK))
