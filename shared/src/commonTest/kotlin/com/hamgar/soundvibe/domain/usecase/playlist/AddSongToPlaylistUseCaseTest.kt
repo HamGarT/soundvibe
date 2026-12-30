@@ -111,7 +111,6 @@ class AddSongToPlaylistUseCaseTest {
             addedSongs += playlistId to songId
         }
         override suspend fun removeSong(playlistId: String, songId: String) = Unit
-        override suspend fun reorderSongs(playlistId: String, songIds: List<String>) = Unit
     }
 
     private class FakeOnlineTrackRepository(

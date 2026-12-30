@@ -5,7 +5,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import com.hamgar.soundvibe.domain.model.AccentChoice
 
@@ -31,8 +30,6 @@ data class SoundvibeColorScheme(
      * background does not land here — see [page].
      */
     val ink: Color,
-    /** A step above [ink], for pages the design lifts slightly (Settings). */
-    val inkElevated: Color,
     /**
      * What the page is actually painted in — [ink] unless the user has chosen a background
      * colour, which replaces this and nothing else.
@@ -42,10 +39,8 @@ data class SoundvibeColorScheme(
      * content" goes on reading [ink].
      */
     val page: Color,
-    /** [page]'s lifted step, standing in for [inkElevated] wherever a page is lifted. */
+    /** [page]'s lifted step, used by lifted pages. */
     val pageElevated: Color,
-    /** The ambient wash behind a page — see [AmbientGlow]. */
-    val inkGlow: Color,
     val surface: Color,
     val surfaceElevated: Color,
     /** 1dp card borders. */
@@ -95,8 +90,7 @@ data class SoundvibeColorScheme(
  *     oklch(0.24 0.05 H)  48%,
  *     rgba(0, 0, 0, 0)   100%)
  *
- * H is the accent's hue, so the glow follows whichever accent is chosen. The crest lives on
- * the scheme as `inkGlow`; the mid stop and the geometry are applied in `AmbientGlow`.
+ * H is the accent's hue, so the glow follows whichever accent is chosen. AmbientGlow applies the stops and geometry.
  */
 internal const val GlowCrestLightness = 0.42f
 internal const val GlowCrestChroma = 0.10f
@@ -147,15 +141,6 @@ private val DarkAvatarTints = listOf(
 /**
  * Crate tile tints: the page background at five steps.
  *
- * The accent is deliberately **not** in this list. It belongs to the first tile in the grid and
- * only ever that one — see `CratesGrid` — so putting it in a hashed palette would both scatter
- * it to an arbitrary tile and risk a second accent tile elsewhere in the grid.
- *
- * Was a fixed list of six unrelated colours — sage, tan, mauve — which owed nothing to the
- * accent and did not move when the theme did, so the grid was the one place in the app that
- * ignored both user preferences at once. It also meant the light scheme showed near-black
- * tiles, because it borrowed the dark scheme's list wholesale.
- *
  * These carry a whisper of the accent's hue rather than being true greys. At this chroma it
  * never reads as colour — it reads as the tiles belonging to the same room as the glow, which
  * is what stops five background steps looking like a rendering fault.
@@ -191,13 +176,11 @@ fun soundvibeDarkColors(accent: AccentSpec): SoundvibeColorScheme {
     return SoundvibeColorScheme(
     isDark = true,
     ink = ink,
-    inkElevated = Color(0xFF121216),
     // The scheme's own page, unless SoundvibeTheme is given a background colour to put here.
     page = ink,
     pageElevated = Color(0xFF121216),
     // The design's own crest colour for the ambient wash, at the accent's hue. The rest of
     // the gradient is built from this hue too — see `glowStops` in SoundvibeTheme.
-    inkGlow = oklch(GlowCrestLightness, GlowCrestChroma, hue),
     surface = Color(0xFF0D0D11),
     surfaceElevated = Color(0xFF0D0D11),
     hairline = Color(0xFF26262C),
@@ -236,13 +219,11 @@ fun soundvibeLightColors(accent: AccentSpec): SoundvibeColorScheme {
     return SoundvibeColorScheme(
     isDark = false,
     ink = ink,
-    inkElevated = Color(0xFFFFFFFF),
     // The scheme's own page, unless SoundvibeTheme is given a background colour to put here.
     page = ink,
     pageElevated = Color(0xFFFFFFFF),
     // The design's wash is written for a dark page; at those lightnesses it would read as a
     // stain here, so the light scheme keeps the hue and inverts the lightness.
-    inkGlow = oklch(LightGlowCrestLightness, LightGlowCrestChroma, hue),
     surface = Color(0xFFFFFFFF),
     surfaceElevated = Color(0xFFFFFFFF),
     hairline = Color(0xFFE0E0E8),
@@ -341,8 +322,6 @@ object SoundvibeColors {
     val Page: Color @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.page
     val PageElevated: Color
         @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.pageElevated
-    val InkElevated: Color @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.inkElevated
-    val InkGlow: Color @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.inkGlow
     val Surface: Color @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.surface
     val SurfaceElevated: Color @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.surfaceElevated
     val Hairline: Color @Composable @ReadOnlyComposable get() = LocalSoundvibeColors.current.hairline

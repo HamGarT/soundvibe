@@ -59,9 +59,6 @@ interface BroadcastRepository {
     /** False when the device cannot encode Opus — the control should hide entirely. */
     val isSupported: Boolean
 
-    /** The last error that ended a broadcast, for the screen to show. Null when nothing failed. */
-    val lastError: StateFlow<String?>
-
     /**
      * Turns sharing on or off. Off also stops any broadcast in progress.
      *

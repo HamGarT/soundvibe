@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -110,88 +109,6 @@ fun SearchGlyph(
     }
 }
 
-/**
- * A wireframe globe — the online-music affordance next to [SearchGlyph] in Songs' header.
- *
- * Outer circle, equator, one meridian: three strokes that read as "the rest of the world"
- * without importing an icon set for a single glyph. Same line weight as the search glass, so
- * the two sit together as one pair of choices rather than two unrelated icons.
- */
-@Composable
-fun GlobeGlyph(
-    modifier: Modifier = Modifier,
-    size: Dp = 22.dp,
-    color: Color = Color(0xFFC3C3CD),
-) {
-    Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val stroke = w * 0.077f
-        val center = Offset(w * 0.5f, w * 0.5f)
-        val radius = w * 0.36f
-
-        drawCircle(
-            color = color,
-            radius = radius,
-            center = center,
-            style = Stroke(width = stroke),
-        )
-        // The equator, spanning exactly the circle's width at its middle.
-        drawLine(
-            color = color,
-            start = Offset(center.x - radius, center.y),
-            end = Offset(center.x + radius, center.y),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round,
-        )
-        // The meridian, as a narrow oval standing in for the sphere's edge-on longitude.
-        val path = Path().apply {
-            addOval(
-                Rect(
-                    left = center.x - w * 0.14f,
-                    top = center.y - radius,
-                    right = center.x + w * 0.14f,
-                    bottom = center.y + radius,
-                ),
-            )
-        }
-        drawPath(path = path, color = color, style = Stroke(width = stroke))
-    }
-}
-
-/** The theme-toggle affordance in the top-right of Home. */
-@Composable
-fun SunGlyph(
-    modifier: Modifier = Modifier,
-    size: Dp = 20.dp,
-    color: Color = SoundvibeColors.TextSecondary,
-    rayCount: Int = 8,
-) {
-    Canvas(modifier = modifier.size(size)) {
-        val radius = this.size.minDimension / 2f
-        val center = Offset(this.size.width / 2f, this.size.height / 2f)
-        val stroke = radius * 0.16f
-
-        drawCircle(
-            color = color,
-            radius = radius * 0.40f,
-            center = center,
-            style = Stroke(width = stroke),
-        )
-        repeat(rayCount) { index ->
-            val angle = (index * 360f / rayCount) * (kotlin.math.PI / 180f).toFloat()
-            val inner = radius * 0.62f
-            val outer = radius * 0.92f
-            drawLine(
-                color = color,
-                start = Offset(center.x + cos(angle) * inner, center.y + sin(angle) * inner),
-                end = Offset(center.x + cos(angle) * outer, center.y + sin(angle) * outer),
-                strokeWidth = stroke,
-                cap = StrokeCap.Round,
-            )
-        }
-    }
-}
-
 /** Play triangle / pause bars, sized to sit inside a circular transport button. */
 @Composable
 fun PlayPauseGlyph(
@@ -243,15 +160,6 @@ fun PlayPauseGlyph(
     }
 }
 
-/**
- * The settings gear on Home.
- *
- * The design's SVG is a single cog outline with eight lobes. Tracing that path exactly buys
- * nothing at 19dp — the lobes resolve to a few pixels each — so this draws the same silhouette
- * as a hub and eight radial teeth, which reads identically at this size and stays legible if
- * it is ever scaled up.
- */
-
 /** A head and shoulders with a plus beside it — "invite someone". */
 @Composable
 fun PersonAddGlyph(
@@ -274,31 +182,6 @@ fun PersonAddGlyph(
         drawPath(shoulders, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
         drawLine(color, Offset(w * 0.792f, w * 0.333f), Offset(w * 0.792f, w * 0.583f), stroke, StrokeCap.Round)
         drawLine(color, Offset(w * 0.667f, w * 0.458f), Offset(w * 0.917f, w * 0.458f), stroke, StrokeCap.Round)
-    }
-}
-
-/** Three list rules with a plus — "add to playlist". */
-@Composable
-fun PlaylistAddGlyph(
-    modifier: Modifier = Modifier,
-    size: Dp = 21.dp,
-    color: Color = Color(0xFFC3C3CD),
-) {
-    Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val stroke = w * 0.067f
-        // The rules shorten down the stack, which is what makes it read as a list.
-        listOf(0.292f to 0.625f, 0.5f to 0.625f, 0.708f to 0.375f).forEach { (y, len) ->
-            drawLine(
-                color,
-                Offset(w * 0.167f, w * y),
-                Offset(w * (0.167f + len), w * y),
-                stroke,
-                StrokeCap.Round,
-            )
-        }
-        drawLine(color, Offset(w * 0.75f, w * 0.417f), Offset(w * 0.75f, w * 0.75f), stroke, StrokeCap.Round)
-        drawLine(color, Offset(w * 0.583f, w * 0.583f), Offset(w * 0.917f, w * 0.583f), stroke, StrokeCap.Round)
     }
 }
 
@@ -508,36 +391,6 @@ fun ShareGlyph(
     }
 }
 
-/**
- * The like affordance. [filled] paints the heart solid as well as stroking it, which is what
- * separates the liked state from the unliked one at this size — a colour change alone reads
- * as ambiguous against the dark plinth.
- */
-@Composable
-fun HeartGlyph(
-    filled: Boolean,
-    modifier: Modifier = Modifier,
-    size: Dp = 28.dp,
-    color: Color = SoundvibeColors.TextSecondary,
-) {
-    Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        // Two lobes meeting at a point, traced as cubics — the same silhouette as the
-        // design's `M12 20s-7-4.5-7-9.2A4 4 0 0 1 12 8a4 4 0 0 1 7 2.8C19 15.5 12 20 12 20z`.
-        val heart = Path().apply {
-            moveTo(w * 0.5f, h * 0.833f)
-            cubicTo(w * 0.21f, h * 0.65f, w * 0.208f, h * 0.52f, w * 0.208f, h * 0.45f)
-            cubicTo(w * 0.208f, h * 0.24f, w * 0.42f, h * 0.24f, w * 0.5f, h * 0.375f)
-            cubicTo(w * 0.58f, h * 0.24f, w * 0.792f, h * 0.24f, w * 0.792f, h * 0.45f)
-            cubicTo(w * 0.792f, h * 0.52f, w * 0.79f, h * 0.65f, w * 0.5f, h * 0.833f)
-            close()
-        }
-        if (filled) drawPath(heart, color)
-        drawPath(heart, color, style = Stroke(width = w * 0.057f))
-    }
-}
-
 /** Spatial-audio mark: a dot inside two pairs of widening arcs. */
 @Composable
 fun SpatialAudioGlyph(
@@ -579,9 +432,7 @@ fun SpatialAudioGlyph(
 }
 
 /**
- * The equaliser mark — five bars of uneven height, bottom-aligned. Distinct from
- * [BarChartGlyph], which ascends monotonically and carries an accent bar; this one is
- * deliberately jagged so it reads as levels rather than a ranking.
+ * The equaliser mark uses five bottom-aligned bars with uneven heights.
  *
  * Only one bar reaches the top while every one of them reaches the floor, so the mark's weight
  * sits well below the middle of its box even though its outline fills it — about an eighth of
@@ -788,43 +639,6 @@ fun QueueGlyph(
 }
 
 /**
- * The three ascending bars on the "Top songs" row. [highlightIndex] is the accent-coloured
- * one — the tallest by default, which is what makes the glyph read as "most played".
- *
- * [barColors] overrides the flat [barColor] per bar, so the unhighlighted bars can fade in
- * toward the accent one instead of sitting at one weight; the design uses that ramp on Home.
- * Indices past its end fall back to [barColor], so a short list is not an error.
- */
-@Composable
-fun BarChartGlyph(
-    modifier: Modifier = Modifier,
-    width: Dp = 26.dp,
-    height: Dp = 30.dp,
-    barFractions: List<Float> = listOf(0.35f, 0.6f, 1.0f),
-    highlightIndex: Int = barFractions.lastIndex,
-    barColor: Color = SoundvibeColors.TextMuted,
-    barColors: List<Color> = emptyList(),
-    highlightColor: Color = SoundvibeColors.Accent,
-) {
-    Canvas(modifier = modifier.size(width = width, height = height)) {
-        val count = barFractions.size
-        val gap = this.size.width * 0.18f / (count - 1).coerceAtLeast(1)
-        val barWidth = (this.size.width - gap * (count - 1)) / count
-        barFractions.forEachIndexed { index, fraction ->
-            val barHeight = this.size.height * fraction
-            drawRect(
-                color = when {
-                    index == highlightIndex -> highlightColor
-                    else -> barColors.getOrElse(index) { barColor }
-                },
-                topLeft = Offset(index * (barWidth + gap), this.size.height - barHeight),
-                size = Size(barWidth, barHeight),
-            )
-        }
-    }
-}
-
-/**
  * The "opens something" mark on Home's summary rows — an arrow leaving through the top-right,
  * `M7 17L17 7` with the `M8 7h9v9` head, at the design's proportions.
  *
@@ -978,44 +792,6 @@ fun ArrowUpRight(
             color = color,
             start = Offset(w * 0.76f, w * 0.24f),
             end = Offset(w * 0.76f, w * 0.64f),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round,
-        )
-    }
-}
-
-/** A pencil on a diagonal — "rename". */
-@Composable
-fun PencilGlyph(
-    modifier: Modifier = Modifier,
-    size: Dp = 20.dp,
-    color: Color = Color(0xFFC3C3CD),
-) {
-    Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val stroke = w * 0.095f
-        // The body, tip at bottom-left and butt at top-right.
-        drawLine(
-            color = color,
-            start = Offset(w * 0.26f, w * 0.74f),
-            end = Offset(w * 0.70f, w * 0.30f),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round,
-        )
-        // The ferrule: a short second stroke parallel to the body, which is what reads as a
-        // pencil rather than as a plain diagonal line at this size.
-        drawLine(
-            color = color,
-            start = Offset(w * 0.62f, w * 0.22f),
-            end = Offset(w * 0.78f, w * 0.38f),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round,
-        )
-        // The line being written on.
-        drawLine(
-            color = color,
-            start = Offset(w * 0.22f, w * 0.82f),
-            end = Offset(w * 0.80f, w * 0.82f),
             strokeWidth = stroke,
             cap = StrokeCap.Round,
         )
@@ -1290,54 +1066,6 @@ fun DownloadGlyph(
     }
 }
 
-/**
- * Two people — the "artists" of a track.
- *
- * The same head-and-shoulders silhouette as [PersonAddGlyph], twice: a smaller figure behind
- * and right, a larger one in front and left, so the pair reads as a group rather than as the
- * add affordance.
- */
-@Composable
-fun PeopleGlyph(
-    modifier: Modifier = Modifier,
-    size: Dp = 24.dp,
-    color: Color = SoundvibeColors.TextSecondary,
-) {
-    Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val stroke = w * 0.06f
-
-        // The rear figure, drawn first so the front one overlaps it.
-        drawCircle(
-            color = color,
-            radius = w * 0.115f,
-            center = Offset(w * 0.68f, w * 0.3f),
-            style = Stroke(width = stroke),
-        )
-        val rear = Path().apply {
-            moveTo(w * 0.49f, w * 0.85f)
-            cubicTo(w * 0.49f, w * 0.63f, w * 0.585f, w * 0.63f, w * 0.68f, w * 0.63f)
-            cubicTo(w * 0.775f, w * 0.63f, w * 0.87f, w * 0.63f, w * 0.87f, w * 0.76f)
-            lineTo(w * 0.87f, w * 0.85f)
-        }
-        drawPath(rear, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
-
-        drawCircle(
-            color = color,
-            radius = w * 0.13f,
-            center = Offset(w * 0.34f, w * 0.31f),
-            style = Stroke(width = stroke),
-        )
-        val front = Path().apply {
-            moveTo(w * 0.12f, w * 0.85f)
-            cubicTo(w * 0.12f, w * 0.61f, w * 0.235f, w * 0.61f, w * 0.34f, w * 0.61f)
-            cubicTo(w * 0.445f, w * 0.61f, w * 0.56f, w * 0.61f, w * 0.56f, w * 0.74f)
-            lineTo(w * 0.56f, w * 0.85f)
-        }
-        drawPath(front, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
-    }
-}
-
 /** A disc — the "this song has an album" mark. Two rings, the inner one the label hole. */
 @Composable
 fun AlbumGlyph(
@@ -1351,86 +1079,5 @@ fun AlbumGlyph(
         val center = Offset(w * 0.5f, w * 0.5f)
         drawCircle(color, radius = w * 0.33f, center = center, style = Stroke(width = stroke))
         drawCircle(color, radius = w * 0.08f, center = center, style = Stroke(width = stroke))
-    }
-}
-
-/**
- * A broadcast marking — "start radio".
- *
- * A dot with arcs radiating off it to the upper right: a horn, rather than the widening rings
- * of [SpatialAudioGlyph], so the two marks never read as the same action. The arcs share the
- * dot's centre and shrink their sweep as they grow, which is what gives the horn its shape.
- */
-@Composable
-fun RadioGlyph(
-    modifier: Modifier = Modifier,
-    size: Dp = 24.dp,
-    color: Color = SoundvibeColors.TextSecondary,
-) {
-    Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val stroke = w * 0.08f
-        val center = Offset(w * 0.42f, w * 0.55f)
-        drawCircle(color, radius = w * 0.12f, center = center, style = Stroke(width = stroke))
-        listOf(
-            w * 0.2f to 85f,
-            w * 0.3f to 70f,
-            w * 0.4f to 55f,
-        ).forEach { (radius, sweep) ->
-            drawArc(
-                color = color,
-                startAngle = -42.5f,
-                sweepAngle = sweep,
-                useCenter = false,
-                topLeft = Offset(center.x - radius, center.y - radius),
-                size = Size(radius * 2f, radius * 2f),
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
-            )
-        }
-    }
-}
-
-/**
- * A single note — the whole-library mark.
- *
- * The stem-and-flag stroke the bottom bar used for its Songs tab, drawn here so the Library's
- * own shelf can name itself without borrowing a mark that moved.
- */
-@Composable
-fun NoteGlyph(
-    modifier: Modifier = Modifier,
-    size: Dp = 24.dp,
-    color: Color = SoundvibeColors.TextSecondary,
-) {
-    Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val stroke = Stroke(width = w * 0.07f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-        // Stem and flag, angled like the bar's own note.
-        drawLine(
-            color = color,
-            start = Offset(w * 0.40f, h * 0.82f),
-            end = Offset(w * 0.40f, h * 0.20f),
-            strokeWidth = stroke.width,
-            cap = StrokeCap.Round,
-        )
-        drawPath(
-            Path().apply {
-                moveTo(w * 0.40f, h * 0.20f)
-                lineTo(w * 0.78f, h * 0.30f)
-                lineTo(w * 0.78f, h * 0.45f)
-                lineTo(w * 0.40f, h * 0.37f)
-            },
-            color = color,
-            style = stroke,
-        )
-        // The head, sitting on the same baseline as the stem's base.
-        drawCircle(
-            color = color,
-            radius = w * 0.22f,
-            center = Offset(w * 0.40f, h * 0.82f),
-            style = stroke,
-        )
     }
 }

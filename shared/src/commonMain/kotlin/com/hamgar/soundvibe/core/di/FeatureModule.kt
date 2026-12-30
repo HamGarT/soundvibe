@@ -29,7 +29,9 @@ import org.koin.dsl.module
 val featureModule = module {
     viewModel { AppViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { PlayerViewModel(get(), get(), get()) }
-    viewModel { HomeViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel {
+        HomeViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get())
+    }
     viewModel { SongsViewModel(get(), get(), get(), get(), get()) }
     viewModel { PlaylistsViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
 
@@ -46,7 +48,7 @@ val featureModule = module {
     }
     viewModel { TopSongsViewModel(get(), get()) }
     viewModel { ListeningRecapViewModel(get(), get(), get()) }
-    viewModel { OnlineSearchViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { OnlineSearchViewModel(get(), get(), get(), get(), get(), get(), get()) }
 
     // Scoped to one category, like the album and crate pages: the catalog id is handed in by
     // the screen as `koinViewModel { parametersOf(categoryId) }`.
@@ -76,7 +78,7 @@ val featureModule = module {
             get(), get(), get(), get(), get(), get(), get(), get(),
             get(), get(), get(), get(), get(), get(), get(), get(),
             get(), get(), get(), get(), get(), get(), get(), get(),
-            get(), get(), get(),
+            get(), get(),
         )
     }
     viewModel { NowPlayingLibraryViewModel(get(), get()) }

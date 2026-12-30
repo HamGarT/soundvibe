@@ -30,16 +30,3 @@ enum class ShareAudience(val wireValue: String) {
             entries.firstOrNull { it.wireValue == wireValue } ?: Everyone
     }
 }
-
-/**
- * How one friend is treated, given the current [ShareAudience].
- *
- * The underlying exception row means opposite things depending on the mode — `excluded = true`
- * blocks under [ShareAudience.Everyone], `excluded = false` allows under [ShareAudience.Chosen]
- * — which is confusing to carry around. This collapses it to the only question a screen
- * actually asks: can this person hear me?
- */
-data class FriendAudience(
-    val friend: Friend,
-    val canListen: Boolean,
-)

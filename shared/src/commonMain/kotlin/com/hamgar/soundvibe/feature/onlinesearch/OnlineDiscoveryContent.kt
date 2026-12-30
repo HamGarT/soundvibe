@@ -22,31 +22,19 @@ import com.hamgar.soundvibe.core.designsystem.component.LocalMiniPlayerInset
 import com.hamgar.soundvibe.core.designsystem.component.SectionHeader
 import com.hamgar.soundvibe.domain.model.DiscoveryCatalog
 import com.hamgar.soundvibe.domain.model.DiscoveryCategory
-import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.feature.discovery.component.CategoryTile
-import com.hamgar.soundvibe.feature.home.component.RecentlyPlayedCarousel
 
 /** The page gutter, matching the rest of the search screen. */
 private val PageMargin = 22.dp
 
 /**
- * What the search screen shows before a query is typed: what was searched for, what was just
- * played, and a wall of genres and moods to browse.
- *
- * A page of doors rather than an empty field. Each section is hidden when it has nothing to
- * show — a first launch has no history and no plays, so it opens straight onto the grid, which
- * is the one section that is always there. Tapping a recent search fills the field above (the
- * results then replace this page); tapping a category opens its page.
+ * Recent searches, genres, and moods shown before a query is typed.
  */
 @Composable
 fun OnlineDiscoveryContent(
     recentSearches: List<String>,
-    recentlyPlayed: List<Song>,
-    currentSongId: String?,
-    isPlaying: Boolean,
     onRecentSearch: (String) -> Unit,
     onClearRecentSearches: () -> Unit,
-    onSongClick: (Song) -> Unit,
     onOpenCategory: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -86,7 +74,6 @@ fun OnlineDiscoveryContent(
                 }
             }
         }
-
 
         item {
             SectionHeader(

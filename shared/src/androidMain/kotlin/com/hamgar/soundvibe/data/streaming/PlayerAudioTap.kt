@@ -56,8 +56,6 @@ class PlayerAudioTap(bufferedMillis: Int = DEFAULT_BUFFERED_MILLIS) : TeeAudioPr
     var inputSampleRate = 0
         private set
 
-    val isCapturing: Boolean get() = capturing.get()
-
     /** How much audio is queued right now — what the encoder primes against before draining. */
     val bufferedBytes: Int get() = ring.available
 

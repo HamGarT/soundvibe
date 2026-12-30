@@ -30,8 +30,7 @@ data class PlaylistDetailUiState(
 
     val isEmpty: Boolean get() = tracks.isEmpty()
 
-    /** The crate lists songs the library cannot resolve — their files are not on this device.
-     *  True of every seeded sample crate, whose ids are placeholders (see `SampleContent`). */
+    /** Whether some of the crate's saved tracks are unavailable. */
     val hasUnresolvedTracks: Boolean
         get() = tracks.size < (playlist?.songIds?.size ?: 0)
 }

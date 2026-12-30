@@ -43,7 +43,6 @@ import com.hamgar.soundvibe.domain.usecase.social.ObserveActiveSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveLiveFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.RefreshFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.RefreshPresenceUseCase
-import com.hamgar.soundvibe.feature.insight.CAT_SHADER
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

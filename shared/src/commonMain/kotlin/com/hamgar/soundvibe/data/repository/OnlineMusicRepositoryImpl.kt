@@ -31,6 +31,9 @@ class OnlineMusicRepositoryImpl(
     override suspend fun search(query: String): List<OnlineSearchRow> =
         api.search(query).mapNotNull { track -> track.toRow() }
 
+    override suspend fun recommendations(): List<OnlineSearchRow> =
+        api.browseRecommendations().mapNotNull { track -> track.toRow() }
+
     override suspend fun relatedSongs(videoId: String): List<Song> =
         api.radio(videoId).mapNotNull { it.toSong() }.filterNot { it.videoId == videoId }
 

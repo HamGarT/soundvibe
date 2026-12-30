@@ -118,7 +118,6 @@ fun NowPlayingScreen(
                 isBroadcasting = uiState.isBroadcasting,
                 isSharing = uiState.isSharing,
                 canBroadcast = uiState.canBroadcast,
-                broadcastMessage = uiState.broadcastMessage,
             )
         }
 

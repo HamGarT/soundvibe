@@ -8,12 +8,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,10 +28,10 @@ import com.hamgar.soundvibe.feature.home.component.CratesRow
 import com.hamgar.soundvibe.feature.home.component.FriendsRow
 import com.hamgar.soundvibe.feature.home.component.HomeHeadline
 import com.hamgar.soundvibe.feature.home.component.ListeningNowRow
-import com.hamgar.soundvibe.feature.home.component.OnlineTopSongsRow
 import com.hamgar.soundvibe.feature.home.component.RecentlyPlayedArtworkRow
 import com.hamgar.soundvibe.feature.home.component.TopSongsRow
 import com.hamgar.soundvibe.feature.home.component.VisualizerPanel
+import com.hamgar.soundvibe.feature.home.component.homeRecommendations
 import kotlinx.coroutines.flow.collect
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -55,10 +52,9 @@ fun HomeScreen(
     /** One crate, by id — the grid tile opens the crate it shows, not the list it came from. */
     onOpenCrate: (String) -> Unit,
     onOpenTopSongs: () -> Unit,
-    onOpenNowPlaying: () -> Unit,
     onOpenFriends: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenOnlineSearch: () -> Unit,
+    onOpenOnlineCollection: (OnlineSearchRow.Collection) -> Unit,
     /** One artist row — charted or the listener's own — opens their YouTube Music page. */
     onOpenArtist: (OnlineSearchRow.Artist) -> Unit,
     modifier: Modifier = Modifier, // Modifier lets me customize the appearance, layout, and behavior of a composable, similar to how CSS styles HTML elements.
@@ -111,6 +107,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .padding(horizontal = PageMargin)
                         .padding(top = 10.dp, bottom = 6.dp),
+                    titleStyle = MaterialTheme.typography.titleSmall,
                 )
             }
         }
@@ -131,7 +128,8 @@ fun HomeScreen(
                     onActionClick = onOpenPlaylists,
                     modifier = Modifier
                         .padding(horizontal = PageMargin)
-                        .padding(top = 8.dp, bottom = 14.dp),
+                        .padding(top = 18.dp, bottom = 14.dp),
+                    titleStyle = MaterialTheme.typography.titleSmall,
                 )
             }
             item {
@@ -164,43 +162,16 @@ fun HomeScreen(
             )
         }
 
-        item {
-            SectionHeader(
-                title = if (uiState.onlineSongsStatus == OnlineSongsStatus.CHARTS) {
-                    "Top songs on YouTube Music"
-                } else {
-                    "YouTube Music"
-                },
-                actionLabel = "Browse",
-                onActionClick = onOpenOnlineSearch,
-                modifier = Modifier.padding(horizontal = PageMargin)
-                    .padding(top = 18.dp, bottom = 12.dp),
-            )
-        }
-        item {
-            when (uiState.onlineSongsStatus) {
-                OnlineSongsStatus.CHARTS, OnlineSongsStatus.SEARCH -> OnlineTopSongsRow(
-                    songs = uiState.globalSongs,
-                    onSongClick = viewModel::onGlobalSongClick,
-                    showRank = uiState.onlineSongsStatus == OnlineSongsStatus.CHARTS,
-                )
-                OnlineSongsStatus.LOADING -> CircularProgressIndicator(
-                    modifier = Modifier.padding(horizontal = PageMargin, vertical = 12.dp),
-                )
-                OnlineSongsStatus.UNAVAILABLE -> {
-                    Text(
-                        text = "Online music couldn't load right now.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = SoundvibeColors.TextSecondary,
-                        modifier = Modifier.padding(horizontal = PageMargin),
-                    )
-                    TextButton(
-                        onClick = viewModel::refreshGlobalSongs,
-                        modifier = Modifier.padding(horizontal = PageMargin),
-                    ) { Text("Retry") }
-                }
-            }
-        }
+        homeRecommendations(
+            recommendations = uiState.recommendations,
+            currentSongId = uiState.nowSpinning.currentSong?.id?.takeIf { uiState.nowSpinning.isPlaying },
+            pageMargin = PageMargin,
+            onRetry = viewModel::refreshRecommendations,
+            onPlay = viewModel::playRecommendedSongs,
+            onPlayNext = viewModel::playRecommendedSongNext,
+            onAddToQueue = viewModel::queueRecommendedSong,
+            onOpenCollection = onOpenOnlineCollection,
+        )
 
         // Under the headline rather than behind it, and full-bleed while the headline holds
         // the page margin — the meter is its own band of the page, not a texture on the type.
@@ -218,6 +189,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .padding(horizontal = PageMargin)
                         .padding(top = 18.dp, bottom = 10.dp),
+                    titleStyle = MaterialTheme.typography.titleSmall,
                 )
             }
             item {

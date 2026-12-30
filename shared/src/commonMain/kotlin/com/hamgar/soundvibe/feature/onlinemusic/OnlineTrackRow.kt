@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
-import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hamgar.soundvibe.core.common.formatDuration
 import com.hamgar.soundvibe.core.designsystem.component.ArtworkImage
-import com.hamgar.soundvibe.core.designsystem.component.PlaylistAddGlyph
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.model.artwork
@@ -114,7 +112,6 @@ fun OnlineTrackRow(
                     .clickable(onClick = onAddToPlaylist),
                 contentAlignment = Alignment.Center,
             ) {
-                //PlaylistAddGlyph(size = 18.dp, color = SoundvibeColors.TextSecondary)
                 Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, null, Modifier.size(18.dp), tint = SoundvibeColors.TextSecondary)
             }
         }

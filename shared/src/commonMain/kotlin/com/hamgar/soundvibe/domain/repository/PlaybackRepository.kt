@@ -22,9 +22,6 @@ interface PlaybackRepository {
      */
     val notices: Flow<String>
 
-    /** Plays [song] alone, replacing the current queue with just this one track. */
-    fun play(song: Song)
-
     /** Replaces the queue with [songs] and starts playback at [startIndex]. */
     fun playQueue(songs: List<Song>, startIndex: Int = 0)
 

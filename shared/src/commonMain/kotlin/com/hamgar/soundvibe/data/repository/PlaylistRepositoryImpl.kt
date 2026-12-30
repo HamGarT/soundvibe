@@ -129,18 +129,6 @@ class PlaylistRepositoryImpl(
             queries.deleteOneSong(playlistId, songId)
         }
 
-    override suspend fun reorderSongs(playlistId: String, songIds: List<String>): Unit =
-        withContext(Dispatchers.Default) {
-            // Rewritten wholesale rather than diffed: a crate holds a handful of tracks, and
-            // working out the minimal set of position updates costs more than replacing them.
-            queries.transaction {
-                queries.deleteSongsOf(playlistId)
-                songIds.forEachIndexed { index, songId ->
-                    queries.insertSong(playlistId, songId, index.toLong())
-                }
-            }
-        }
-
     /** The current contents, read synchronously — see the note on [playlists]. */
     private fun loadNow(): List<Playlist> {
         val songs = queries.selectSongs().executeAsList().groupBy { it.playlistId }

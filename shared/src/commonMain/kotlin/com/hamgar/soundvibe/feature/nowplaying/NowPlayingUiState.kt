@@ -62,8 +62,6 @@ data class NowPlayingUiState(
     val audienceAllowed: Set<String> = emptySet(),
     /** False when the device has no Opus encoder — the share control hides entirely. */
     val canBroadcast: Boolean = false,
-    /** Why sharing could not start. Null while nothing is wrong. */
-    val broadcastMessage: String? = null,
     val showUtilityRow: Boolean = true,
 ) {
     val isCurrentSongLiked: Boolean

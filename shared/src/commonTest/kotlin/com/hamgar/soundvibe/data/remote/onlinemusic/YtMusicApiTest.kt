@@ -21,6 +21,60 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class YtMusicApiTest {
+    @Test
+    fun `guest recommendations keep home picks and fill missing types from explore`() = runTest {
+        val home = """
+            {"musicCarouselShelfRenderer":{"contents":[
+              {"musicResponsiveListItemRenderer":{
+                "playlistItemData":{"videoId":"song-id"},
+                "flexColumns":[
+                  {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"First song"}]}}},
+                  {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"First artist"},{"text":" • "},{"text":"10K plays"}]}}}
+                ]}},
+              {"musicTwoRowItemRenderer":{
+                "title":{"runs":[{"text":"First playlist"}]},
+                "navigationEndpoint":{"browseEndpoint":{"browseId":"VLPL-first"}}}},
+              {"musicTwoRowItemRenderer":{
+                "title":{"runs":[{"text":"Duplicate song"}]},
+                "navigationEndpoint":{"watchEndpoint":{"videoId":"song-id"}}}},
+              {"musicTwoRowItemRenderer":{
+                "title":{"runs":[{"text":"An artist"}]},
+                "navigationEndpoint":{"browseEndpoint":{"browseId":"UC-artist"}}}}
+            ]}}
+        """.trimIndent()
+        val explore = """
+            {"gridRenderer":{"items":[
+              {"musicTwoRowItemRenderer":{
+                "title":{"runs":[{"text":"First album"}]},
+                "navigationEndpoint":{"browseEndpoint":{"browseId":"MPREb_album"}}}},
+              {"musicTwoRowItemRenderer":{
+                "title":{"runs":[{"text":"Extra playlist"}]},
+                "navigationEndpoint":{"browseEndpoint":{"browseId":"VLPL-extra"}}}}
+            ]}}
+        """.trimIndent()
+        val requests = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            requests += body
+            respond(if ("FEmusic_home" in body) home else explore)
+        })
+
+        try {
+            val rows = YtMusicApi(client).browseRecommendations()
+            assertEquals(2, requests.size)
+            assertTrue("FEmusic_home" in requests[0])
+            assertTrue("FEmusic_explore" in requests[1])
+            assertEquals(listOf(OnlineSearchRowType.SONG, OnlineSearchRowType.PLAYLIST, OnlineSearchRowType.ALBUM), rows.map { it.type })
+            assertEquals(listOf("First song", "First playlist", "First album"), rows.map { it.title })
+            assertEquals("First artist • 10K plays", rows[0].subtitle)
+            assertEquals("First artist", rows[0].artist)
+            assertEquals("PL-first", rows[1].collectionId)
+            assertEquals("MPREb_album", rows[2].collectionId)
+        } finally {
+            client.close()
+        }
+    }
+
 
     @Test
     fun `radio parses playable tracks across artists`() {

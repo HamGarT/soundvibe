@@ -183,12 +183,6 @@ class PlaybackRepositoryImpl(
         settings.update { it.copy(sleepTimer = SleepTimer.OFF) }
     }
 
-    override fun play(song: Song) {
-        queueManager.set(listOf(song), 0)
-        streamAttempt = StreamAttempt.PRIMARY
-        start(song)
-    }
-
     override fun playQueue(songs: List<Song>, startIndex: Int) {
         queueManager.set(songs, startIndex)?.let(::start)
     }

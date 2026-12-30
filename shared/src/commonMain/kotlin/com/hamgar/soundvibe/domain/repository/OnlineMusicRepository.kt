@@ -31,6 +31,9 @@ interface OnlineMusicRepository {
      */
     suspend fun search(query: String): List<OnlineSearchRow>
 
+    /** The songs and collections YouTube Music recommends to its guest Home feed. */
+    suspend fun recommendations(): List<OnlineSearchRow>
+
     suspend fun relatedSongs(videoId: String): List<Song>
 
     /**

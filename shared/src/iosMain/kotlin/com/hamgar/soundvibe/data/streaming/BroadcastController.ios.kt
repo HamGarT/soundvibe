@@ -18,7 +18,6 @@ actual class BroadcastController {
 
     actual val failureReason: String? = null
 
-    actual val lastError: StateFlow<String?> = MutableStateFlow(null).asStateFlow()
 
     actual fun isSupported(): Boolean = false
 

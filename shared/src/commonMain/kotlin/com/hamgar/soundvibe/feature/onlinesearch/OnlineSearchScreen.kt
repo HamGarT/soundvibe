@@ -65,8 +65,7 @@ import org.koin.compose.viewmodel.koinViewModel
 private val PageMargin = 22.dp
 
 /**
- * Internet search: a field, and — before anything is typed — a discovery page of recent
- * searches, recent plays and a wall of genres and moods.
+ * Internet search with recent searches, genres, and moods available before a query is entered.
  *
  * Structure mirrors Songs — pinned search bar, chip row, content below — because
  * the two screens answer the same kind of question in the same kind of way. What differs:
@@ -145,12 +144,8 @@ fun OnlineSearchScreen(
 
                 uiState.showDiscovery -> OnlineDiscoveryContent(
                     recentSearches = uiState.recentSearches,
-                    recentlyPlayed = uiState.recentlyPlayed,
-                    currentSongId = currentSongId,
-                    isPlaying = isPlaying,
                     onRecentSearch = viewModel::onRecentSearch,
                     onClearRecentSearches = viewModel::onClearRecentSearches,
-                    onSongClick = viewModel::onRecentlyPlayedClick,
                     onOpenCategory = onOpenCategory,
                 )
 

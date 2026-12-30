@@ -26,25 +26,16 @@ actual class BroadcastController(
     private val _isBroadcasting = MutableStateFlow(false)
     actual val isBroadcasting: StateFlow<Boolean> = _isBroadcasting.asStateFlow()
 
-    private val _lastError = MutableStateFlow<String?>(null)
-    actual val lastError: StateFlow<String?> = _lastError.asStateFlow()
-
     actual fun isSupported(): Boolean = broadcaster.isSupported()
 
     /** Why the last [start] returned false, for the UI to show instead of failing silently. */
     actual val failureReason: String? get() = broadcaster.failureReason
 
     actual fun start(url: String, accessToken: String): Boolean {
-        _lastError.value = null
         val started = broadcaster.start(url, accessToken) { failure ->
-            // The socket closed — the host lost signal, the handshake was refused, or the
-            // server went away. The flow has to follow, or the button would keep claiming to
-            // be live with nothing going out; and the reason has to surface, or the only
-            // symptom is LIVE flicking back to SHARE.
             _isBroadcasting.value = false
             if (failure != null) {
                 logDebug(LOG, "socket closed: ${failure::class.simpleName}: ${failure.message}")
-                _lastError.value = "Stream dropped: ${failure::class.simpleName}: ${failure.message}"
             }
         }
         _isBroadcasting.value = started
@@ -52,7 +43,6 @@ actual class BroadcastController(
     }
 
     actual fun stop() {
-        _lastError.value = null
         broadcaster.stop()
         _isBroadcasting.value = false
     }

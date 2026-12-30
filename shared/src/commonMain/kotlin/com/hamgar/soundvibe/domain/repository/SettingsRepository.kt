@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
  * field cannot silently clobber another that moved in between.
  */
 interface SettingsRepository {
+
     val settings: StateFlow<AppSettings>
 
     fun update(transform: (AppSettings) -> AppSettings)

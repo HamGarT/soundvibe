@@ -66,8 +66,3 @@ class RemoveSongFromPlaylistUseCase(private val repository: PlaylistRepository) 
     suspend operator fun invoke(playlistId: String, songId: String) =
         repository.removeSong(playlistId, songId)
 }
-
-class ReorderPlaylistUseCase(private val repository: PlaylistRepository) {
-    suspend operator fun invoke(playlistId: String, songIds: List<String>) =
-        repository.reorderSongs(playlistId, songIds)
-}

@@ -36,7 +36,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hamgar.soundvibe.core.designsystem.component.ScrimBackdrop
-import com.hamgar.soundvibe.core.designsystem.component.PencilGlyph
 import com.hamgar.soundvibe.core.designsystem.component.TrashGlyph
 import com.hamgar.soundvibe.core.designsystem.theme.SoundvibeColors
 import com.hamgar.soundvibe.feature.nowplaying.component.DangerRed

@@ -3,6 +3,7 @@ package com.hamgar.soundvibe.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hamgar.soundvibe.domain.model.OnlineSearchRow
+import com.hamgar.soundvibe.domain.model.OnlineSearchRowType
 import com.hamgar.soundvibe.domain.model.Playlist
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.model.SongArtwork
@@ -13,15 +14,18 @@ import com.hamgar.soundvibe.domain.model.artwork
 import com.hamgar.soundvibe.domain.usecase.library.ObserveSongsUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadGlobalArtistsUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadGlobalSongsUseCase
+import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadOnlineRecommendationsUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.ObserveOnlineTracksUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.SearchOnlineUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveRecentlyPlayedUseCase
+import com.hamgar.soundvibe.domain.usecase.playback.AddToQueueUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.ObservePlaybackStateUseCase
+import com.hamgar.soundvibe.domain.usecase.playback.PlayNextUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.PlayQueueUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.ObservePlaylistsUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveListeningStatsUseCase
-import com.hamgar.soundvibe.domain.usecase.stats.RecordPlayUseCase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -65,12 +69,7 @@ private data class HomeStats(
     val ranked: List<SongPlayStats>,
     val artists: List<OnlineSearchRow.Artist>,
     val photos: Map<String, String>,
-    val onlineSongs: OnlineSongsShelf,
-)
-
-private data class OnlineSongsShelf(
-    val songs: List<Song> = emptyList(),
-    val status: OnlineSongsStatus = OnlineSongsStatus.LOADING,
+    val recommendations: HomeRecommendations,
 )
 
 class HomeViewModel(
@@ -85,6 +84,9 @@ class HomeViewModel(
     private val loadGlobalSongs: LoadGlobalSongsUseCase,
     private val searchOnline: SearchOnlineUseCase,
     private val playQueue: PlayQueueUseCase,
+    private val loadOnlineRecommendations: LoadOnlineRecommendationsUseCase,
+    private val playNext: PlayNextUseCase,
+    private val addToQueue: AddToQueueUseCase,
 ) : ViewModel() {
 
     /**
@@ -96,7 +98,8 @@ class HomeViewModel(
      * error over the whole page.
      */
     private val globalArtists = MutableStateFlow<List<OnlineSearchRow.Artist>>(emptyList())
-    private val globalSongs = MutableStateFlow(OnlineSongsShelf())
+    private val recommendations = MutableStateFlow(HomeRecommendations())
+    private var recommendationsJob: Job? = null
     private val _bubbleSongs = MutableStateFlow<List<Song>>(emptyList())
     val bubbleSongs: StateFlow<List<Song>> = _bubbleSongs.asStateFlow()
     private var bubbleLoadJob: Job? = null
@@ -120,28 +123,25 @@ class HomeViewModel(
             runCatching { loadGlobalArtists() }
                 .onSuccess { globalArtists.value = it }
         }
-        refreshGlobalSongs()
+        refreshRecommendations()
         resolveOnlineArtistPhotos()
     }
 
-    fun refreshGlobalSongs() {
-        viewModelScope.launch {
-            globalSongs.value = OnlineSongsShelf()
-            val charts = runCatching { loadGlobalSongs() }.getOrNull().orEmpty()
-            if (charts.isNotEmpty()) {
-                globalSongs.value = OnlineSongsShelf(charts.take(12), OnlineSongsStatus.CHARTS)
-                return@launch
+    fun refreshRecommendations() {
+        if (recommendationsJob?.isActive == true) return
+        recommendationsJob = viewModelScope.launch {
+            recommendations.value = HomeRecommendations()
+            val rows = loadOnlineRecommendations()
+            val tracks = rows.filterIsInstance<OnlineSearchRow.Track>().take(4).map { row ->
+                row.copy(song = row.song.copy(albumArtUri = row.thumbUrl ?: row.song.albumArtUri))
             }
-            val searchResults = runCatching { searchOnline("popular songs") }.getOrNull().orEmpty()
-            val songs = searchResults.filterIsInstance<OnlineSearchRow.Track>()
-                .map { row -> row.song.copy(albumArtUri = row.thumbUrl ?: row.song.albumArtUri) }
-                .distinctBy(Song::id)
-                .take(12)
-            globalSongs.value = if (songs.isEmpty()) {
-                OnlineSongsShelf(status = OnlineSongsStatus.UNAVAILABLE)
-            } else {
-                OnlineSongsShelf(songs, OnlineSongsStatus.SEARCH)
-            }
+            val collections = rows.filterIsInstance<OnlineSearchRow.Collection>()
+            recommendations.value = HomeRecommendations(
+                isLoading = false,
+                songs = tracks,
+                playlists = collections.filter { it.type == OnlineSearchRowType.PLAYLIST }.take(4),
+                albums = collections.filter { it.type == OnlineSearchRowType.ALBUM }.take(4),
+            )
         }
     }
 
@@ -227,8 +227,8 @@ class HomeViewModel(
         observeListeningStats(StatsPeriod.DAILY),
         globalArtists,
         artistPhotos,
-        globalSongs,
-    ) { stats, artists, photos, songs -> HomeStats(stats.ranked, artists, photos, songs) }
+        recommendations,
+    ) { stats, artists, photos, recommended -> HomeStats(stats.ranked, artists, photos, recommended) }
 
     private val recentlyPlayed = observeRecentlyPlayed(RecentlyPlayedLimit)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -243,11 +243,32 @@ class HomeViewModel(
             _bubbleSongs.value = picks
 
             if (picks.size < BubbleSongLimit) {
-                val charts = globalSongs.first { it.status != OnlineSongsStatus.LOADING }
-                _bubbleSongs.value = (picks + charts.songs.shuffled())
+                _bubbleSongs.value = (picks + loadBubbleFallbackSongs().shuffled())
                     .distinctBy(Song::id)
                     .take(BubbleSongLimit)
             }
+        }
+    }
+
+    private suspend fun loadBubbleFallbackSongs(): List<Song> {
+        val charts = try {
+            loadGlobalSongs()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (charts.isNotEmpty()) return charts.take(12)
+
+        return try {
+            searchOnline("popular songs").filterIsInstance<OnlineSearchRow.Track>()
+                .map { row -> row.song.copy(albumArtUri = row.thumbUrl ?: row.song.albumArtUri) }
+                .distinctBy(Song::id)
+                .take(12)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 
@@ -283,15 +304,13 @@ class HomeViewModel(
     ) { playback, charts, friends, crates, recentSongs ->
         HomeUiState(
             nowSpinning = playback,
-            topSongs = charts.ranked.take(5),
             listeningNow = friends.filter { it.isOnline },
             crates = crates.playlists,
             crateArtwork = crates.artwork,
             recentlyPlayed = recentSongs,
             topArtists = topArtists(charts.ranked, charts.photos),
             globalArtists = charts.artists,
-            globalSongs = charts.onlineSongs.songs,
-            onlineSongsStatus = charts.onlineSongs.status,
+            recommendations = charts.recommendations,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
@@ -311,11 +330,13 @@ class HomeViewModel(
         if (index >= 0) playQueue(songs, index) else playQueue(listOf(song), 0)
     }
 
-    fun onGlobalSongClick(song: Song) {
-        val songs = uiState.value.globalSongs
-        val index = songs.indexOfFirst { it.id == song.id }
-        if (index >= 0) playQueue(songs, index)
+    fun playRecommendedSongs(tracks: List<OnlineSearchRow.Track>, startIndex: Int) {
+        if (startIndex in tracks.indices) playQueue(tracks.map(OnlineSearchRow.Track::song), startIndex)
     }
+
+    fun playRecommendedSongNext(song: Song) = playNext(song)
+
+    fun queueRecommendedSong(song: Song) = addToQueue(song)
 
     /**
      * A tap on the listener's own top artists opens their internet page, the same one a search

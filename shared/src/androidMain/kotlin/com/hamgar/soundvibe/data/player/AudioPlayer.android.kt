@@ -19,7 +19,6 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
-import com.hamgar.soundvibe.core.common.logDebug
 import com.hamgar.soundvibe.data.remote.onlinemusic.YOUTUBE_STREAM_USER_AGENT
 import com.hamgar.soundvibe.data.streaming.PlayerAudioTap
 import com.hamgar.soundvibe.domain.model.EqualizerSettings

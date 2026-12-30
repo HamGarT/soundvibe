@@ -546,22 +546,6 @@ private fun OfflineFriendRow(friend: Friend, onLongPress: () -> Unit) {
     }
 }
 
-/** The row actions: an outlined mono pill, never a filled button. Several of them down a list
- *  would otherwise turn the page into a column of buttons with names attached. */
-@Composable
-private fun PillButton(label: String, color: Color, onClick: () -> Unit) {
-    Text(
-        text = label.uppercase(),
-        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.sp),
-        color = color,
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, color.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-    )
-}
-
 @Composable
 private fun RowDivider(alpha: Float) {
     Box(

@@ -111,7 +111,7 @@ class SettingsViewModel(
 
     fun onInsightLanguageSelected(language: InsightLanguage) = edit {
         if (it.insightLanguage == language) it
-        else it.copy(insightLanguage = language, cachedInsight = null)
+        else it.copy(insightLanguage = language, cachedInsight = null, recentInsights = emptyList())
     }
 
     /** Takes effect immediately — the library is filtered as it is read, not as it is scanned,

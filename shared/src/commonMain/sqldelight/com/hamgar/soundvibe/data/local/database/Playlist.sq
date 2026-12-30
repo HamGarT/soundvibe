@@ -41,9 +41,6 @@ SELECT playlistId, songId, position
 FROM playlistSong
 ORDER BY playlistId, position;
 
-countPlaylists:
-SELECT count(*) FROM playlist;
-
 insertPlaylist:
 INSERT INTO playlist(id, name, coverUri, sortIndex, isSeeded)
 VALUES (?, ?, ?, ?, ?);

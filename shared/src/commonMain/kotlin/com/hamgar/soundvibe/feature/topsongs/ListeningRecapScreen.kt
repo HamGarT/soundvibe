@@ -71,7 +71,6 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.center
-import com.hamgar.soundvibe.feature.topsongs.component.TOP_SONG_SHADER
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos

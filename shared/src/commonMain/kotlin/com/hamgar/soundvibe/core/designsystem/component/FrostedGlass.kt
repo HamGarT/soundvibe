@@ -42,10 +42,8 @@ private fun radiusFor(strength: Int): Dp = MidRadius * (strength.coerceIn(0, 100
  * another one here would be a second strength control fighting that slider — see
  * [BackgroundImage], where this lands under the scrim so the two compose in that order.
  *
- * Only the photograph. With no image set the backdrop is a page fill and the ambient glow, and
- * both are smooth gradients: a blurred gradient is the same gradient, so there is nothing here
- * to buy. That is a fact about smooth fills rather than a limitation to work around — see the
- * same argument in [GlassCard].
+ * The effect applies to the background photograph. Page fills and ambient gradients already have
+ * smooth transitions.
  *
  * @param enabled false paints nothing extra at all — no layer is made and no blur is run.
  */

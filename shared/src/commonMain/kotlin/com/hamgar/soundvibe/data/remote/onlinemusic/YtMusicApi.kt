@@ -12,6 +12,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -261,6 +262,29 @@ class YtMusicApi(private val client: HttpClient) {
         return parseChartsSongs(response.bodyAsText())
     }
 
+    suspend fun browseRecommendations(): List<Track> {
+        val home = browseRecommendationPage(HOME_BROWSE_ID)
+        val missingTypes = setOf(OnlineSearchRowType.SONG, OnlineSearchRowType.PLAYLIST, OnlineSearchRowType.ALBUM) -
+            home.map(Track::type).toSet()
+        if (missingTypes.isEmpty()) return home
+
+        val explore = browseRecommendationPage(EXPLORE_BROWSE_ID)
+        return (home + explore.filter { it.type in missingTypes }).distinctBy(Track::rowKey)
+    }
+
+    private suspend fun browseRecommendationPage(browseId: String): List<Track> = try {
+        val response = client.post(BROWSE_URL) {
+            contentType(ContentType.Application.Json)
+            header("User-Agent", WEB_USER_AGENT)
+            setBody(browseRequest(browseId))
+        }
+        if (response.status.value in 200..299) parseRecommendations(response.bodyAsText()) else emptyList()
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        emptyList()
+    }
+
     private suspend fun browse(browseId: String): List<Track> {
         val response = client.post(BROWSE_URL) {
             contentType(ContentType.Application.Json)
@@ -436,6 +460,8 @@ class YtMusicApi(private val client: HttpClient) {
         const val NEXT_URL = "https://music.youtube.com/youtubei/v1/next?prettyPrint=false"
         const val BROWSE_URL = "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"
         const val CHARTS_BROWSE_ID = "FEmusic_charts"
+        const val HOME_BROWSE_ID = "FEmusic_home"
+        const val EXPLORE_BROWSE_ID = "FEmusic_explore"
         const val ALBUM_ID_PREFIX = "MPREb_"
         const val PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
         const val WEB_REMIX_CLIENT_NAME = "WEB_REMIX"
@@ -729,6 +755,100 @@ private fun JsonObject.toCollectionTrack(type: OnlineSearchRowType): YtMusicApi.
     )
 }
 
+/** Guest Home and Explore both mix clickable tracks and collection cards in their shelves. */
+internal fun parseRecommendations(text: String): List<YtMusicApi.Track> {
+    val root = parseJson(text) ?: return emptyList()
+    return root.findShelves(
+        "musicCarouselShelfRenderer",
+        "musicImmersiveCarouselShelfRenderer",
+        "musicShelfRenderer",
+        "gridRenderer",
+    ).flatMap { shelf ->
+        (shelf.arrOrNull("contents") ?: shelf.arrOrNull("items")).orEmpty().mapNotNull { item ->
+            item.objOrNull("musicTwoRowItemRenderer")?.recommendationCard()
+                ?: item.objOrNull("musicResponsiveListItemRenderer")?.recommendationRow()
+        }
+    }.distinctBy(YtMusicApi.Track::rowKey)
+}
+
+private fun JsonObject.recommendationCard(): YtMusicApi.Track? {
+    val title = twoRowTitle() ?: return null
+    val endpoint = objOrNull("navigationEndpoint")
+    val browseId = endpoint.objOrNull("browseEndpoint")?.strOrNull("browseId") ?: twoRowBrowseId()
+    val subtitle = twoRowSubtitle().withoutRecommendationType()
+    val thumbnail = twoRowThumbUrl()
+    recommendationCollection(browseId, title, subtitle, thumbnail)?.let { return it }
+    if (browseId?.startsWith("UC") == true) return null
+    val watch = endpoint.objOrNull("watchEndpoint")
+    val videoId = twoRowVideoId()
+        ?: return recommendationCollection(twoRowPlaylistId(), title, subtitle, thumbnail)
+    if (watch.isPodcastVideo()) return null
+    return recommendationSong(videoId, title, subtitle, thumbnail)
+}
+
+private fun JsonObject.recommendationRow(): YtMusicApi.Track? {
+    val columns = arrOrNull("flexColumns")
+    val title = columns.titleText()?.takeIf(String::isNotBlank) ?: return null
+    val subtitle = columns?.getOrNull(1)
+        .objOrNull("musicResponsiveListItemFlexColumnRenderer")
+        .objOrNull("text")
+        .arrOrNull("runs").orEmpty().joinToString("") { it.strOrNull("text").orEmpty() }
+        .withoutRecommendationType()
+    val thumbnail = thumbUrl()
+    val endpoint = objOrNull("navigationEndpoint")
+    val browseId = endpoint.objOrNull("browseEndpoint")?.strOrNull("browseId")
+    recommendationCollection(browseId, title, subtitle, thumbnail)?.let { return it }
+    if (browseId?.startsWith("UC") == true) return null
+    val watch = endpoint.objOrNull("watchEndpoint")
+    val videoId = videoId() ?: watch.strOrNull("videoId")
+        ?: return recommendationCollection(collectionId(), title, subtitle, thumbnail)
+    if (columns.typeLabel() == "Episode" || watch.isPodcastVideo() ||
+        musicVideoType() == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+    ) return null
+    return recommendationSong(videoId, title, subtitle, thumbnail, columns.albumText())
+}
+
+private fun recommendationCollection(
+    browseId: String?,
+    title: String,
+    subtitle: String,
+    thumbnail: String?,
+): YtMusicApi.Track? {
+    val sourceId = browseId ?: return null
+    val id = sourceId.removePrefix("VL").takeIf(String::isNotBlank) ?: return null
+    val type = when {
+        id.startsWith("MPREb_") || id.startsWith("OLAK5uy_") -> OnlineSearchRowType.ALBUM
+        sourceId.startsWith("VL") || id.startsWith("PL") || id.startsWith("RDCLAK") -> OnlineSearchRowType.PLAYLIST
+        else -> return null
+    }
+    return YtMusicApi.Track(null, title, "", type, subtitle, thumbnail, collectionId = id)
+}
+
+private fun recommendationSong(videoId: String, title: String, subtitle: String, thumbnail: String?, album: String = "") =
+    YtMusicApi.Track(
+        videoId = videoId,
+        title = title,
+        artist = subtitle.substringBefore('•').substringBefore('·').trim(),
+        type = OnlineSearchRowType.SONG,
+        subtitle = subtitle,
+        thumbUrl = thumbnail,
+        album = album,
+    )
+
+private fun String.withoutRecommendationType(): String {
+    val parts = split('•', '·', limit = 2)
+    return if (parts.size == 2 && parts[0].trim() in setOf("Song", "Video", "Album", "Single", "Playlist")) {
+        parts[1].trim()
+    } else {
+        trim()
+    }
+}
+
+private fun JsonObject?.isPodcastVideo(): Boolean =
+    objOrNull("watchEndpointMusicSupportedConfigs")
+        .objOrNull("watchEndpointMusicConfig")
+        .strOrNull("musicVideoType") == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+
 /** One two-row card as a playable video row, or null when it names no video. */
 private fun JsonObject.toVideoTrack(): YtMusicApi.Track? {
     val videoId = twoRowVideoId() ?: return null
@@ -878,12 +998,14 @@ internal fun parseChartsSongs(text: String): List<YtMusicApi.Track> {
  * Depth-first, because the charts page nests its shelves a few wrappers down and the wrappers
  * themselves are not fixed.
  */
-private fun JsonElement.findCarousels(): List<JsonObject> {
+private fun JsonElement.findCarousels(): List<JsonObject> = findShelves("musicCarouselShelfRenderer")
+
+private fun JsonElement.findShelves(vararg rendererNames: String): List<JsonObject> {
     val found = mutableListOf<JsonObject>()
     fun walk(element: JsonElement) {
         when (element) {
             is JsonObject -> {
-                (element["musicCarouselShelfRenderer"] as? JsonObject)?.let { found += it }
+                rendererNames.forEach { name -> element.objOrNull(name)?.let { found += it } }
                 element.values.forEach(::walk)
             }
             is JsonArray -> element.forEach(::walk)

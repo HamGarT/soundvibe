@@ -11,7 +11,6 @@ import com.hamgar.soundvibe.domain.usecase.onlinemusic.SearchOnlineUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.AddToQueueUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.PlayNextUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.PlayQueueUseCase
-import com.hamgar.soundvibe.domain.usecase.stats.ObserveRecentlyPlayedUseCase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,10 +30,7 @@ import kotlinx.coroutines.launch
  * one would otherwise overwrite it, which is the classic way a search box shows answers to
  * questions nobody asked.
  *
- * Around the results, the view model also owns the discovery page shown before a query: the
- * recent searches and the recently played list, both observed from repositories so they stay
- * current. A query is remembered in recent searches when a result is *opened* — deemed useful
- * only once acted on — never while it is still being typed.
+ * The discovery page observes recent searches. A query is saved when the user opens a result.
  *
  * Taps split in two, and the difference is navigation rather than work. A track row queues
  * what is already on screen, from the tapped row down, so next and previous have somewhere to
@@ -51,7 +47,6 @@ class OnlineSearchViewModel(
     observeRecentSearches: ObserveRecentSearchesUseCase,
     private val recordSearch: RecordSearchUseCase,
     private val clearRecentSearches: ClearRecentSearchesUseCase,
-    observeRecentlyPlayed: ObserveRecentlyPlayedUseCase,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
@@ -76,8 +71,7 @@ class OnlineSearchViewModel(
         searchState,
         filter,
         observeRecentSearches(),
-        observeRecentlyPlayed(RECENTLY_PLAYED_LIMIT),
-    ) { search, filter, recents, recentlyPlayed ->
+    ) { search, filter, recents ->
         OnlineSearchUiState(
             query = search.query,
             rows = search.results.filter { filter.matches(it.type) },
@@ -87,7 +81,6 @@ class OnlineSearchViewModel(
             hasSearched = search.hasSearched,
             hasError = search.hasError,
             recentSearches = recents,
-            recentlyPlayed = recentlyPlayed,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OnlineSearchUiState())
 
@@ -162,13 +155,6 @@ class OnlineSearchViewModel(
         if (row is OnlineSearchRow.Track) playFrom(row)
     }
 
-    /** A tap on the "Recently played" carousel: plays the list from the tapped track onward. */
-    fun onRecentlyPlayedClick(song: Song) {
-        val songs = uiState.value.recentlyPlayed
-        val index = songs.indexOfFirst { it.id == song.id }
-        if (index >= 0) playQueue(songs, index) else playQueue(listOf(song), 0)
-    }
-
     /** The sheet's "play next": slots the track right after the current one and starts it. */
     fun onPlayNext(song: Song) = playNext(song)
 
@@ -199,6 +185,5 @@ class OnlineSearchViewModel(
     private companion object {
         const val DEBOUNCE_MS = 400L
         const val MIN_QUERY_LENGTH = 2
-        const val RECENTLY_PLAYED_LIMIT = 12
     }
 }

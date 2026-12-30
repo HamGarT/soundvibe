@@ -54,14 +54,7 @@ internal val TrackFill: Color @Composable @ReadOnlyComposable get() = SoundvibeC
 internal val SegmentTrackFill: Color @Composable @ReadOnlyComposable get() = SoundvibeColors.Overlay.copy(alpha = 0.07f)
 internal val StepperFill: Color @Composable @ReadOnlyComposable get() = SoundvibeColors.Overlay.copy(alpha = 0.09f)
 
-/**
- * The lifted panel used for the Accent colour and Play time cards.
- *
- * Distinct from [com.hamgar.soundvibe.core.designsystem.component.SoundvibeCard], which is
- * the flat bordered surface the list sections use — this one is a gradient fill with a
- * highlight along its top edge, and the design uses the two to separate "a thing you read"
- * from "a list of rows you operate".
- */
+/** The gradient panel used for the Accent colour and Play time cards. */
 @Composable
 internal fun RaisedCard(
     modifier: Modifier = Modifier,

@@ -31,7 +31,6 @@ actual class PushTokens {
         // comes back UNREGISTERED, which is how core learns to drop the row even when the
         // app never got to say so itself.
         runCatching { FirebaseMessaging.getInstance().deleteToken().await() }
-        Unit
     }
 }
 

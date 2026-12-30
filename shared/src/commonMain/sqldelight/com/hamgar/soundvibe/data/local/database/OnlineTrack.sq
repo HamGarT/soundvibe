@@ -28,11 +28,6 @@ selectAll:
 SELECT *
 FROM onlineTrack;
 
-selectById:
-SELECT *
-FROM onlineTrack
-WHERE id = ?;
-
 -- INSERT OR REPLACE rather than an UPSERT: the project compiles against the 3.18 dialect and
 -- UPSERT needs 3.24. Re-saving a track simply refreshes its snapshot.
 insert:

@@ -14,6 +14,8 @@ import com.hamgar.soundvibe.domain.repository.ListeningStatsRepository
 import com.hamgar.soundvibe.domain.repository.SettingsRepository
 import com.hamgar.soundvibe.domain.usecase.lyrics.GetLyricsUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.ObservePlaybackStateUseCase
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -99,12 +101,18 @@ class GenerateDailyInsightUseCase(
         }
         val special = prompt.special
         // The code picks the sentence shape, so Gemini can't settle on one.
-        val shape = MESSAGE_SHAPES.filter { it != lastShape }.random().also { lastShape = it }
+        // The song playing right now gets its own kind of opening.
+        val nowPlaying = prompt.song?.takeIf { it.id == playingSong?.id }
+        val shape = if (nowPlaying != null) {
+            playingShape(nowPlaying.title, prompt.plays, language)
+        } else {
+            MESSAGE_SHAPES.filter { it != lastShape }.random().also { lastShape = it }
+        }
         val shapeRule = if (prompt.song == null) "" else
             "\n\nShape of this message: $shape The shape only changes the wording, not what the lyrics guidance asks for. Never tack the song on at the end as the cause of something. " +
                     "If the song is about death, grief, suicide or self-harm, ignore the shape and stay calm and simple."
         val promptText = prompt.text + shapeRule + history(cached.recentInsights)
-        var generated = geminiInsightService.generateDailyInsight(apiKey, promptText)
+        var generated = geminiInsightService.generateDailyInsight(apiKey, promptText, language)
         // Ask once more if Gemini writes as if it had listened to the song.
         val title = prompt.song?.title.orEmpty()
         val speaksAsListener = language == InsightLanguage.SPANISH && generated.getOrNull()
@@ -113,9 +121,11 @@ class GenerateDailyInsightUseCase(
             val retry = geminiInsightService.generateDailyInsight(
                 apiKey,
                 "$promptText\n\nThe listener is them, not you. Write it in the informal second person.",
+                language,
             )
             if (retry.isSuccess) generated = retry
         }
+        currentCoroutineContext().ensureActive()
         val result = if (special == null) generated else generated.recover { failure ->
             if (failure is CancellationException) throw failure
             special.fallback
@@ -146,6 +156,18 @@ class GenerateDailyInsightUseCase(
                     } else it
                 }
             }
+    }
+
+    private fun playingShape(title: String, plays: Int, language: InsightLanguage): String {
+        val spanish = language == InsightLanguage.SPANISH
+        val examples = buildList {
+            add(if (spanish) "\"$title, ¿eh?\"" else "\"$title, huh?\"")
+            // "Again" only makes sense after more than one play.
+            if (plays > 1) add(if (spanish) "\"Bro, ¿$title de nuevo?\"" else "\"Bro, $title again?\"")
+        }.joinToString(" or ")
+        return "Open with a short, casual reaction that includes the song title, in the spirit of $examples. " +
+                "These only show the vibe: invent a new opening that differs from the previous messages. " +
+                "Never start with \"Otra vez\" or \"Again\"."
     }
 
     private fun classicFallback(song: Song, plays: Int, language: InsightLanguage): String =

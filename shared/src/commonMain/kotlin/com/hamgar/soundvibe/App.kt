@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
@@ -15,13 +14,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -401,10 +396,18 @@ fun App() {
                                 onOpenPlaylists = { push(Route.Playlists) },
                                 onOpenCrate = { push(Route.PlaylistDetail(it)) },
                                 onOpenTopSongs = { push(Route.ListeningRecap) },
-                                onOpenNowPlaying = { push(Route.NowPlaying) },
                                 onOpenFriends = { push(Route.Friends) },
                                 onOpenSettings = { push(Route.Settings) },
-                                onOpenOnlineSearch = { selectTab(Route.OnlineSearch) },
+                                onOpenOnlineCollection = { row ->
+                                    push(
+                                        Route.OnlineAlbum(
+                                            playlistId = row.playlistId,
+                                            title = row.title,
+                                            subtitle = row.subtitle,
+                                            thumbUrl = row.thumbUrl,
+                                        ),
+                                    )
+                                },
                                 // A charted artist opens the same internet artist page a
                                 // search result does — one destination for both.
                                 onOpenArtist = { row ->
@@ -784,31 +787,3 @@ private val Route.navDestination: NavDestination?
         Route.Friends -> NavDestination.FRIENDS
         else -> null
     }
-
-private fun titleFor(route: Route): String = when (route) {
-    Route.Home -> "Soundvibe"
-    Route.Downloads -> "Downloads"
-    Route.Playlists -> "Library"
-    Route.PlaylistShelf -> "Playlists"
-    // Never shown — the screen draws its own header. Present to keep this exhaustive.
-    is Route.PlaylistDetail -> "Playlist"
-    is Route.AlbumDetail -> "Album"
-    is Route.OnlineAlbum -> "Album"
-    is Route.OnlineArtist -> "Artist"
-    is Route.OnlineArtistSongs -> "Artist"
-    is Route.OnlineArtistShelf -> route.title
-    Route.TopSongs -> "Top songs"
-    Route.TopSongsPoster -> "My top songs"
-    Route.ListeningRecap -> "Your music"
-    Route.Friends -> "My tag"
-    Route.ListeningTogether -> "Listening together"
-    Route.SentRequests -> "Sent requests"
-    Route.NowPlaying -> "Now Playing"
-    Route.Settings -> "Settings"
-    Route.LyricsEditor -> "Edit lyrics"
-    Route.AdvancedAppearance -> "Advanced"
-    Route.DailyInsight -> "Daily insight"
-    // Never shown �?" the screen draws its own header. Present to keep this exhaustive.
-    Route.OnlineSearch -> "Online search"
-    is Route.DiscoveryCategory -> "Browse"
-}

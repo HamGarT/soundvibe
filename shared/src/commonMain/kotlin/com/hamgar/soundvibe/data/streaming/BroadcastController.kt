@@ -18,14 +18,6 @@ expect class BroadcastController {
     /** Why the last [start] returned false, if it did. */
     val failureReason: String?
 
-    /**
-     * The last error that ended a broadcast, or null.
-     *
-     * A socket that opens and then closes is the failure that used to be invisible: the button
-     * simply reverted from LIVE to SHARE with no explanation anywhere the user could see.
-     */
-    val lastError: StateFlow<String?>
-
     fun start(url: String, accessToken: String): Boolean
     fun stop()
 }

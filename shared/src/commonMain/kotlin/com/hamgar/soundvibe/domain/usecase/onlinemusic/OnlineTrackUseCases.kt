@@ -8,8 +8,3 @@ import kotlinx.coroutines.flow.StateFlow
 class ObserveOnlineTracksUseCase(private val repository: OnlineTrackRepository) {
     operator fun invoke(): StateFlow<List<Song>> = repository.tracks
 }
-
-/** Keeps an online track's snapshot, so it survives the screen that found it. */
-class SaveOnlineTrackUseCase(private val repository: OnlineTrackRepository) {
-    suspend operator fun invoke(song: Song) = repository.save(song)
-}

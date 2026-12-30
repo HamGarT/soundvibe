@@ -57,7 +57,6 @@ import com.hamgar.soundvibe.domain.repository.PlaylistRepository
 import com.hamgar.soundvibe.domain.repository.PushDeviceRegistry
 import com.hamgar.soundvibe.domain.repository.SearchHistoryRepository
 import com.hamgar.soundvibe.domain.repository.SettingsRepository
-import com.hamgar.soundvibe.domain.usecase.auth.AccessTokenUseCase
 import com.hamgar.soundvibe.domain.usecase.auth.LoginUseCase
 import com.hamgar.soundvibe.domain.usecase.auth.LogoutUseCase
 import com.hamgar.soundvibe.domain.usecase.auth.ObserveAuthStateUseCase
@@ -80,11 +79,11 @@ import com.hamgar.soundvibe.domain.usecase.lyrics.ObserveLyricsUseCase
 import com.hamgar.soundvibe.domain.usecase.lyrics.SaveLyricsUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadGlobalArtistsUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadGlobalSongsUseCase
+import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadOnlineRecommendationsUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadOnlineArtistSectionUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadOnlineArtistTracksUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.LoadOnlineCollectionUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.ObserveOnlineTracksUseCase
-import com.hamgar.soundvibe.domain.usecase.onlinemusic.SaveOnlineTrackUseCase
 import com.hamgar.soundvibe.domain.usecase.onlinemusic.SearchOnlineUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.AddToQueueUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.ObservePlaybackNoticesUseCase
@@ -92,7 +91,6 @@ import com.hamgar.soundvibe.domain.usecase.playback.ObservePlaybackStateUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.ObserveQueueUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.PlayNextUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.PlayQueueUseCase
-import com.hamgar.soundvibe.domain.usecase.playback.PlaySongUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.RestorePlaybackSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.SeekToUseCase
 import com.hamgar.soundvibe.domain.usecase.playback.SetPlaybackSpeedUseCase
@@ -109,13 +107,9 @@ import com.hamgar.soundvibe.domain.usecase.playlist.DeletePlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.ObservePlaylistsUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.RemoveSongFromPlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.playlist.RenamePlaylistUseCase
-import com.hamgar.soundvibe.domain.usecase.playlist.ReorderPlaylistUseCase
 import com.hamgar.soundvibe.domain.usecase.social.AcceptFriendRequestUseCase
 import com.hamgar.soundvibe.domain.usecase.social.CanBroadcastUseCase
-import com.hamgar.soundvibe.domain.usecase.social.ObserveBroadcastErrorUseCase
 import com.hamgar.soundvibe.domain.usecase.social.ObserveBroadcastStateUseCase
-import com.hamgar.soundvibe.domain.usecase.social.StartBroadcastUseCase
-import com.hamgar.soundvibe.domain.usecase.social.StopBroadcastUseCase
 import com.hamgar.soundvibe.domain.usecase.social.AddFriendByHandleUseCase
 import com.hamgar.soundvibe.domain.usecase.social.JoinListeningSessionUseCase
 import com.hamgar.soundvibe.domain.usecase.social.CancelFriendRequestUseCase
@@ -143,7 +137,6 @@ import com.hamgar.soundvibe.domain.usecase.social.ObserveLiveFriendsUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveAllTimeListeningUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveListeningStatsUseCase
 import com.hamgar.soundvibe.domain.usecase.stats.ObserveRecentlyPlayedUseCase
-import com.hamgar.soundvibe.domain.usecase.stats.RecordPlayUseCase
 import org.koin.dsl.module
 
 val appModule = module {
@@ -234,7 +227,6 @@ val appModule = module {
     factory { UpdateSongMetadataUseCase(get(), get(), get()) }
     factory { UpdateAlbumMetadataUseCase(get(), get(), get()) }
 
-    factory { PlaySongUseCase(get()) }
     factory { PlayQueueUseCase(get()) }
     factory { PlayNextUseCase(get()) }
     factory { AddToQueueUseCase(get()) }
@@ -258,12 +250,8 @@ val appModule = module {
     factory { DeletePlaylistUseCase(get()) }
     factory { AddSongToPlaylistUseCase(get(), get()) }
     factory { RemoveSongFromPlaylistUseCase(get()) }
-    factory { ReorderPlaylistUseCase(get()) }
 
     factory { ObserveBroadcastStateUseCase(get()) }
-    factory { ObserveBroadcastErrorUseCase(get()) }
-    factory { StartBroadcastUseCase(get()) }
-    factory { StopBroadcastUseCase(get()) }
     factory { CanBroadcastUseCase(get()) }
 
     factory { ObserveFriendsUseCase(get()) }
@@ -293,7 +281,6 @@ val appModule = module {
     factory { ObserveListeningStatsUseCase(get()) }
     factory { ObserveAllTimeListeningUseCase(get()) }
     factory { ObserveRecentlyPlayedUseCase(get()) }
-    factory { RecordPlayUseCase(get()) }
 
     factory { ObserveRecentSearchesUseCase(get()) }
     factory { RecordSearchUseCase(get()) }
@@ -309,7 +296,6 @@ val appModule = module {
     factory { LoginUseCase(get()) }
     factory { RegisterUseCase(get()) }
     factory { LogoutUseCase(get(), get()) }
-    factory { AccessTokenUseCase(get()) }
 
     factory { ObserveSettingsUseCase(get()) }
     factory { UpdateSettingsUseCase(get()) }
@@ -321,8 +307,8 @@ val appModule = module {
     factory { LoadOnlineArtistSectionUseCase(get()) }
     factory { LoadGlobalArtistsUseCase(get()) }
     factory { LoadGlobalSongsUseCase(get()) }
+    factory { LoadOnlineRecommendationsUseCase(get()) }
     factory { ObserveOnlineTracksUseCase(get()) }
-    factory { SaveOnlineTrackUseCase(get()) }
 }
 
 /** All Koin modules shared across platforms. iOS loads only these; Android additionally

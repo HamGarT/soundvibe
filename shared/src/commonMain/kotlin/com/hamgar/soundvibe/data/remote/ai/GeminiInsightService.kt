@@ -1,6 +1,9 @@
 ﻿package com.hamgar.soundvibe.data.remote.ai
 
+import com.hamgar.soundvibe.domain.model.InsightLanguage
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -16,13 +19,25 @@ class GeminiInsightService(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun generateDailyInsight(apiKey: String, prompt: String): Result<String> = runCatching {
+    suspend fun generateDailyInsight(
+        apiKey: String,
+        prompt: String,
+        language: InsightLanguage,
+    ): Result<String> = runCatching {
+        val languageRule = "Write the insight entirely in ${language.promptLanguage}, regardless of the language " +
+            "of the listening facts, lyrics, or examples. Keep song and artist names as given."
         val response = client.post(
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=$apiKey",
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
         ) {
+            header("x-goog-api-key", apiKey)
+            timeout {
+                requestTimeoutMillis = 45_000
+                socketTimeoutMillis = 30_000
+            }
             contentType(ContentType.Application.Json)
             setBody(
                 GeminiRequest(
+                    systemInstruction = Content(parts = listOf(Part(text = languageRule))),
                     contents = listOf(Content(parts = listOf(Part(text = prompt)))),
                 ),
             )
@@ -52,7 +67,10 @@ internal fun hasInsightEnding(message: String): Boolean {
 }
 
 @Serializable
-private data class GeminiRequest(val contents: List<Content>)
+private data class GeminiRequest(
+    @SerialName("system_instruction") val systemInstruction: Content,
+    val contents: List<Content>,
+)
 
 @Serializable
 private data class Content(val parts: List<Part>)

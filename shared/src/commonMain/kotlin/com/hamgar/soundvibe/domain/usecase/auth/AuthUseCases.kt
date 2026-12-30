@@ -49,14 +49,3 @@ class LogoutUseCase(
         repository.logout()
     }
 }
-
-/**
- * A currently valid access token for calls to signaling, or null when there is no usable
- * session.
- *
- * Broadcasting and tuning in both need one, and both have to cope with null by sending the
- * user back to the sign-in sheet.
- */
-class AccessTokenUseCase(private val repository: AuthRepository) {
-    suspend operator fun invoke(): String? = repository.accessToken()
-}

@@ -1,8 +1,0 @@
-package com.hamgar.soundvibe.domain.usecase.playback
-
-import com.hamgar.soundvibe.domain.model.Song
-import com.hamgar.soundvibe.domain.repository.PlaybackRepository
-
-class PlaySongUseCase(private val repository: PlaybackRepository) {
-    operator fun invoke(song: Song) = repository.play(song)
-}

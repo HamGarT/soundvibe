@@ -3,7 +3,6 @@ package com.hamgar.soundvibe.feature.lyricseditor
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hamgar.soundvibe.domain.model.LyricLine
-import com.hamgar.soundvibe.domain.model.Lyrics
 import com.hamgar.soundvibe.domain.model.Song
 import com.hamgar.soundvibe.domain.usecase.lyrics.GetLyricsUseCase
 import com.hamgar.soundvibe.domain.usecase.lyrics.SaveLyricsUseCase

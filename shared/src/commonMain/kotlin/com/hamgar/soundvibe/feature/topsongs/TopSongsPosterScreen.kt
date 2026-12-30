@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -55,7 +54,6 @@ import com.hamgar.soundvibe.domain.model.artwork
 import com.hamgar.soundvibe.feature.topsongs.component.TOP_SONG_SHADER
 import org.koin.compose.viewmodel.koinViewModel
 
-private val TopSongsScalePink = Color(0xFFF47E8C)
 private val TopSongsScaleInk = Color(0xFF171315)
 private val BackgroundInk = Color(0xFF14061F)
 
@@ -199,31 +197,6 @@ private fun Modifier.baselineAt(y: Dp) = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     layout(placeable.width, placeable.height) {
         placeable.place(0, y.roundToPx() - placeable[FirstBaseline])
-    }
-}
-
-private fun DrawScope.drawBackdrop() {
-    val w = size.width
-    val h = size.height
-    drawRect(
-        Brush.radialGradient(
-            listOf(TopSongsScalePink, Color.Transparent), center = Offset.Zero, radius = w * 0.22f,
-        ),
-    )
-    listOf(0.50f to 0.79f, 0.66f to 0.84f).forEach { (startX, endY) ->
-        val wave = Path().apply {
-            moveTo(w * startX, h)
-            cubicTo(w * 0.80f, h * 0.94f, w * 0.82f, h * (endY + 0.02f), w, h * endY)
-            lineTo(w, h)
-            close()
-        }
-        drawPath(
-            wave,
-            Brush.linearGradient(
-                listOf(Color.Transparent, TopSongsScalePink.copy(alpha = 0.45f)),
-                start = Offset(w * 0.6f, h * 0.8f), end = Offset(w, h),
-            ),
-        )
     }
 }
 

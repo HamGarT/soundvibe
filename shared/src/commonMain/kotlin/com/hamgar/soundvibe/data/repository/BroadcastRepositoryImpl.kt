@@ -29,7 +29,6 @@ class BroadcastRepositoryImpl(
 
     override val isSupported: Boolean get() = controller.isSupported()
 
-    override val lastError: StateFlow<String?> = controller.lastError
 
     override suspend fun setSharing(enabled: Boolean): BroadcastOutcome {
         if (!enabled) {

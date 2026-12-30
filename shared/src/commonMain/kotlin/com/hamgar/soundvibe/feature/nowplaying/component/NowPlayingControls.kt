@@ -35,7 +35,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hamgar.soundvibe.core.common.formatDuration
@@ -111,7 +110,6 @@ fun NowPlayingControls(
     isBroadcasting: Boolean = false,
     isSharing: Boolean = false,
     canBroadcast: Boolean = false,
-    broadcastMessage: String? = null,
     onEqClick: () -> Unit = {},
     isEqualizerOn: Boolean = false,
     onSpeedClick: () -> Unit = {},
@@ -138,7 +136,6 @@ fun NowPlayingControls(
                 isBroadcasting = isBroadcasting,
                 isSharing = isSharing,
                 canBroadcast = canBroadcast,
-                broadcastMessage = broadcastMessage,
                 onEqClick = onEqClick,
                 isEqualizerOn = isEqualizerOn,
                 speed = playback.speed,
@@ -252,7 +249,6 @@ private fun UtilityRow(
     isBroadcasting: Boolean,
     isSharing: Boolean,
     canBroadcast: Boolean,
-    broadcastMessage: String?,
     onEqClick: () -> Unit,
     isEqualizerOn: Boolean,
     speed: PlaybackSpeed,
@@ -262,7 +258,6 @@ private fun UtilityRow(
 ) {
     val caption = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 1.1.sp)
 
-    Column(modifier = Modifier.fillMaxWidth()) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 30.dp, end = 30.dp, top = 26.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -334,19 +329,6 @@ private fun UtilityRow(
             color = if (isSleepTimerOn) SoundvibeColors.Accent else UtilityGrey,
             modifier = Modifier.clickable(onClick = onMoreClick),
         )
-    }
-
-    // Why sharing did not start. Without this the whole failure is invisible: the button
-    // simply stays grey and the user has no idea whether they missed it or it refused.
-//    broadcastMessage?.let { message ->
-//        Text(
-//            text = message,
-//            style = MaterialTheme.typography.bodySmall,
-//            color = UtilityGrey,
-//            textAlign = TextAlign.Center,
-//            modifier = Modifier.fillMaxWidth().padding(start = 30.dp, end = 30.dp, top = 10.dp),
-//        )
-//    }
     }
 }
 
